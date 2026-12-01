@@ -18,6 +18,7 @@ public partial class Dashboard : IDisposable
     [Inject] private IStringLocalizer<AppStrings> Loc { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
     [Inject] private Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider Authentication { get; set; } = null!;
+    [Inject] private Frontend.Shared.Seasons.SeasonalThemes Seasons { get; set; } = null!;
 
     private List<SubjectDto> _subjects = [];
     private SubjectDto? _selectedSubject;
@@ -163,6 +164,8 @@ public partial class Dashboard : IDisposable
             _refreshMine = true;
             var name = _mine?.TaskResults.FirstOrDefault(t => t.TaskId == update.TaskId)?.TaskName ?? "";
             var accepted = update.NewStatus == nameof(SubmissionStatus.Accepted);
+            if (accepted)
+                Seasons.Celebrate(Frontend.Shared.Seasons.SeasonalCelebration.Milestone);
             if (update.NewStatus is nameof(SubmissionStatus.Accepted) or nameof(SubmissionStatus.Rejected))
                 Snackbar.Add(Loc[accepted ? "Results_ToastAccepted" : "Results_ToastRework", name], accepted ? Severity.Success : Severity.Warning, config =>
                 {

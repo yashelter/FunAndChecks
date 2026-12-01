@@ -55,6 +55,7 @@ public static class EffectCssGenerator
             if (avatar.Frame)
                 Rule(Sel("avatar", pseudo: "::after"),
                     "content:\"\";position:absolute;inset:-18%;background:var(--fx-img-frame) center/contain no-repeat;" +
+                    (avatar.FrameOpacity < 100 ? $"opacity:{OpacityCss(avatar.FrameOpacity)};" : "") +
                     (avatar.Animation == "spin" ? $"animation:{keys}spin 9s linear infinite;" : ""));
             if (avatar.Animation == "pulse")
                 css.Append($"@keyframes {keys}pulse{{50%{{filter:brightness(1.18) saturate(1.2);}}}}");
@@ -87,7 +88,8 @@ public static class EffectCssGenerator
         if (effects.Row is { } row)
         {
             var layers = new List<string>();
-            if (row.Pattern) layers.Add("var(--fx-img-pattern)");
+            var patternAsBackground = row.Pattern && row.PatternOpacity >= 100;
+            if (patternAsBackground) layers.Add("var(--fx-img-pattern)");
             if (row.Opacity > 0 && (Has(row.Color) || Has(row.Color2)))
             {
                 var top = Has(row.Color) ? row.Color : row.Color2;
@@ -97,7 +99,10 @@ public static class EffectCssGenerator
             }
             if (layers.Count > 0)
                 Rule(Sel("row"), $"background-image:{string.Join(',', layers)};" +
-                    (row.Pattern ? "background-size:auto 100%,auto;background-repeat:repeat-x,no-repeat;" : ""));
+                    (patternAsBackground ? "background-size:auto 100%,auto;background-repeat:repeat-x,no-repeat;" : ""));
+            if (row.Pattern && row.PatternOpacity < 100)
+                Rule($"tr.fc-fx-row[data-fx=\"{scope}\"]>td::before,.fc-fx-row[data-fx=\"{scope}\"]:not(tr)::before",
+                    $"content:\"\";position:absolute;inset:0;pointer-events:none;z-index:-1;border-radius:inherit;background-image:var(--fx-img-pattern);background-size:auto 100%;background-repeat:repeat-x;opacity:{OpacityCss(row.PatternOpacity)};");
             if (Has(row.BarColor))
                 Rule($"tr.fc-fx-row[data-fx=\"{scope}\"]>td:first-child,.fc-fx-row[data-fx=\"{scope}\"]:not(tr)",
                     $"box-shadow:inset 3px 0 0 {row.BarColor};");
@@ -117,16 +122,22 @@ public static class EffectCssGenerator
             if (Has(profile.AccentColor))
                 css.Append($".fc-fx-profile[data-fx=\"{scope}\"]{{--fc-accent:{profile.AccentColor};--mud-palette-primary:{profile.AccentColor};}}");
             var hero = new StringBuilder();
-            if (profile.Banner)
+            if (profile.Banner && profile.BannerOpacity >= 100)
                 hero.Append("background-image:linear-gradient(to top,var(--mud-palette-surface) 8%,transparent 85%),var(--fx-img-banner);background-size:cover;background-position:center;");
             if (Has(profile.GlowColor)) hero.Append($"box-shadow:0 0 0 1px {profile.GlowColor},0 10px 36px -10px {profile.GlowColor};");
             Rule(Sel("hero"), hero.ToString());
+            if (profile.Banner && profile.BannerOpacity < 100)
+                Rule(Sel("hero", pseudo: "::before"),
+                    $"content:\"\";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background-image:linear-gradient(to top,var(--mud-palette-surface) 8%,transparent 85%),var(--fx-img-banner);background-size:cover;background-position:center;opacity:{OpacityCss(profile.BannerOpacity)};");
         }
+
+        if (effects.Badge is { Opacity: < 100 } badge)
+            Rule($".fc-fx-badge[data-fx=\"{scope}\"] .fc-active-achievement-image", $"opacity:{OpacityCss(badge.Opacity)};");
 
         if (effects.Site is { Particles: > 0 } site)
         {
             var fall = site.Motion == "fall";
-            var opacity = (site.Opacity / 100.0).ToString("0.##", CultureInfo.InvariantCulture);
+            var opacity = OpacityCss(site.Opacity);
             Rule(Sel("site", $"i:nth-child(-n+{site.Particles})"),
                 $"display:block;width:{site.Size}px;height:{site.Size}px;opacity:{opacity};" +
                 "background:var(--fx-img-decor) center/contain no-repeat;" +
@@ -150,4 +161,5 @@ public static class EffectCssGenerator
     }
 
     private static bool Has(string? value) => !string.IsNullOrEmpty(value);
+    private static string OpacityCss(int percent) => (percent / 100.0).ToString("0.##", CultureInfo.InvariantCulture);
 }

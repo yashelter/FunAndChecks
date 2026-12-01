@@ -47,6 +47,7 @@ public partial class StudentInteractionDialog : IDisposable
     [Inject] private IStringLocalizer<AppStrings> Loc { get; set; } = null!;
     [Inject] private UnsavedChangesTracker Dirty { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
+    [Inject] private Frontend.Shared.Seasons.SeasonalThemes Seasons { get; set; } = null!;
 
     private List<TaskWithStatusDto> _tasks = [];
     private List<GradeComponentDto> _components = [];
@@ -239,6 +240,8 @@ public partial class StudentInteractionDialog : IDisposable
         try
         {
             await Queues.UpdateStatusAsync(EventId!.Value, StudentId, new UpdateQueueStatusRequest(status));
+            if (status == QueueEntryStatus.Finished)
+                Seasons.Celebrate(Frontend.Shared.Seasons.SeasonalCelebration.Milestone);
             Snackbar.Add(Loc["Dialog_StatusUpdated"], Severity.Success);
             _edits.MarkClean();
             MudDialog.Close(DialogResult.Ok<object>(next ?? (object)true));
@@ -276,6 +279,7 @@ public partial class StudentInteractionDialog : IDisposable
             _hasChanges = true;
             _edits.MarkClean();
             if (status == SubmissionStatus.Rejected) _openHistory.Add(task.Id);
+            if (status == SubmissionStatus.Accepted) Seasons.Celebrate();
             if (_openHistory.Contains(task.Id)) await LoadHistoryAsync(task.Id);
             Snackbar.Add(string.Format(Loc[status == SubmissionStatus.Accepted ? "Dialog_TaskAccepted" : "Dialog_TaskRework"], task.Name),
                 Severity.Success, config =>

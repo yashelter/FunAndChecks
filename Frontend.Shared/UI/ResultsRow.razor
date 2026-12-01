@@ -39,7 +39,7 @@
             {
                 if (fx is not null && !string.IsNullOrWhiteSpace(preview.BadgeUrl))
                 {
-                    <span class="fc-active-achievement-badge fc-results-preview-badge">
+                    <span class="fc-active-achievement-badge fc-results-preview-badge fc-fx-badge" data-fx="@fx">
                         <span class="fc-active-achievement-image fc-profile-media"><img src="@preview.BadgeUrl" alt="" /></span>
                     </span>
                 }

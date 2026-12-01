@@ -9,21 +9,24 @@
 @inject IStringLocalizer<AppStrings> Loc
 @inject IJSRuntime JS
 @using Frontend.Shared.Profiles
+@using Frontend.Shared.Seasons
 @inject ProfileApi Profiles
+@inject SeasonalThemes Seasons
 
 <MudThemeProvider Theme="Appearance.Theme" IsDarkMode="Appearance.IsDarkMode" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 <a class="fc-skip-link" href="@ContentAnchor">@Text("Перейти к содержимому", "Skip to content")</a>
-<div class="fc-shell @(Public ? "fc-shell-public" : "")">
+<div class="fc-shell @(Public ? "fc-shell-public" : "")" data-season="@Seasons.PrimaryId" data-season-phase="@Seasons.PrimaryPhase">
     @if (!Public)
     {
         @if (_mobileOpen) { <button type="button" class="fc-nav-overlay" @onclick="CloseNav" aria-label="@Text("Закрыть навигацию", "Close navigation")"></button> }
         <aside class="fc-sidebar @(_mobileOpen ? "open" : "")" aria-label="@Text("Навигация", "Navigation")">
             <a class="fc-brand" href="@(IsAdmin ? "/admin" : "/student")">
                 <BrandMark />
-                <span><strong>FunAndChecks</strong><small title="@_caption">@_caption</small></span>
+                @{ var brandCaption = Seasons.GetText(SeasonalTextSlot.BrandCaption) ?? _caption; }
+                <span><strong>FunAndChecks</strong><small title="@brandCaption">@brandCaption</small></span>
             </a>
             <div class="fc-workspace"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" /><div><strong>@(IsAdmin ? Text("Рабочее пространство", "Workspace") : _group ?? Text("Кабинет студента", "Student workspace"))</strong><small>@(IsAdmin ? Text("Преподаватель", "Teacher") : Text("Студент", "Student"))</small></div></div>
             <nav class="fc-navigation" @onclick="CloseNav">@Navigation</nav>

@@ -1,8 +1,9 @@
 @implements IDisposable
 @inject IStringLocalizer<AppStrings> Loc
+@inject Frontend.Shared.Seasons.SeasonalThemes Seasons
 
 @* Рисуется через SeasonalDecorations, только пока тема WinterTheme активна.
-   Всё в оверлее поверх страницы; клики проходят насквозь, кроме лампочек гирлянды и снеговика. *@
+   Всё в оверлее поверх страницы; клики проходят насквозь, кроме лампочек гирлянды, снеговика, ёлки и редких сюрпризов. *@
 <div class="fc-winter-animations" role="img" aria-label="@Loc["Winter_AriaLabel"]">
     <svg class="fc-winter-defs" aria-hidden="true" focusable="false" width="0" height="0">
         <defs>
@@ -39,6 +40,23 @@
         }
     </div>
 
+    @* Редкие падающие сюрпризы в новогоднюю фазу (мандарин, подарок, звёздочка): можно поймать кликом ради салюта. *@
+    @if (IsNewYear)
+    {
+        <div class="fc-wt-surprises">
+            @foreach (var s in Surprises)
+            {
+                <div class="fc-wt-flake fc-wt-surprise-drop" style="@FlakeStyle(s.Flake)">
+                    <div class="fc-wt-flake-sway">
+                        <button type="button" class="fc-wt-surprise" aria-label="@Loc["Winter_SurpriseLabel"]" title="@Loc["Winter_SurpriseLabel"]" @onclick="CatchSurprise">
+                            @SurpriseShape(s.Kind)
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
     @* Метель от снеговика: отдельная пачка снежинок, летит быстрее и наискосок, через несколько секунд убирается. *@
     @if (_blizzardKey is not null)
     {
@@ -74,6 +92,29 @@
         <path d="M0 14 Q34 2 78 12 Q124 22 168 20 Q214 18 260 40" fill="none" stroke="var(--fc-winter-drift-edge)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
     </svg>
 
+    @* Новогодняя ёлка в левом сугробе (в новогоднюю фазу): гирлянда и шарики, по клику — салют из конфетти. *@
+    @if (IsNewYear)
+    {
+        <button type="button" class="fc-wt-tree @(_treeBright ? "fc-wt-tree-bright" : "")" aria-label="@Loc["Winter_TreeLabel"]" title="@Loc["Winter_TreeLabel"]" @onclick="SparkTree">
+            <svg class="@(_celebrationKey is null ? null : "fc-wt-tree-pulse")" viewBox="0 0 68 86" aria-hidden="true" focusable="false">
+                <rect x="29" y="69" width="10" height="12" rx="2" fill="#6b4423" stroke="#472b14" stroke-width="1.1" />
+                <path d="M34 28 L10 70 Q34 74 58 70 Z" fill="#1d6b43" stroke="#134d2f" stroke-width="1.2" stroke-linejoin="round" />
+                <path d="M34 17 L14 50 Q34 54 54 50 Z" fill="#237d4e" stroke="#155433" stroke-width="1.2" stroke-linejoin="round" />
+                <path d="M34 8 L19 32 Q34 35 49 32 Z" fill="#2b935d" stroke="#18603a" stroke-width="1.2" stroke-linejoin="round" />
+                <path d="M22 30 Q34 34 46 30 M17 48 Q34 53 51 48 M13 67 Q34 73 55 67" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M25 25 Q35 30 43 24 M20 43 Q34 49 48 40 M15 62 Q35 67 52 58" fill="none" stroke="#ffd86b" stroke-width="1.2" stroke-linecap="round" opacity=".8" />
+                <circle class="fc-wt-ornament fc-wt-orn-1" cx="30" cy="24" r="2.2" fill="#ff5a6e" />
+                <circle class="fc-wt-ornament fc-wt-orn-2" cx="40" cy="28" r="2" fill="#ffd34d" />
+                <circle class="fc-wt-ornament fc-wt-orn-3" cx="25" cy="42" r="2.4" fill="#58b7ff" />
+                <circle class="fc-wt-ornament fc-wt-orn-1" cx="42" cy="44" r="2.3" fill="#ff5a6e" />
+                <circle class="fc-wt-ornament fc-wt-orn-2" cx="33" cy="54" r="2.5" fill="#ffd34d" />
+                <circle class="fc-wt-ornament fc-wt-orn-3" cx="21" cy="62" r="2.5" fill="#c084fc" />
+                <circle class="fc-wt-ornament fc-wt-orn-1" cx="46" cy="61" r="2.4" fill="#58b7ff" />
+                <path class="fc-wt-tree-star" d="M34 1 L35.8 5.2 L40.3 5.5 L36.9 8.4 L38 12.8 L34 10.4 L30 12.8 L31.1 8.4 L27.7 5.5 L32.2 5.2 Z" fill="#ffd95a" stroke="#d99216" stroke-width=".9" stroke-linejoin="round" />
+            </svg>
+        </button>
+    }
+
     @* Снеговик в правом нижнем углу: изредка покачивается, шарф развевается; по клику — метель. *@
     <button type="button" class="fc-wt-snowman" aria-label="@Loc["Winter_SnowmanLabel"]" title="@Loc["Winter_SnowmanLabel"]" @onclick="StartBlizzard">
         <svg class="@(_blizzardKey is null ? null : "fc-wt-snowman-shake")" @key="@(_blizzardKey ?? "idle")" viewBox="0 0 64 72" aria-hidden="true" focusable="false">
@@ -97,12 +138,26 @@
     </button>
 </div>
 
+@* Праздничный залп конфетти и звёздочек: поверх диалогов (pointer-events: none), срабатывает от событий интерфейса и от ёлки. *@
+@if (_celebrationKey is not null)
+{
+    <div class="fc-wt-celebration" @key="_celebrationKey" aria-hidden="true">
+        @foreach (var p in _celebrationParticles)
+        {
+            <span class="fc-wt-confetti @(p.Star ? "fc-wt-confetti-star" : "")" style="@ConfettiStyle(p)"></span>
+        }
+    </div>
+}
+
 @code {
     /// <summary>Режимы гирлянды по кругу: класс <c>fc-wt-garland-{режим}</c> и строка <c>Winter_GarlandMode_{режим}</c>.</summary>
     private static readonly string[] GarlandModes = ["chase", "twinkle", "rainbow", "steady"];
+    private static readonly string[] ConfettiColors = ["#ffd34d", "#ff5a6e", "#58b7ff", "#4ddb7a", "#ffffff", "#ff9b42"];
 
     private readonly record struct Flake(double X, double Size, double Fall, double Delay, double Opacity, double Sway, double Drift);
     private readonly record struct Bulb(int Index, double X, double Y, double Twinkle);
+    private readonly record struct Surprise(Flake Flake, string Kind);
+    private readonly record struct ConfettiParticle(double X, double Y, double Dx, double Dy, double Rot, double Delay, double Size, string Color, bool Star);
 
     /// <summary>Обычный снегопад. Случайность с постоянным зерном: картинка одна и та же, а в разметке нет «магических» таблиц.</summary>
     private static readonly Flake[] Flakes = MakeFlakes(28, seed: 2026, gust: false);
@@ -110,23 +165,39 @@
     /// <summary>Метель: густая пачка быстрых снежинок по диагонали, разово; поверх — лёгкая пелена (CSS).</summary>
     private static readonly Flake[] Gusts = MakeFlakes(64, seed: 1231, gust: true);
 
+    /// <summary>Три медленных праздничных сюрприза среди снежинок.</summary>
+    private static readonly Surprise[] Surprises =
+    [
+        new(new Flake(21, 18, 23, -5, .95, 16, 0), "tangerine"),
+        new(new Flake(55, 18, 27, -14, .95, 18, 0), "gift"),
+        new(new Flake(81, 17, 25, -21, .95, 14, 0), "star")
+    ];
+
     /// <summary>
     /// 24 лампочки: по 6 на каждую из 4 дуг провода. Дуга — квадратичная кривая с вершиной 22 из 30 по высоте:
     /// y = 2 + 40·t·(1 − t), x растёт линейно, поэтому лампочка точно висит на проводе.
     /// </summary>
     private static readonly Bulb[] Bulbs = MakeBulbs();
 
-    /// <summary>Сколько держится метель и как часто её можно запускать.</summary>
+    /// <summary>Сколько держатся метель и конфетти и как часто их можно запускать.</summary>
     private const int BlizzardMs = 6000;
+    private const int CelebrationMs = 2600;
     private static readonly TimeSpan BlizzardCooldown = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan CelebrationCooldown = TimeSpan.FromMilliseconds(1400);
 
-    private Timer? _blizzardTimer;
-    private string? _blizzardKey;
+    private Timer? _blizzardTimer, _celebrationTimer;
+    private string? _blizzardKey, _celebrationKey;
     private DateTime _lastBlizzard = DateTime.MinValue;
+    private DateTime _lastCelebration = DateTime.MinValue;
     private int _garlandMode;
+    private bool _treeBright = true;
+    private ConfettiParticle[] _celebrationParticles = [];
 
+    private bool IsNewYear => Seasons.PrimaryPhase == Frontend.Shared.Seasons.WinterTheme.NewYearPhase;
     private string GarlandMode => GarlandModes[_garlandMode];
     private string GarlandTitle => $"{Loc["Winter_GarlandLabel"]}: {Loc["Winter_GarlandMode_" + GarlandMode]}";
+
+    protected override void OnInitialized() => Seasons.Celebrated += OnCelebrated;
 
     /// <summary>Числа в inline-стилях — с точкой при любой культуре интерфейса.</summary>
     private static string Css(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
@@ -134,10 +205,32 @@
     private static string FlakeStyle(Flake f) =>
         $"--x:{Css(f.X)}%;--size:{Css(f.Size)}px;--fall:{Css(f.Fall)}s;--delay:{Css(f.Delay)}s;--o:{Css(f.Opacity)};--sway:{Css(f.Sway)}px;--drift:{Css(f.Drift)}vw";
 
+    private static string ConfettiStyle(ConfettiParticle p) =>
+        $"--cx:{Css(p.X)}vw;--cy:{Css(p.Y)}vh;--dx:{Css(p.Dx)}vw;--dy:{Css(p.Dy)}vh;--rot:{Css(p.Rot)}deg;--cdelay:{Css(p.Delay)}s;--csize:{Css(p.Size)}px;--cc:{p.Color}";
+
     /// <summary>Мелкие снежинки — точки, крупные — шестилучевые.</summary>
     private static RenderFragment FlakeShape(Flake f) => f.Size >= 9
         ? @<svg focusable="false"><use href="#fc-wt-flake-symbol" /></svg>
         : @<span class="fc-wt-dot"></span>;
+
+    private static RenderFragment SurpriseShape(string kind) => kind switch
+    {
+        "tangerine" => @<svg viewBox="0 0 24 24" focusable="false">
+            <circle cx="12" cy="13.5" r="7.5" fill="#ff8a1f" stroke="#d96408" stroke-width="1.2" />
+            <circle cx="9.5" cy="11" r="1.4" fill="#ffd29d" opacity=".7" />
+            <path d="M12 6 C12.5 4 14 3.2 15.5 3.5" fill="none" stroke="#5b3b1e" stroke-width="1.4" stroke-linecap="round" />
+            <path d="M12 6 C14.5 3.8 18 4.4 18.8 6.8 C16.3 7.5 13.7 7.1 12 6 Z" fill="#3a9d4f" />
+        </svg>,
+        "gift" => @<svg viewBox="0 0 24 24" focusable="false">
+            <rect x="4" y="10" width="16" height="10" rx="1.6" fill="#e5485b" stroke="#a62637" stroke-width="1.1" />
+            <rect x="3" y="7" width="18" height="3.6" rx="1" fill="#f05a6c" stroke="#a62637" stroke-width="1.1" />
+            <rect x="10.7" y="7" width="2.6" height="13" fill="#ffd34d" />
+            <path d="M12 7 C10 4 7 4.6 8.2 7 M12 7 C14 4 17 4.6 15.8 7" fill="none" stroke="#ffd34d" stroke-width="1.8" stroke-linecap="round" />
+        </svg>,
+        _ => @<svg viewBox="0 0 24 24" focusable="false">
+            <path d="M12 2.5 L14.7 8.4 L21 9.1 L16.2 13.4 L17.6 19.7 L12 16.4 L6.4 19.7 L7.8 13.4 L3 9.1 L9.3 8.4 Z" fill="#ffd95a" stroke="#d99216" stroke-width="1.2" stroke-linejoin="round" />
+        </svg>
+    };
 
     private static Flake[] MakeFlakes(int count, int seed, bool gust)
     {
@@ -179,5 +272,59 @@
         StateHasChanged();
     }
 
-    public void Dispose() => _blizzardTimer?.Dispose();
+    /// <summary>Пасхалка: ёлка сияет ярче и запускает салют из конфетти.</summary>
+    private void SparkTree()
+    {
+        _treeBright = !_treeBright;
+        LaunchCelebration(Frontend.Shared.Seasons.SeasonalCelebration.Milestone);
+    }
+
+    /// <summary>Пасхалка: поймать падающую мандаринку, подарок или звёздочку.</summary>
+    private void CatchSurprise() => LaunchCelebration(Frontend.Shared.Seasons.SeasonalCelebration.Success);
+
+    private void OnCelebrated(Frontend.Shared.Seasons.SeasonalCelebration kind) =>
+        _ = InvokeAsync(() => { LaunchCelebration(kind); StateHasChanged(); });
+
+    private void LaunchCelebration(Frontend.Shared.Seasons.SeasonalCelebration kind)
+    {
+        if (DateTime.UtcNow - _lastCelebration < CelebrationCooldown) return;
+        _lastCelebration = DateTime.UtcNow;
+        var count = kind == Frontend.Shared.Seasons.SeasonalCelebration.Milestone ? 28 : 18;
+        var originX = kind == Frontend.Shared.Seasons.SeasonalCelebration.Milestone ? 50.0 : 50.0;
+        var originY = 82.0;
+        _celebrationParticles = Enumerable.Range(0, count).Select(i =>
+        {
+            var angle = -Math.PI * (0.12 + 0.76 * Random.Shared.NextDouble());
+            var speed = 18 + Random.Shared.NextDouble() * 38;
+            var dx = Math.Cos(angle) * speed * 1.15;
+            var dy = Math.Sin(angle) * speed;
+            return new ConfettiParticle(
+                originX + (Random.Shared.NextDouble() - 0.5) * 26,
+                originY + (Random.Shared.NextDouble() - 0.5) * 6,
+                dx,
+                dy,
+                Random.Shared.Next(-420, 420),
+                Random.Shared.NextDouble() * 0.18,
+                Random.Shared.Next(7, 13),
+                ConfettiColors[i % ConfettiColors.Length],
+                i % 3 == 0);
+        }).ToArray();
+        _celebrationKey = Guid.NewGuid().ToString();
+        _celebrationTimer ??= new Timer(_ => InvokeAsync(EndCelebration), null, Timeout.Infinite, Timeout.Infinite);
+        _celebrationTimer.Change(CelebrationMs, Timeout.Infinite);
+    }
+
+    private void EndCelebration()
+    {
+        _celebrationKey = null;
+        _celebrationParticles = [];
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Seasons.Celebrated -= OnCelebrated;
+        _blizzardTimer?.Dispose();
+        _celebrationTimer?.Dispose();
+    }
 }

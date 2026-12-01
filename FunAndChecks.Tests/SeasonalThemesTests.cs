@@ -113,6 +113,62 @@ public class SeasonalThemesTests
         js.Calls.Last(call => call.Identifier == "dashboardAppearance.apply").Args[5].Should().BeEquivalentTo(Array.Empty<string>());
     }
 
+    [Theory]
+    [InlineData(12, 1, "new-year")]
+    [InlineData(12, 31, "new-year")]
+    [InlineData(1, 14, "new-year")]
+    [InlineData(1, 15, null)]
+    [InlineData(1, 30, null)]
+    public async Task Winter_ExposesNewYearPhase_UntilMidJanuary(int month, int day, string? expectedPhase)
+    {
+        var appearance = await AppearanceAsync([]);
+        var themes = new SeasonalThemes([new WinterTheme()], appearance, new FixedClock(new DateOnly(2027, month, day)));
+
+        themes.PrimaryId.Should().Be(WinterTheme.Key);
+        themes.PrimaryPhase.Should().Be(expectedPhase);
+    }
+
+    [Fact]
+    public async Task Themes_ProvidePrimaryButtonAndSeasonalTexts()
+    {
+        var appearance = await AppearanceAsync([]);
+
+        var halloween = Themes(appearance, new DateOnly(2026, 10, 31));
+        halloween.PrimaryButton.Should().NotBeNull();
+        halloween.PrimaryButton!.CssClass.Should().Be("fc-halloween-btn");
+
+        var newYearEve = new SeasonalThemes([new WinterTheme()], appearance, new FixedClock(new DateOnly(2026, 12, 31)));
+        newYearEve.PrimaryButton.Should().NotBeNull();
+        newYearEve.PrimaryButton!.CssClass.Should().Be("fc-winter-btn");
+        newYearEve.GetText(SeasonalTextSlot.EmptyAvailableQueues).Should().NotBeNullOrWhiteSpace();
+        newYearEve.GetText(SeasonalTextSlot.BrandCaption).Should().NotBeNullOrWhiteSpace();
+
+        var lateWinter = new SeasonalThemes([new WinterTheme()], appearance, new FixedClock(new DateOnly(2027, 1, 20)));
+        lateWinter.GetText(SeasonalTextSlot.EmptyAvailableQueues).Should().BeNull();
+        lateWinter.GetText(SeasonalTextSlot.BrandCaption).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Celebrate_FiresOnlyWhenAnyThemeIsEnabled()
+    {
+        var on = new SeasonalThemes([new WinterTheme()], await AppearanceAsync([]), new FixedClock(new DateOnly(2026, 12, 15)));
+        var received = new List<SeasonalCelebration>();
+        on.Celebrated += received.Add;
+        on.Celebrate(SeasonalCelebration.Milestone);
+        received.Should().Equal(SeasonalCelebration.Milestone);
+
+        var disabled = new SeasonalThemes([new WinterTheme()], await AppearanceAsync([WinterTheme.Key]), new FixedClock(new DateOnly(2026, 12, 15)));
+        var muted = new List<SeasonalCelebration>();
+        disabled.Celebrated += muted.Add;
+        disabled.Celebrate(SeasonalCelebration.Success);
+        muted.Should().BeEmpty();
+
+        var offSeason = new SeasonalThemes([new WinterTheme()], await AppearanceAsync([]), new FixedClock(new DateOnly(2026, 6, 1)));
+        offSeason.Celebrated += muted.Add;
+        offSeason.Celebrate(SeasonalCelebration.Success);
+        muted.Should().BeEmpty();
+    }
+
     private static SeasonalThemes Themes(DashboardAppearanceService appearance, DateOnly today) =>
         new([new HalloweenTheme()], appearance, new FixedClock(today));
 

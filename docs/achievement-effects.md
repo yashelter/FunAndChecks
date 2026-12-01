@@ -43,11 +43,12 @@
   "description": "Описание, до 2000 символов",
   "activeByDefault": false,
   "effects": {
-    "avatar": { "frame": false, "ringColor": "#f5b301", "ringWidth": 2, "glowColor": "#ff9d00", "animation": "none" },
+    "avatar": { "frame": false, "frameOpacity": 100, "ringColor": "#f5b301", "ringWidth": 2, "glowColor": "#ff9d00", "animation": "none" },
     "name": { "color": "#f5b301", "color2": "#ffe08a", "bold": true, "italic": false, "glowColor": "#ff9d00", "animation": "none" },
-    "row": { "color": "#f5b301", "color2": "#ff9d00", "opacity": 18, "pattern": false, "barColor": "#f5b301" },
-    "profile": { "banner": false, "color": "#f5b301", "color2": "#ff9d00", "accentColor": "#f5b301", "glowColor": "#f5b301" },
-    "site": { "particles": 0, "motion": "fall", "opacity": 60, "size": 28 }
+    "row": { "color": "#f5b301", "color2": "#ff9d00", "opacity": 18, "pattern": false, "patternOpacity": 100, "barColor": "#f5b301" },
+    "profile": { "banner": false, "bannerOpacity": 100, "color": "#f5b301", "color2": "#ff9d00", "accentColor": "#f5b301", "glowColor": "#f5b301" },
+    "site": { "particles": 0, "motion": "fall", "opacity": 60, "size": 28 },
+    "badge": { "opacity": 100 }
   },
   "customCss": "name { text-shadow: 0 0 6px #ffd54a; }"
 }
@@ -63,6 +64,7 @@
 | Поле | Значения | По умолчанию | Что делает |
 |---|---|---|---|
 | `frame` | `true`/`false` | `false` | Рисует картинку `frame` поверх аватара, чуть шире его краёв |
+| `frameOpacity` | 0–100 | 100 | Непрозрачность рамки `frame`, % |
 | `ringColor` | цвет | — | Цветное кольцо вокруг аватара |
 | `ringWidth` | 0–4 | 2 | Толщина кольца, px |
 | `glowColor` | цвет | — | Мягкое свечение вокруг аватара |
@@ -86,6 +88,7 @@
 | `color2` | цвет | — | Цвет фона снизу (иначе как `color`) |
 | `opacity` | 0–60 | 18 | Насыщенность фона, %. Строка остаётся читаемой примерно до 25 |
 | `pattern` | `true`/`false` | `false` | Повторяет картинку `pattern` вдоль строки |
+| `patternOpacity` | 0–100 | 100 | Непрозрачность узора `pattern`, % |
 | `barColor` | цвет | — | Цветная полоса 3 px слева |
 
 ### `profile` — страница профиля
@@ -93,6 +96,7 @@
 | Поле | Значения | По умолчанию | Что делает |
 |---|---|---|---|
 | `banner` | `true`/`false` | `false` | Картинка `banner` за шапкой профиля |
+| `bannerOpacity` | 0–100 | 100 | Непрозрачность баннера `banner`, % |
 | `color`, `color2` | цвет | — | Лёгкий градиентный фон страницы |
 | `accentColor` | цвет | — | Цвет кнопок и ссылок на странице профиля |
 | `glowColor` | цвет | — | Обводка и свечение шапки профиля |
@@ -107,6 +111,12 @@
 | `size` | 8–96 | 28 | Размер частицы, px |
 
 Частицы не перехватывают клики. Делайте их некрупными и полупрозрачными: владелец видит их на каждой странице.
+
+### `badge` — значок достижения
+
+| Поле | Значения | По умолчанию | Что делает |
+|---|---|---|---|
+| `opacity` | 0–100 | 100 | Непрозрачность значка `badge`, % |
 
 ## Картинки
 

@@ -3,7 +3,7 @@
    поэтому показываем их обычным <img> — так же, как их берёт таблица стилей эффектов. *@
 <div class="fc-fx-slot">
     <div class="fc-fx-slot-thumb @(Wide ? "wide" : "")">
-        @if (!Expired && Url is { } url) { <img src="@url" alt="@Label" /> }
+        @if (!Expired && Url is { } url) { <img src="@url" alt="@Label" style="@ThumbStyle" /> }
         else { <span>@ProfileText.T("нет", "none")</span> }
     </div>
     <div class="fc-fx-slot-text">
@@ -17,6 +17,10 @@
                 <PermissionGate Allowed="CanEdit" Context="denied"><MudButton OnClick="Upload" Disabled="@(denied || Busy)" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Upload">@(Media is null ? ProfileText.T("Загрузить", "Upload") : ProfileText.T("Заменить", "Replace"))</MudButton></PermissionGate>
                 @if (Media is not null) { <PermissionGate Allowed="CanEdit" Context="denied"><MudButton OnClick="Remove" Disabled="@(denied || Busy)" Size="Size.Small" Color="Color.Error">@ProfileText.T("Убрать", "Remove")</MudButton></PermissionGate> }
         </div>
+        @if (Opacity is int opacity)
+        {
+            <MudSlider T="int" Value="opacity" ValueChanged="OpacityChanged" Min="@MinOpacity" Max="100" Disabled="@(!CanEdit || Busy)">@ProfileText.T("Непрозрачность:", "Opacity:") @opacity%</MudSlider>
+        }
     </div>
 </div>
 
@@ -29,11 +33,17 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter] public string? PreviewUrl { get; set; }
     [Parameter] public bool Expired { get; set; }
+    [Parameter] public int? Opacity { get; set; }
+    [Parameter] public int MinOpacity { get; set; }
+    [Parameter] public EventCallback<int> OpacityChanged { get; set; }
     [Parameter] public EventCallback Upload { get; set; }
     [Parameter] public EventCallback Remove { get; set; }
     // Видео в <img> не показать — берём его кадр-обложку.
     private string? Url => PreviewUrl ?? (Media is not null && !IsDraft
         ? $"/api/achievements/media/{Media.Id}{(Media.ContentType.StartsWith("video/") ? "?poster=true" : "")}"
         : null);
+    private string? ThumbStyle => Opacity is int opacity && opacity < 100
+        ? $"opacity:{(opacity / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)};"
+        : null;
     [Parameter] public bool IsDraft { get; set; }
 }

@@ -17,4 +17,7 @@ public sealed class HalloweenTheme : ISeasonalTheme
     public SeasonalWindow Window { get; } = new(10, 20, 11, 2);
     public Type? Decorations => typeof(HalloweenAnimations);
     public Type? BrandMark => typeof(HalloweenBrandMark);
+
+    public SeasonalButtonStyle? GetPrimaryButton(DateOnly today) =>
+        new("fc-halloween-btn", typeof(HalloweenButtonIcon));
 }

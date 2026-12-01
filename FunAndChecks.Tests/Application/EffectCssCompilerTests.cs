@@ -135,4 +135,28 @@ public class EffectCssCompilerTests
         EffectCssGenerator.Build("7", new AchievementEffects(Name: new NameEffect(Color: "#111111")), "name { color: gold; }").Css
             .Should().Be(".fc-fx-name[data-fx=\"7\"]{color:#111111;}.fc-fx-name[data-fx=\"7\"]{color:gold;}");
     }
+
+    [Fact]
+    public void Constructor_AppliesOpacityToEveryPictureSlot_AndValidatesRange()
+    {
+        var css = EffectCssGenerator.Generate("7", new AchievementEffects(
+            Avatar: new AvatarEffect(Frame: true, FrameOpacity: 40),
+            Row: new RowEffect(Color: "#00ff00", Opacity: 20, Pattern: true, PatternOpacity: 35),
+            Profile: new ProfileEffect(Banner: true, BannerOpacity: 50),
+            Site: new SiteEffect(Particles: 2, Opacity: 75),
+            Badge: new BadgeEffect(Opacity: 65)));
+
+        css.Should().Contain(".fc-fx-avatar[data-fx=\"7\"]::after{").And.Contain("opacity:0.4;");
+        css.Should().Contain("tr.fc-fx-row[data-fx=\"7\"]>td::before,.fc-fx-row[data-fx=\"7\"]:not(tr)::before{")
+            .And.Contain("var(--fx-img-pattern)").And.Contain("opacity:0.35;");
+        css.Should().Contain(".fc-fx-profile[data-fx=\"7\"] .fc-profile-hero::before{")
+            .And.Contain("var(--fx-img-banner)").And.Contain("opacity:0.5;");
+        css.Should().Contain(".fc-fx-site[data-fx=\"7\"]>i:nth-child(-n+2){").And.Contain("opacity:0.75;");
+        css.Should().Contain(".fc-fx-badge[data-fx=\"7\"] .fc-active-achievement-image{opacity:0.65;}");
+
+        EffectCssGenerator.Build("7", new AchievementEffects(Avatar: new AvatarEffect(FrameOpacity: 101)), null).Ok.Should().BeFalse();
+        EffectCssGenerator.Build("7", new AchievementEffects(Row: new RowEffect(PatternOpacity: -1)), null).Ok.Should().BeFalse();
+        EffectCssGenerator.Build("7", new AchievementEffects(Profile: new ProfileEffect(BannerOpacity: 150)), null).Ok.Should().BeFalse();
+        EffectCssGenerator.Build("7", new AchievementEffects(Badge: new BadgeEffect(Opacity: -5)), null).Ok.Should().BeFalse();
+    }
 }

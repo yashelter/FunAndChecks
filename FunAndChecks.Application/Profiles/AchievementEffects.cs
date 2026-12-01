@@ -8,13 +8,13 @@ namespace FunAndChecks.Application.Profiles;
 /// an empty section means "no effect on that surface". Free CSS lives next to it in <c>CustomCss</c>.
 /// </summary>
 public record AchievementEffects(AvatarEffect? Avatar = null, NameEffect? Name = null, RowEffect? Row = null,
-    ProfileEffect? Profile = null, SiteEffect? Site = null)
+    ProfileEffect? Profile = null, SiteEffect? Site = null, BadgeEffect? Badge = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static AchievementEffects Empty { get; } = new();
 
-    public bool IsEmpty => Avatar is null && Name is null && Row is null && Profile is null && Site is null;
+    public bool IsEmpty => Avatar is null && Name is null && Row is null && Profile is null && Site is null && Badge is null;
 
     public static AchievementEffects Parse(string? json)
     {
@@ -29,7 +29,7 @@ public record AchievementEffects(AvatarEffect? Avatar = null, NameEffect? Name =
 /// <param name="Frame">Draw the <c>frame</c> picture over the avatar.</param>
 /// <param name="Animation"><c>none</c>, <c>pulse</c> or <c>spin</c> (the frame rotates).</param>
 public record AvatarEffect(bool Frame = false, string? RingColor = null, int RingWidth = 2,
-    string? GlowColor = null, string Animation = "none");
+    string? GlowColor = null, string Animation = "none", int FrameOpacity = 100);
 
 /// <param name="Color2">With <see cref="Color"/> makes a gradient.</param>
 /// <param name="Animation"><c>none</c>, <c>shimmer</c> (needs a gradient) or <c>rainbow</c>.</param>
@@ -39,15 +39,18 @@ public record NameEffect(string? Color = null, string? Color2 = null, bool Bold 
 /// <param name="Opacity">Tint strength in percent, 0–60.</param>
 /// <param name="Pattern">Tile the <c>pattern</c> picture over the row.</param>
 public record RowEffect(string? Color = null, string? Color2 = null, int Opacity = 18, bool Pattern = false,
-    string? BarColor = null);
+    string? BarColor = null, int PatternOpacity = 100);
 
 /// <param name="Banner">Show the <c>banner</c> picture behind the profile header.</param>
 public record ProfileEffect(bool Banner = false, string? Color = null, string? Color2 = null,
-    string? AccentColor = null, string? GlowColor = null);
+    string? AccentColor = null, string? GlowColor = null, int BannerOpacity = 100);
 
 /// <param name="Particles">How many copies of the <c>decor</c> picture move over the owner's site, 0–12.</param>
 /// <param name="Motion"><c>fall</c> or <c>float</c>.</param>
 public record SiteEffect(int Particles = 0, string Motion = "fall", int Opacity = 60, int Size = 28);
+
+/// <param name="Opacity">Badge image opacity in percent, 0–100.</param>
+public record BadgeEffect(int Opacity = 100);
 
 public static partial class AchievementEffectsRules
 {
@@ -79,6 +82,7 @@ public static partial class AchievementEffectsRules
             Color(avatar.RingColor, "avatar.ringColor");
             Color(avatar.GlowColor, "avatar.glowColor");
             Range(avatar.RingWidth, 0, 4, "avatar.ringWidth");
+            Range(avatar.FrameOpacity, 0, 100, "avatar.frameOpacity");
             OneOf(avatar.Animation, "avatar.animation", "none", "pulse", "spin");
         }
         if (effects.Name is { } name)
@@ -94,6 +98,7 @@ public static partial class AchievementEffectsRules
             Color(row.Color2, "row.color2");
             Color(row.BarColor, "row.barColor");
             Range(row.Opacity, 0, 60, "row.opacity");
+            Range(row.PatternOpacity, 0, 100, "row.patternOpacity");
         }
         if (effects.Profile is { } profile)
         {
@@ -101,6 +106,7 @@ public static partial class AchievementEffectsRules
             Color(profile.Color2, "profile.color2");
             Color(profile.AccentColor, "profile.accentColor");
             Color(profile.GlowColor, "profile.glowColor");
+            Range(profile.BannerOpacity, 0, 100, "profile.bannerOpacity");
         }
         if (effects.Site is { } site)
         {
@@ -108,6 +114,10 @@ public static partial class AchievementEffectsRules
             Range(site.Opacity, 5, 100, "site.opacity");
             Range(site.Size, 8, 96, "site.size");
             OneOf(site.Motion, "site.motion", "fall", "float");
+        }
+        if (effects.Badge is { } badge)
+        {
+            Range(badge.Opacity, 0, 100, "badge.opacity");
         }
         return errors;
     }

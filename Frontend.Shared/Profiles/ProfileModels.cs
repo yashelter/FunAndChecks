@@ -36,6 +36,7 @@ public sealed class AchievementEffects
     public RowEffect Row { get; set; } = new();
     public ProfileEffect Profile { get; set; } = new();
     public SiteEffect Site { get; set; } = new();
+    public BadgeEffect Badge { get; set; } = new();
 }
 public sealed class AvatarEffect
 {
@@ -44,6 +45,7 @@ public sealed class AvatarEffect
     public int RingWidth { get; set; } = 2;
     public string? GlowColor { get; set; }
     public string Animation { get; set; } = "none";
+    public int FrameOpacity { get; set; } = 100;
 }
 public sealed class NameEffect
 {
@@ -61,6 +63,7 @@ public sealed class RowEffect
     public int Opacity { get; set; } = 18;
     public bool Pattern { get; set; }
     public string? BarColor { get; set; }
+    public int PatternOpacity { get; set; } = 100;
 }
 public sealed class ProfileEffect
 {
@@ -69,6 +72,7 @@ public sealed class ProfileEffect
     public string? Color2 { get; set; }
     public string? AccentColor { get; set; }
     public string? GlowColor { get; set; }
+    public int BannerOpacity { get; set; } = 100;
 }
 public sealed class SiteEffect
 {
@@ -76,6 +80,10 @@ public sealed class SiteEffect
     public string Motion { get; set; } = "fall";
     public int Opacity { get; set; } = 60;
     public int Size { get; set; } = 28;
+}
+public sealed class BadgeEffect
+{
+    public int Opacity { get; set; } = 100;
 }
 
 // Upload processing contracts are deliberately separate from persisted media.

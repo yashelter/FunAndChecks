@@ -119,7 +119,7 @@ else
             }
             else
             {
-                <div class="fc-panel fc-empty">@Loc["StudentQueues_NoMyQueues"]</div>
+                <div class="fc-panel fc-empty">@(Seasons.GetText(Frontend.Shared.Seasons.SeasonalTextSlot.EmptyMyQueues) ?? Loc["StudentQueues_NoMyQueues"])</div>
             }
 
             <h3 class="fc-subsection-title">@Loc["StudentQueues_Available"]</h3>
@@ -132,11 +132,10 @@ else
                             <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => Open(ev.Id))">@Loc["Queues_Open"]</MudButton>
                             @if (ev.AllowSelfJoin)
                             {
-                                @* В хэллоуин-режиме вместо обычной иконки — тыква, нарисованная на CSS. *@
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => JoinAsync(ev.Id))" Class="@SignUpButtonClass" StartIcon="@SignUpButtonIcon">
-                                    @if (HalloweenActive)
+                                    @if (SignUpButton?.Icon is { } icon)
                                     {
-                                        <span class="fc-pumpkin" aria-hidden="true"></span>
+                                        <DynamicComponent Type="icon" />
                                     }
                                     @Loc["StudentQueues_SignUp"]
                                 </MudButton>
@@ -147,7 +146,7 @@ else
             }
             else
             {
-                <div class="fc-panel fc-empty">@Loc["StudentQueues_NoAvailable"]</div>
+                <div class="fc-panel fc-empty">@(Seasons.GetText(Frontend.Shared.Seasons.SeasonalTextSlot.EmptyAvailableQueues) ?? Loc["StudentQueues_NoAvailable"])</div>
             }
         </MudTabPanel>
         <MudTabPanel Text="@Loc["Queues_TabArchive"]">

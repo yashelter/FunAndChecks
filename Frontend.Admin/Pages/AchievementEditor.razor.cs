@@ -153,7 +153,7 @@ public partial class AchievementEditor : IAsyncDisposable
     private static AchievementEffects Normalize(AchievementEffects? effects)
     {
         effects ??= new();
-        effects.Avatar ??= new(); effects.Name ??= new(); effects.Row ??= new(); effects.Profile ??= new(); effects.Site ??= new();
+        effects.Avatar ??= new(); effects.Name ??= new(); effects.Row ??= new(); effects.Profile ??= new(); effects.Site ??= new(); effects.Badge ??= new();
         return effects;
     }
 

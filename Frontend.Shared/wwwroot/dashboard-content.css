@@ -726,8 +726,10 @@
 }
 .fc-winter-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-/* --- Снежинка вместо значка: медленно вращается, при наведении крутится быстрее --- */
+/* --- Снежинка вместо значка: медленно вращается, при наведении крутится быстрее; в Новый год — с колпаком --- */
 .fc-winter-logo {
+    position: relative;
+    overflow: visible;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -739,6 +741,16 @@
     box-shadow: inset 0 -1px 3px rgba(10, 40, 90, .35), 0 0 0 1px var(--fc-winter-logo-edge);
 }
 .fc-winter-flake { width: 22px; height: 22px; display: block; animation: fc-wt-logo-spin 24s linear infinite; }
+.fc-wt-santa-hat {
+    position: absolute;
+    top: -10px;
+    right: -8px;
+    width: 24px;
+    height: 20px;
+    transform: rotate(14deg);
+    pointer-events: none;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35));
+}
 .fc-brand:hover .fc-winter-logo { box-shadow: inset 0 -1px 3px rgba(10, 40, 90, .35), 0 0 14px var(--fc-winter-glow); }
 .fc-brand:hover .fc-winter-flake { animation-duration: 1.6s; }
 
@@ -758,10 +770,11 @@
 .fc-wt-frost-left { left: 0; }
 .fc-wt-frost-right { right: 0; transform: scaleX(-1); }
 .fc-wt-sparkle { stroke: var(--fc-winter-sparkle); }
-/* В кабинете с боковой панелью левый иней и гирлянда начинаются у края контента, а не поверх меню. */
+/* В кабинете с боковой панелью левый иней, сугроб, ёлка и гирлянда начинаются у края контента, а не поверх меню. */
 @media (min-width: 960px) {
     .fc-shell:not(.fc-shell-public) .fc-wt-frost-left,
     .fc-shell:not(.fc-shell-public) .fc-wt-drift-left { left: var(--fc-sidebar-width, 216px); }
+    .fc-shell:not(.fc-shell-public) .fc-wt-tree { left: calc(var(--fc-sidebar-width, 216px) + 18px); }
     .fc-shell:not(.fc-shell-public) .fc-wt-garland { left: var(--fc-sidebar-width, 216px); }
 }
 
@@ -939,22 +952,135 @@
     to   { transform: rotate(10deg); }
 }
 
+/* --- Новогодняя ёлка в левом сугробе, редкие падающие сюрпризы, салют конфетти и кнопка очереди --- */
+.fc-wt-tree {
+    position: fixed;
+    left: 18px;
+    bottom: 8px;
+    width: 62px;
+    height: 78px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+    z-index: 1012;
+    -webkit-tap-highlight-color: transparent;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .28));
+    transition: transform .18s ease, filter .18s ease;
+}
+.fc-wt-tree:hover { transform: translateY(-2px) scale(1.03); }
+.fc-wt-tree:focus-visible { outline: 2px solid var(--fc-winter-glow); outline-offset: 3px; border-radius: 12px; }
+.fc-wt-tree svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.fc-wt-tree-bright .fc-wt-tree-star { filter: drop-shadow(0 0 6px rgba(255, 217, 90, .9)); }
+.fc-wt-tree-bright .fc-wt-ornament { animation: fc-wt-ornament-glow 1.8s ease-in-out infinite alternate; }
+.fc-wt-orn-2 { animation-delay: .55s; }
+.fc-wt-orn-3 { animation-delay: 1.1s; }
+.fc-wt-tree svg.fc-wt-tree-pulse { animation: fc-wt-tree-pulse .55s ease-out 1; }
+
+@keyframes fc-wt-ornament-glow {
+    from { opacity: .65; filter: none; }
+    to   { opacity: 1; filter: drop-shadow(0 0 4px rgba(255, 255, 255, .85)); }
+}
+@keyframes fc-wt-tree-pulse {
+    0%, 100% { transform: scale(1); }
+    40%      { transform: scale(1.1) rotate(-2deg); }
+    75%      { transform: scale(.98) rotate(2deg); }
+}
+
+.fc-wt-surprises { position: absolute; inset: 0; pointer-events: none; }
+.fc-wt-surprise-drop { opacity: .92; }
+.fc-wt-surprise {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+    transition: transform .15s ease;
+}
+.fc-wt-surprise:hover { transform: scale(1.25); }
+.fc-wt-surprise svg { width: 100%; height: 100%; display: block; }
+
+.fc-wt-celebration {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1500;
+}
+.fc-wt-confetti {
+    position: absolute;
+    left: var(--cx);
+    top: var(--cy);
+    width: var(--csize);
+    height: calc(var(--csize) * .62);
+    border-radius: 2px;
+    background: var(--cc);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--cc) 55%, transparent);
+    opacity: 0;
+    animation: fc-wt-confetti-burst 2.2s cubic-bezier(.14, .78, .28, 1) var(--cdelay) 1 forwards;
+}
+.fc-wt-confetti-star {
+    width: var(--csize);
+    height: var(--csize);
+    border-radius: 0;
+    clip-path: polygon(50% 0%, 63% 35%, 100% 38%, 72% 62%, 81% 100%, 50% 79%, 19% 100%, 28% 62%, 0% 38%, 37% 35%);
+}
+@keyframes fc-wt-confetti-burst {
+    0%   { opacity: 0; transform: translate3d(0, 0, 0) scale(.4) rotate(0deg); }
+    12%  { opacity: 1; }
+    65%  { opacity: 1; }
+    100% { opacity: 0; transform: translate3d(var(--dx), calc(var(--dy) + 18vh), 0) scale(1) rotate(var(--rot)); }
+}
+
+/* Зимняя и новогодняя кнопка записи в очередь (WinterTheme.GetPrimaryButton). */
+.fc-wt-btn-icon { width: 16px; height: 16px; margin-inline-end: 8px; flex: none; }
+.mud-button-root.fc-winter-btn {
+    background-image: linear-gradient(135deg, var(--fc-winter-btn-top), var(--fc-winter-btn-bottom));
+    color: var(--fc-winter-btn-text);
+    border: 1px solid var(--fc-winter-btn-edge);
+    box-shadow: 0 2px 0 var(--fc-winter-btn-shadow);
+    transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+.mud-button-root.fc-winter-btn:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+    box-shadow: 0 4px 12px var(--fc-winter-btn-shadow);
+}
+.mud-button-root.fc-winter-btn:active { transform: translateY(1px) scale(.98); }
+
+/* Мягкие акценты оболочки в зимнюю / новогоднюю тему (работает через data-season и data-season-phase). */
+[data-season="winter"] .fc-workspace {
+    border-color: color-mix(in srgb, var(--fc-winter-logo-top) 38%, var(--fc-line));
+}
+[data-season="winter"][data-season-phase="new-year"] .fc-queue-board {
+    box-shadow: inset 0 1px 0 rgba(255, 226, 130, .2);
+}
+
 /* --- Телефон: всё меньше, снежинок вдвое меньше, лампочки не перехватывают нажатия --- */
 @media (max-width: 760px) {
     .fc-wt-frost { width: 90px; height: 90px; }
     .fc-wt-drift { width: 150px; height: 28px; }
+    .fc-wt-tree { width: 44px; height: 56px; left: 10px; bottom: 5px; }
     .fc-wt-snowman { width: 40px; height: 45px; right: 14px; bottom: 6px; }
     .fc-wt-bulb { pointer-events: none; }
     .fc-wt-bulb:nth-child(even) { display: none; }
 }
 @media (max-width: 600px) {
     .fc-wt-snow .fc-wt-flake:nth-child(n+15), .fc-wt-blizzard .fc-wt-flake:nth-child(n+33) { display: none; }
+    .fc-wt-surprises .fc-wt-surprise-drop:nth-child(n+2) { display: none; }
 }
 
-/* «Меньше движения»: снег скрыт; гирлянда горит ровно, иней, сугробы и снеговик остаются неподвижными. */
+/* «Меньше движения»: снег, сюрпризы и салют скрыты; гирлянда, иней, сугробы, ёлка и снеговик остаются неподвижными. */
 @media (prefers-reduced-motion: reduce) {
-    .fc-wt-snow, .fc-wt-blizzard { display: none !important; }
-    .fc-wt-bulb, .fc-wt-snowman svg, .fc-wt-scarf-tail, .fc-winter-flake { animation: none !important; }
+    .fc-wt-snow, .fc-wt-blizzard, .fc-wt-surprises, .fc-wt-celebration { display: none !important; }
+    .fc-wt-bulb, .fc-wt-snowman svg, .fc-wt-scarf-tail, .fc-winter-flake, .fc-wt-ornament, .fc-wt-tree svg { animation: none !important; }
 }
 
 /* Цвета под тёмную и светлую тему. */
@@ -972,6 +1098,11 @@
     --fc-winter-logo-top: #6fb6ff;
     --fc-winter-logo-bottom: #2f6fd6;
     --fc-winter-logo-edge: rgba(170, 215, 255, .7);
+    --fc-winter-btn-top: #3888d8;
+    --fc-winter-btn-bottom: #225ca8;
+    --fc-winter-btn-edge: rgba(155, 210, 255, .6);
+    --fc-winter-btn-shadow: rgba(20, 60, 120, .45);
+    --fc-winter-btn-text: #f4f8ff;
 }
 :root[data-theme=light] {
     --fc-winter-snow: #9fb8d8;
@@ -987,6 +1118,18 @@
     --fc-winter-logo-top: #79bdff;
     --fc-winter-logo-bottom: #2f6fd6;
     --fc-winter-logo-edge: rgba(90, 150, 230, .7);
+    --fc-winter-btn-top: #3b82d6;
+    --fc-winter-btn-bottom: #245ca8;
+    --fc-winter-btn-edge: rgba(40, 100, 180, .55);
+    --fc-winter-btn-shadow: rgba(30, 75, 140, .28);
+    --fc-winter-btn-text: #ffffff;
+}
+[data-season-phase="new-year"] {
+    --fc-winter-btn-top: #268f5c;
+    --fc-winter-btn-bottom: #186440;
+    --fc-winter-btn-edge: rgba(255, 217, 102, .7);
+    --fc-winter-btn-shadow: rgba(16, 70, 44, .38);
+    --fc-winter-btn-text: #fffdf5;
 }
 
 /* Уведомления смахиваются в сторону (js/snackbar-swipe.js): горизонтальный жест не прокручивает страницу. */
@@ -1099,8 +1242,11 @@
 .fc-fx-avatar[data-fx] { display:inline-grid; position:relative; flex:none; vertical-align:middle; isolation:isolate; }
 .fc-fx-avatar[data-fx]::before, .fc-fx-avatar[data-fx]::after { pointer-events:none; z-index:1; }
 .fc-fx-name[data-fx] { position:relative; }
+.fc-fx-row[data-fx]:not(tr) { position:relative; isolation:isolate; }
+tr.fc-fx-row[data-fx] > td { isolation:isolate; }
+tr.fc-fx-row[data-fx] > td:not(.fc-results-rank-column):not(.fc-results-name-column):not(.fc-results-total-column) { position:relative; }
 .fc-fx-profile[data-fx] { position:relative; overflow:clip; }
-.fc-fx-profile[data-fx] .fc-profile-hero { position:relative; }
+.fc-fx-profile[data-fx] .fc-profile-hero { position:relative; isolation:isolate; }
 .fc-fx-profile[data-fx]::before, .fc-fx-profile[data-fx]::after,
 .fc-fx-profile[data-fx] .fc-profile-hero::before, .fc-fx-profile[data-fx] .fc-profile-hero::after { pointer-events:none; }
 /* Декор сайта у владельца: поверх страницы, но клики проходят насквозь; частицы включает таблица стилей эффектов. */

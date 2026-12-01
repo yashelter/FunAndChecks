@@ -21,6 +21,7 @@ public partial class Queues : IAsyncDisposable
     [Inject] private IStringLocalizer<AppStrings> Loc { get; set; } = null!;
     [Inject] private Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private Frontend.Shared.Seasons.SeasonalThemes Seasons { get; set; } = null!;
+    [Inject] private DashboardAppearanceService Appearance { get; set; } = null!;
 
     /// <summary>Открытая очередь — в адресе: «назад» в браузере и обновление страницы её не теряют.</summary>
     [Parameter] public int? EventId { get; set; }
@@ -59,12 +60,14 @@ public partial class Queues : IAsyncDisposable
     private readonly SemaphoreSlim _listHubLock = new(1, 1);
     private readonly QueueStyles.RoundIndex _rounds = new();
     private int? _viewedEventId;
+    private (int EntryId, QueueEntryStatus Status)? _observedMyEntry;
     private bool _disposed;
     private long _colorRevision;
     private readonly Dictionary<Guid, (long Revision, string? Color)> _latestColorChanges = [];
 
     protected override async Task OnInitializedAsync()
     {
+        Appearance.Changed += OnAppearanceChanged;
         var user = (await Authentication.GetAuthenticationStateAsync()).User;
         if (Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id)) _myId = id;
         await LoadAllAsync();
@@ -133,6 +136,7 @@ public partial class Queues : IAsyncDisposable
         try
         {
             await QueuesApi.JoinAsync(eventId);
+            Seasons.Celebrate();
             Snackbar.Add(Loc["StudentQueues_Joined"], Severity.Success);
             // Сразу в очередь: студенту важно видеть своё место, а не список событий.
             Nav.NavigateTo($"/student/queues/{eventId}");
@@ -151,6 +155,7 @@ public partial class Queues : IAsyncDisposable
         try
         {
             await QueuesApi.JoinAsync(eventId);
+            Seasons.Celebrate();
             Snackbar.Add(Loc["StudentQueues_Joined"], Severity.Success);
             await LoadDetailsAsync(eventId);
         }
@@ -166,7 +171,10 @@ public partial class Queues : IAsyncDisposable
         if (_disposed)
             return;
         if (_viewedEventId != eventId)
+        {
             _latestColorChanges.Clear();
+            _observedMyEntry = null;
+        }
         _viewedEventId = eventId;
         await AttachDetailsAsync(eventId);
 
@@ -198,6 +206,20 @@ public partial class Queues : IAsyncDisposable
                     : participant)
                 .ToList();
             _details = details with { Participants = _participants };
+            var mine = MyEntry;
+            if (mine is not null)
+            {
+                if (_observedMyEntry is { } prev && prev.EntryId == mine.EntryId &&
+                    prev.Status != QueueEntryStatus.Finished && mine.Status == QueueEntryStatus.Finished)
+                {
+                    Seasons.Celebrate(Frontend.Shared.Seasons.SeasonalCelebration.Milestone);
+                }
+                _observedMyEntry = (mine.EntryId, mine.Status);
+            }
+            else
+            {
+                _observedMyEntry = null;
+            }
             StateHasChanged();
         }
         catch (ApiException ex)
@@ -460,6 +482,7 @@ public partial class Queues : IAsyncDisposable
     {
         DetachDetails();
         _viewedEventId = null;
+        _observedMyEntry = null;
         _details = null;
         _latestColorChanges.Clear();
     }
@@ -489,16 +512,19 @@ public partial class Queues : IAsyncDisposable
         _ => Color.Error,
     };
 
-    /// <summary>Тыквенное оформление кнопки записи: событие включено и режим выбран пользователем.</summary>
-    private bool HalloweenActive => Seasons.IsOn(Frontend.Shared.Seasons.HalloweenTheme.Key);
+    /// <summary>Сезонное оформление кнопки записи — задаёт активная тема (например, тыква или подарок/снежинка).</summary>
+    private Frontend.Shared.Seasons.SeasonalButtonStyle? SignUpButton => Seasons.PrimaryButton;
 
-    private string? SignUpButtonClass => HalloweenActive ? "fc-halloween-btn" : null;
+    private string? SignUpButtonClass => SignUpButton?.CssClass;
 
-    private string? SignUpButtonIcon => HalloweenActive ? null : Icons.Material.Filled.Add;
+    private string? SignUpButtonIcon => SignUpButton?.Icon is null ? Icons.Material.Filled.Add : null;
+
+    private void OnAppearanceChanged() => InvokeAsync(StateHasChanged);
 
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        Appearance.Changed -= OnAppearanceChanged;
         _viewedEventId = null;
         DetachDetails();
 

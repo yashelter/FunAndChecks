@@ -956,6 +956,8 @@
   <data name="Winter_AriaLabel" xml:space="preserve"><value>Winter decorations</value></data>
   <data name="Winter_GarlandLabel" xml:space="preserve"><value>Switch the garland</value></data>
   <data name="Winter_SnowmanLabel" xml:space="preserve"><value>Start a snowstorm</value></data>
+  <data name="Winter_TreeLabel" xml:space="preserve"><value>Launch holiday confetti</value></data>
+  <data name="Winter_SurpriseLabel" xml:space="preserve"><value>Catch a holiday surprise</value></data>
   <data name="Winter_GarlandMode_chase" xml:space="preserve"><value>Running lights</value></data>
   <data name="Winter_GarlandMode_twinkle" xml:space="preserve"><value>Twinkle</value></data>
   <data name="Winter_GarlandMode_rainbow" xml:space="preserve"><value>Rainbow</value></data>

@@ -1,4 +1,7 @@
-@* Снежинка вместо значка FunAndChecks — подключается темой WinterTheme. Медленно вращается, при наведении крутится быстрее. *@
+@inject Frontend.Shared.Seasons.SeasonalThemes Seasons
+
+@* Снежинка вместо значка FunAndChecks — подключается темой WinterTheme. Медленно вращается, при наведении крутится быстрее;
+   в новогоднюю фазу на углу сидит колпак. *@
 <span class="fc-brand-mark fc-winter-logo">
     <svg class="fc-winter-flake" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -9,4 +12,12 @@
         </g>
         <circle cx="12" cy="12" r="1.6" fill="currentColor" />
     </svg>
+    @if (Seasons.PrimaryPhase == Frontend.Shared.Seasons.WinterTheme.NewYearPhase)
+    {
+        <svg class="fc-wt-santa-hat" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+            <path d="M4 17 C6 7 15 3 23 9 C20 11 19 14 20 17 Z" fill="#d93648" stroke="#9e1f2e" stroke-width="1" stroke-linejoin="round" />
+            <circle cx="24" cy="10.5" r="2.8" fill="#ffffff" stroke="#d5e2f2" stroke-width=".8" />
+            <rect x="2.5" y="15.5" width="19" height="4.8" rx="2.4" fill="#ffffff" stroke="#d5e2f2" stroke-width=".8" />
+        </svg>
+    }
 </span>

@@ -2,12 +2,13 @@
 @implements IDisposable
 @inject DashboardAppearanceService Appearance
 @inject UnsavedChangesTracker Dirty
+@inject Frontend.Shared.Seasons.SeasonalThemes Seasons
 
 <MudThemeProvider Theme="Appearance.Theme" IsDarkMode="Appearance.IsDarkMode" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
-<div class="fc-auth-shell">
+<div class="fc-auth-shell" data-season="@Seasons.PrimaryId" data-season-phase="@Seasons.PrimaryPhase">
     <SeasonalDecorations />
     <header class="fc-auth-topbar"><a class="fc-brand" href="/"><BrandMark /><strong>FunAndChecks</strong></a>
         <div class="fc-topbar-actions"><MudIconButton Icon="@(Appearance.IsDarkMode ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" OnClick="Appearance.ToggleThemeAsync" aria-label="@Text("Переключить тему", "Toggle theme")" />
