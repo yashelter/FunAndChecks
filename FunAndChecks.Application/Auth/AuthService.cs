@@ -23,7 +23,10 @@ public class AuthService(
     IValidator<RegisterStudentRequest> registerValidator,
     IValidator<ResetPasswordRequest> resetPasswordValidator,
     ILogger<AuthService> logger,
-    IQueueAutoFillService? queueAutoFill = null)
+    IQueueAutoFillService? queueAutoFill = null,
+    IValidator<DerivePasswordVerifierRequest>? deriveVerifierValidator = null,
+    IValidator<LoginRequest>? loginValidator = null,
+    IValidator<LoginSchemeRequest>? loginSchemeValidator = null)
     : IAuthService
 {
     public async Task<Guid> RegisterStudentAsync(RegisterStudentRequest request, CancellationToken cancellationToken = default)
@@ -55,13 +58,22 @@ public class AuthService(
         }
 
         var studentId = Guid.NewGuid();
-        var accountResult = await identityService.CreateAccountAsync(
-            studentId,
-            request.Email,
-            request.Password,
-            [Roles.Student],
-            emailConfirmed: false,
-            cancellationToken);
+        var accountResult = request.ClientSalt is { } clientSalt
+            ? await identityService.CreateAccountAsync(
+                studentId,
+                request.Email,
+                request.Password,
+                clientSalt,
+                [Roles.Student],
+                emailConfirmed: false,
+                cancellationToken)
+            : await identityService.CreateAccountAsync(
+                studentId,
+                request.Email,
+                request.Password,
+                [Roles.Student],
+                emailConfirmed: false,
+                cancellationToken);
 
         if (!accountResult.Succeeded)
         {
@@ -167,9 +179,32 @@ public class AuthService(
         await emailSender.SendAsync(request.Email, template.Subject, template.HtmlBody, cancellationToken);
     }
 
+    public async Task<LoginSchemeResponse> GetLoginSchemeAsync(LoginSchemeRequest request, CancellationToken cancellationToken = default)
+    {
+        await (loginSchemeValidator ?? new LoginSchemeRequestValidator()).ValidateAndThrowAsync(request, cancellationToken);
+        return await identityService.GetLoginSchemeAsync(request.Email.Trim(), cancellationToken);
+    }
+
+    public DerivePasswordVerifierResponse DeriveVerifier(DerivePasswordVerifierRequest request)
+    {
+        (deriveVerifierValidator ?? new DerivePasswordVerifierRequestValidator()).ValidateAndThrow(request);
+        var salt = string.IsNullOrWhiteSpace(request.Salt) ? PasswordPreHash.GenerateSalt() : request.Salt.Trim();
+        var verifier = PasswordPreHash.DeriveVerifier(request.Password, salt);
+        return new DerivePasswordVerifierResponse(
+            verifier,
+            salt,
+            PasswordPreHash.AlgorithmName,
+            PasswordPreHash.DomainPrefix,
+            PasswordPreHash.Iterations,
+            PasswordPreHash.KeyBytes);
+    }
+
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
-        var result = await identityService.ValidateCredentialsAsync(request.Email, request.Password);
+        await (loginValidator ?? new LoginRequestValidator()).ValidateAndThrowAsync(request, cancellationToken);
+        var result = request.MigratedPassword is not null && request.MigratedSalt is not null
+            ? await identityService.ValidateCredentialsAsync(request.Email, request.Password, request.MigratedPassword, request.MigratedSalt)
+            : await identityService.ValidateCredentialsAsync(request.Email, request.Password);
 
         return result.Status switch
         {
@@ -276,7 +311,9 @@ public class AuthService(
         // Сброс по коду из письма подтверждает почту. Запоминаем, была ли она подтверждена до него:
         // только тогда студента нужно активировать (деактивированного преподавателем сброс не возвращает).
         var before = await identityService.FindByEmailAsync(request.Email);
-        var result = await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword);
+        var result = request.ClientSalt is { } clientSalt
+            ? await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword, clientSalt)
+            : await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword);
         if (!result.Succeeded)
             throw new ForbiddenException("Invalid or expired reset code, or the password does not meet requirements.", "auth.invalid_reset_code");
 

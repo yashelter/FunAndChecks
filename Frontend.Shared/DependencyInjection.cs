@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddSingleton<TokenRefresher>();
         services.AddScoped<LegalConsentState>();
         services.AddTransient<AuthHeaderHandler>();
+        services.AddScoped<IClientPasswordHasher, ClientPasswordHasher>();
         services.AddScoped<AuthService>();
         services.AddScoped<ThemeService>();
         services.AddScoped<DashboardAppearanceService>();

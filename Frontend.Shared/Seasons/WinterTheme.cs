@@ -18,9 +18,9 @@ public sealed class WinterTheme : ISeasonalTheme
     public string Id => Key;
     public string Title => CommunityText.T("Зима и Новый год", "Winter & New Year");
     public string Description => CommunityText.T(
-        "Снег, гирлянда, ёлка, снеговик, салют и новогодние мелочи с 1 декабря по 30 января.",
-        "Snow, garland, tree, snowman, confetti bursts and holiday touches from December 1 to January 30.");
-    public SeasonalWindow Window { get; } = new(12, 1, 1, 30);
+        "Снег, гирлянда, ёлка, снеговик, салют и новогодние мелочи с 1 декабря по конец февраля.",
+        "Snow, garland, tree, snowman, confetti bursts and holiday touches from December 1 through February.");
+    public SeasonalWindow Window { get; } = new(12, 1, 2, 29);
     public Type? Decorations => typeof(WinterAnimations);
     public Type? BrandMark => typeof(WinterBrandMark);
 

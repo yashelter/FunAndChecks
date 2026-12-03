@@ -1,0 +1,109 @@
+@implements IDisposable
+@inject IStringLocalizer<AppStrings> Loc
+
+@* Лето: тёплое солнце в правом верхнем углу, светлячки/пыльца, мыльные пузыри и бумажный кораблик. *@
+<div class="fc-summer-animations" role="img" aria-label="@Loc["Summer_AriaLabel"]">
+    <button type="button" class="fc-sm-sun @(_sunPulse ? "fc-sm-sun-pulse" : "")"
+            aria-label="@Loc["Summer_SunLabel"]" title="@Loc["Summer_SunLabel"]" @onclick="PulseSun">
+        <svg viewBox="0 0 96 96" aria-hidden="true" focusable="false">
+            <g class="fc-sm-sun-rays" stroke="#ffd24c" stroke-width="2.6" stroke-linecap="round">
+                @for (var i = 0; i < 12; i++)
+                {
+                    <line x1="68" y1="8" x2="68" y2="16" transform="rotate(@(i * 30) 68 28)" />
+                }
+            </g>
+            <circle cx="68" cy="28" r="16" fill="url(#fc-sm-sun-grad)" />
+            <defs>
+                <radialGradient id="fc-sm-sun-grad" cx="40%" cy="40%" r="65%">
+                    <stop offset="0%" stop-color="#fff4b8" /><stop offset="60%" stop-color="#ffd24c" /><stop offset="100%" stop-color="#f59e24" />
+                </radialGradient>
+            </defs>
+        </svg>
+    </button>
+
+    <div class="fc-sm-motes" aria-hidden="true">
+        @foreach (var m in Motes)
+        {
+            <div class="fc-sm-mote" style="@SeasonalParticleHelper.DriftStyle(m)"></div>
+        }
+    </div>
+
+    @* Мыльные пузыри внизу слева: любой можно лопнуть кликом. *@
+    <div class="fc-sm-bubbles">
+        @foreach (var b in Bubbles)
+        {
+            <button type="button" class="fc-sm-bubble @(_popped == b.Index ? "fc-sm-bubble-pop" : "")"
+                    style="--bx:@(b.X)%;--bsize:@(b.Size)px;--bfall:@(b.Duration)s;--bdelay:@(b.Delay)s"
+                    aria-label="@Loc["Summer_BubbleLabel"]" title="@Loc["Summer_BubbleLabel"]"
+                    @onclick="() => PopBubble(b.Index)"></button>
+        }
+    </div>
+
+    @* Бумажный кораблик на волне в правом нижнем углу: по клику делает крутой вираж и даёт брызги. *@
+    <button type="button" class="fc-sm-boat @(_boatSplash ? "fc-sm-boat-splash" : "")"
+            aria-label="@Loc["Summer_BoatLabel"]" title="@Loc["Summer_BoatLabel"]" @onclick="SailBoat">
+        <svg viewBox="0 0 76 58" aria-hidden="true" focusable="false">
+            <path d="M16 32 L38 6 L40 32 Z" fill="#ffffff" stroke="#c8dcf0" stroke-width="1.2" stroke-linejoin="round" />
+            <path d="M40 32 L40 12 L58 32 Z" fill="#eaf3fc" stroke="#c8dcf0" stroke-width="1.2" stroke-linejoin="round" />
+            <path d="M8 32 L68 32 L56 44 L20 44 Z" fill="#f8fbff" stroke="#b9d1ea" stroke-width="1.3" stroke-linejoin="round" />
+            <path d="M2 46 Q18 40 38 46 Q58 52 74 44" fill="none" stroke="#4cc9f0" stroke-width="2.4" stroke-linecap="round" />
+        </svg>
+    </button>
+</div>
+
+<SeasonalBurstOverlay @ref="_burst" Palette="BurstPalette" ParticleVariant="bubble" />
+
+@code {
+    private static readonly string[] BurstPalette = ["#ffd24c", "#4cc9f0", "#ff8a5b", "#80ed99", "#ffffff"];
+    private static readonly SeasonalParticleHelper.DriftParticle[] Motes =
+        SeasonalParticleHelper.MakeDrift(18, seed: 601, minSize: 4, maxSize: 8, minFall: 12, maxFall: 20, minSway: 12, maxSway: 30);
+    private static readonly (int Index, int X, int Size, int Duration, int Delay)[] Bubbles =
+    [
+        (0, 12, 20, 13, -2),
+        (1, 24, 15, 16, -7),
+        (2, 36, 22, 14, -11),
+        (3, 68, 16, 15, -5)
+    ];
+
+    private SeasonalBurstOverlay? _burst;
+    private Timer? _resetTimer;
+    private bool _sunPulse, _boatSplash;
+    private int? _popped;
+
+    private void PulseSun()
+    {
+        _sunPulse = true;
+        ScheduleReset();
+        _burst?.Trigger(SeasonalCelebration.Milestone);
+    }
+
+    private void SailBoat()
+    {
+        _boatSplash = true;
+        ScheduleReset();
+        _burst?.Trigger(SeasonalCelebration.Success);
+    }
+
+    private void PopBubble(int index)
+    {
+        _popped = index;
+        ScheduleReset();
+        _burst?.Trigger(SeasonalCelebration.Success);
+    }
+
+    private void ScheduleReset()
+    {
+        _resetTimer ??= new Timer(_ => InvokeAsync(ResetVisuals), null, Timeout.Infinite, Timeout.Infinite);
+        _resetTimer.Change(900, Timeout.Infinite);
+    }
+
+    private void ResetVisuals()
+    {
+        _sunPulse = false;
+        _boatSplash = false;
+        _popped = null;
+        StateHasChanged();
+    }
+
+    public void Dispose() => _resetTimer?.Dispose();
+}

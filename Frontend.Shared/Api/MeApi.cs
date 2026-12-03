@@ -56,6 +56,10 @@ public class MeApi(HttpClient http, IStringLocalizer<AppStrings> loc) : ApiClien
     public Task ChangeNameAsync(ChangeNameRequest request, CancellationToken ct = default) =>
         PutAsync("api/me/account/name", request, ct);
 
+    /// <summary>Схема проверки пароля (v0/v1 и соль) перед сменой почты.</summary>
+    public Task<LoginSchemeResponse> GetPasswordSchemeAsync(CancellationToken ct = default) =>
+        GetAsync<LoginSchemeResponse>("api/me/account/password-scheme", ct);
+
     /// <summary>Студент: отправить код на новую почту (нужен текущий пароль).</summary>
     public Task RequestEmailChangeAsync(RequestEmailChangeRequest request, CancellationToken ct = default) =>
         PostAsync("api/me/account/email/change", request, ct);

@@ -15,6 +15,7 @@ public partial class EditStudentDialog : ComponentBase, IDisposable
     [Inject] IStringLocalizer<AppStrings> Loc { get; set; } = null!;
     [Inject] ISnackbar Snackbar { get; set; } = null!;
     [Inject] UnsavedChangesTracker Dirty { get; set; } = null!;
+    [Inject] IClientPasswordHasher Hasher { get; set; } = null!;
     [Parameter] public Guid StudentId { get; set; }
     [Parameter] public StudentDetailsDto CurrentDetails { get; set; } = null!;
 
@@ -43,19 +44,35 @@ public partial class EditStudentDialog : ComponentBase, IDisposable
         }
     }
 
+    private string? ValidatePassword(string? value) =>
+        !string.IsNullOrEmpty(value) && value.Length < 6 ? Loc["AdminMgmt_PasswordTooShort", 6].Value : null;
+
     private async Task SubmitAsync()
     {
         _serverValidator.ClearErrors();
+        if (!string.IsNullOrEmpty(_model.NewPassword) && _model.NewPassword.Length < 6)
+        {
+            _serverValidator.DisplayErrors(new() { [nameof(EditStudentModel.NewPassword)] = [Loc["AdminMgmt_PasswordTooShort", 6].Value] });
+            return;
+        }
         _busy = true;
 
         try
         {
+            string? newPassword = null;
+            string? clientSalt = null;
+            if (!string.IsNullOrEmpty(_model.NewPassword))
+            {
+                clientSalt = Hasher.GenerateSalt();
+                newPassword = await Hasher.DeriveVerifierAsync(_model.NewPassword, clientSalt);
+            }
             var request = new UpdateStudentAccountRequest(
                 _model.FirstName,
                 _model.LastName,
                 _model.GroupId,
                 _model.Email,
-                _model.NewPassword
+                newPassword,
+                clientSalt
             );
 
             await Students.UpdateAccountAsync(StudentId, request);

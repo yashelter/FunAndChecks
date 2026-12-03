@@ -9,7 +9,7 @@
                 <MudNumericField T="int?" @bind-Value="_number" Label="@Loc["Variants_Number"]" Min="1" Max="9999" Variant="Variant.Outlined" Margin="Margin.Dense" AutoFocus="true" />
             }
             <MudTextField @bind-Value="_title" Label="@Loc["Variants_ColTitle"]" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="200" AutoFocus="@(Number is not null)" />
-            <MudTextField @bind-Value="_description" Label="@Loc["Variants_ColDescription"]" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="2000" Lines="5" AutoGrow="true" />
+            <MudTextField @bind-Value="_description" Label="@Loc["Variants_ColDescription"]" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="2000" Lines="5" Sizing="InputSizing.Auto" />
         </MudStack>
     </DialogContent>
     <DialogActions>

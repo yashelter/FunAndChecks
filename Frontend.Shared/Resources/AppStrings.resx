@@ -958,6 +958,23 @@
   <data name="Winter_SnowmanLabel" xml:space="preserve"><value>Start a snowstorm</value></data>
   <data name="Winter_TreeLabel" xml:space="preserve"><value>Launch holiday confetti</value></data>
   <data name="Winter_SurpriseLabel" xml:space="preserve"><value>Catch a holiday surprise</value></data>
+  <data name="Spring_AriaLabel" xml:space="preserve"><value>Spring decorations</value></data>
+  <data name="Spring_BloomLabel" xml:space="preserve"><value>Bloom spring flowers</value></data>
+  <data name="Spring_ButterflyLabel" xml:space="preserve"><value>Flutter the butterfly</value></data>
+  <data name="Summer_AriaLabel" xml:space="preserve"><value>Summer decorations</value></data>
+  <data name="Summer_SunLabel" xml:space="preserve"><value>Shine brighter</value></data>
+  <data name="Summer_BoatLabel" xml:space="preserve"><value>Sail the paper boat</value></data>
+  <data name="Summer_BubbleLabel" xml:space="preserve"><value>Pop a soap bubble</value></data>
+  <data name="Autumn_AriaLabel" xml:space="preserve"><value>Autumn decorations</value></data>
+  <data name="Autumn_HedgehogLabel" xml:space="preserve"><value>Swirl autumn leaves</value></data>
+  <data name="Autumn_TeaLabel" xml:space="preserve"><value>Warm up with tea</value></data>
+  <data name="March8_AriaLabel" xml:space="preserve"><value>March 8 decorations</value></data>
+  <data name="March8_BouquetLabel" xml:space="preserve"><value>Bloom the bouquet</value></data>
+  <data name="March8_HeartLabel" xml:space="preserve"><value>Send spring sparkles</value></data>
+  <data name="May_AriaLabel" xml:space="preserve"><value>May holiday decorations</value></data>
+  <data name="May_BuntingLabel" xml:space="preserve"><value>Switch the bunting</value></data>
+  <data name="May_KiteLabel" xml:space="preserve"><value>Fly the kite</value></data>
+  <data name="May_CampfireLabel" xml:space="preserve"><value>Stoke the campfire</value></data>
   <data name="Winter_GarlandMode_chase" xml:space="preserve"><value>Running lights</value></data>
   <data name="Winter_GarlandMode_twinkle" xml:space="preserve"><value>Twinkle</value></data>
   <data name="Winter_GarlandMode_rainbow" xml:space="preserve"><value>Rainbow</value></data>

@@ -7,7 +7,8 @@ public record CreateAdminRequest(
     string Password,
     string? Color,
     string? Letter,
-    bool IsSuperAdmin);
+    bool IsSuperAdmin,
+    string? ClientSalt = null);
 
 /// <summary>
 /// Изменение админа. Email/NewPassword/IsSuperAdmin = null — не менять (старые клиенты шлют только профиль).
@@ -19,7 +20,8 @@ public record UpdateAdminRequest(
     string? Letter,
     string? Email = null,
     string? NewPassword = null,
-    bool? IsSuperAdmin = null);
+    bool? IsSuperAdmin = null,
+    string? ClientSalt = null);
 
 /// <summary>Админ для экрана управления (только супер-админ): с почтой и признаком супер-админа.</summary>
 public record AdminDetailsDto(

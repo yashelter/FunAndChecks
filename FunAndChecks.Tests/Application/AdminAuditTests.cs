@@ -352,7 +352,7 @@ public sealed class AdminAuditTests : IDisposable
         _writer.Events[0].Before!["status"].Should().Be("NotSubmitted");
         _writer.Events[0].After!["status"].Should().Be("Rejected");
         _writer.Events[1].Before!["status"].Should().Be("Rejected");
-        _writer.Events[1].Before["comment"].Should().Be("Fix formatting");
+        _writer.Events[1].Before!["comment"].Should().Be("Fix formatting");
         _writer.Events[1].After!["status"].Should().Be("Accepted");
         _writer.Events.Should().OnlyContain(e => e.Outcome == "success");
     }

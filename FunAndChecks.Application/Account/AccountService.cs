@@ -41,6 +41,10 @@ public class AccountService(
         }
     }
 
+    public async Task<LoginSchemeResponse> GetPasswordSchemeAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        await identityService.GetAccountPasswordSchemeAsync(userId, cancellationToken)
+        ?? throw new NotFoundException("Account not found.");
+
     public async Task RequestEmailChangeAsync(Guid userId, RequestEmailChangeRequest request, CancellationToken cancellationToken = default)
     {
         await requestEmailValidator.ValidateAndThrowAsync(request, cancellationToken);

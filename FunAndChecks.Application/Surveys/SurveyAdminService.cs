@@ -37,7 +37,7 @@ public class SurveyAdminService(
     public async Task<SurveyPageDto> GetAsync(Guid adminId, SurveyStatus? status, int page, int pageSize, CancellationToken ct = default)
     {
         ProfileValidation.Page(page, pageSize);
-        var allowed = (await adminAccess.GetAccessAsync(adminId, ct)).AllowedSubjectIds.ToList();
+        var allowed = ((await adminAccess.GetAccessAsync(adminId, ct)).AllowedSubjectIds ?? []).ToList();
         var surveys = db.Surveys.AsNoTracking().Where(s => s.SubjectId == null || allowed.Contains(s.SubjectId.Value));
         if (status is SurveyStatus value) surveys = surveys.Where(s => s.Status == value);
         var total = await surveys.CountAsync(ct);

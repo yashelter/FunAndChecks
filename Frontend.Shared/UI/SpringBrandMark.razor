@@ -1,0 +1,10 @@
+@* Цветок сакуры вместо значка FunAndChecks — подключается темой SpringTheme. *@
+<span class="fc-brand-mark fc-spring-logo">
+    <svg class="fc-spring-blossom" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        @for (var i = 0; i < 5; i++)
+        {
+            <ellipse cx="12" cy="6.6" rx="2.6" ry="4.4" fill="currentColor" opacity=".92" transform="rotate(@(i * 72) 12 12)" />
+        }
+        <circle cx="12" cy="12" r="2.4" fill="#ffe066" />
+    </svg>
+</span>

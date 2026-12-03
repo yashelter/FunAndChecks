@@ -960,6 +960,23 @@
   <data name="Winter_SnowmanLabel" xml:space="preserve"><value>Устроить метель</value></data>
   <data name="Winter_TreeLabel" xml:space="preserve"><value>Запустить новогодний салют</value></data>
   <data name="Winter_SurpriseLabel" xml:space="preserve"><value>Поймать новогодний сюрприз</value></data>
+  <data name="Spring_AriaLabel" xml:space="preserve"><value>Весенние украшения</value></data>
+  <data name="Spring_BloomLabel" xml:space="preserve"><value>Распустить бутоны</value></data>
+  <data name="Spring_ButterflyLabel" xml:space="preserve"><value>Запустить бабочку</value></data>
+  <data name="Summer_AriaLabel" xml:space="preserve"><value>Летние украшения</value></data>
+  <data name="Summer_SunLabel" xml:space="preserve"><value>Добавить солнечных лучей</value></data>
+  <data name="Summer_BoatLabel" xml:space="preserve"><value>Пустить волну для кораблика</value></data>
+  <data name="Summer_BubbleLabel" xml:space="preserve"><value>Лопнуть мыльный пузырь</value></data>
+  <data name="Autumn_AriaLabel" xml:space="preserve"><value>Осенние украшения</value></data>
+  <data name="Autumn_HedgehogLabel" xml:space="preserve"><value>Пошуршать листьями с ёжиком</value></data>
+  <data name="Autumn_TeaLabel" xml:space="preserve"><value>Согреться тёплым чаем</value></data>
+  <data name="March8_AriaLabel" xml:space="preserve"><value>Украшения к 8 Марта</value></data>
+  <data name="March8_BouquetLabel" xml:space="preserve"><value>Распустить букет и запустить салют</value></data>
+  <data name="March8_HeartLabel" xml:space="preserve"><value>Подарить весеннее настроение</value></data>
+  <data name="May_AriaLabel" xml:space="preserve"><value>Украшения к майским каникулам</value></data>
+  <data name="May_BuntingLabel" xml:space="preserve"><value>Переключить флажки</value></data>
+  <data name="May_KiteLabel" xml:space="preserve"><value>Запустить воздушного змея</value></data>
+  <data name="May_CampfireLabel" xml:space="preserve"><value>Подбросить искр в костёр</value></data>
   <data name="Winter_GarlandMode_chase" xml:space="preserve"><value>Бегущий огонь</value></data>
   <data name="Winter_GarlandMode_twinkle" xml:space="preserve"><value>Мерцание</value></data>
   <data name="Winter_GarlandMode_rainbow" xml:space="preserve"><value>Радуга</value></data>

@@ -292,7 +292,10 @@ public class StudentService(
             student.GroupId = request.GroupId;
             student.IsActive = true;
 
-            await identityService.UpdateAccountAdminAsync(studentId, request.Email, request.NewPassword);
+            if (!string.IsNullOrEmpty(request.NewPassword) && request.ClientSalt is { } clientSalt)
+                await identityService.UpdateAccountAdminAsync(studentId, request.Email, request.NewPassword, clientSalt);
+            else
+                await identityService.UpdateAccountAdminAsync(studentId, request.Email, request.NewPassword);
             await db.SaveChangesAsync(ct);
         }, cancellationToken);
 

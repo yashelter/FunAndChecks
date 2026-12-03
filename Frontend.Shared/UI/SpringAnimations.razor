@@ -1,0 +1,103 @@
+@implements IDisposable
+@inject IStringLocalizer<AppStrings> Loc
+
+@* Весна: цветущие ветки в верхних углах, падающие лепестки сакуры, распускающийся цветок и бабочка. *@
+<div class="fc-spring-animations" role="img" aria-label="@Loc["Spring_AriaLabel"]">
+    <svg class="fc-winter-defs" aria-hidden="true" focusable="false" width="0" height="0">
+        <defs>
+            <symbol id="fc-sp-branch-symbol" viewBox="0 0 160 120">
+                <path d="M0 14 Q48 20 96 42 Q122 52 146 46" fill="none" stroke="#6f4e37" stroke-width="3.2" stroke-linecap="round" />
+                <path d="M46 24 Q64 8 84 6 M92 40 Q106 24 126 20" fill="none" stroke="#6f4e37" stroke-width="2" stroke-linecap="round" />
+                <ellipse cx="66" cy="14" rx="6" ry="3" transform="rotate(-28 66 14)" fill="#62c480" />
+                <ellipse cx="114" cy="24" rx="5.5" ry="2.8" transform="rotate(-15 114 24)" fill="#70cf8c" />
+                <ellipse cx="136" cy="48" rx="6" ry="3" transform="rotate(14 136 48)" fill="#58b874" />
+                <g transform="translate(84 6)"><circle r="5" fill="#ffb7cf" /><circle r="2" fill="#ffe066" /></g>
+                <g transform="translate(52 25)"><circle r="6" fill="#ffc9dc" /><circle r="2.2" fill="#ffe066" /></g>
+                <g transform="translate(106 39)"><circle r="6.5" fill="#ffb0cb" /><circle r="2.3" fill="#ffe066" /></g>
+                <g transform="translate(144 45)"><circle r="5" fill="#ffd6e5" /><circle r="1.8" fill="#ffe066" /></g>
+            </symbol>
+            <symbol id="fc-sp-petal-symbol" viewBox="0 0 20 20">
+                <path d="M10 2 C15 5 16 13 10 18 C4 13 5 5 10 2 Z" fill="currentColor" />
+            </symbol>
+        </defs>
+    </svg>
+
+    <svg class="fc-sp-corner fc-sp-corner-left" aria-hidden="true" focusable="false"><use href="#fc-sp-branch-symbol" /></svg>
+    <svg class="fc-sp-corner fc-sp-corner-right" aria-hidden="true" focusable="false"><use href="#fc-sp-branch-symbol" /></svg>
+
+    <div class="fc-sp-petals" aria-hidden="true">
+        @foreach (var p in Petals)
+        {
+            <div class="fc-wt-flake fc-sp-petal fc-sp-petal-@p.Variant" style="@SeasonalParticleHelper.DriftStyle(p)">
+                <div class="fc-wt-flake-sway"><svg focusable="false"><use href="#fc-sp-petal-symbol" /></svg></div>
+            </div>
+        }
+    </div>
+
+    @* Бабочка в левом нижнем углу: по клику взлетает и даёт всплеск лепестков. *@
+    <button type="button" class="fc-sp-butterfly @(_flutterKey is null ? "" : "fc-sp-butterfly-fly")" @key="@(_flutterKey ?? "rest")"
+            aria-label="@Loc["Spring_ButterflyLabel"]" title="@Loc["Spring_ButterflyLabel"]" @onclick="Flutter">
+        <svg viewBox="0 0 56 48" aria-hidden="true" focusable="false">
+            <path class="fc-sp-wing-l" d="M27 24 C17 8 4 10 6 22 C7 29 18 30 27 26 Z" fill="#ff94b8" stroke="#d45683" stroke-width="1.2" />
+            <path class="fc-sp-wing-r" d="M29 24 C39 8 52 10 50 22 C49 29 38 30 29 26 Z" fill="#ffabc7" stroke="#d45683" stroke-width="1.2" />
+            <path d="M27 27 C17 29 12 38 19 42 C24 44 27 36 27 27 Z" fill="#ffd27d" stroke="#d45683" stroke-width="1.1" />
+            <path d="M29 27 C39 29 44 38 37 42 C32 44 29 36 29 27 Z" fill="#ffd27d" stroke="#d45683" stroke-width="1.1" />
+            <rect x="26.4" y="16" width="3.2" height="19" rx="1.6" fill="#4a3040" />
+            <path d="M27 16 Q23 10 20 11 M29 16 Q33 10 36 11" fill="none" stroke="#4a3040" stroke-width="1.2" stroke-linecap="round" />
+        </svg>
+    </button>
+
+    @* Цветок в правом нижнем углу: по клику распускает бутоны и осыпает лепестками. *@
+    <button type="button" class="fc-sp-flower @(_bloomed ? "fc-sp-flower-full" : "")"
+            aria-label="@Loc["Spring_BloomLabel"]" title="@Loc["Spring_BloomLabel"]" @onclick="Bloom">
+        <svg viewBox="0 0 64 74" aria-hidden="true" focusable="false">
+            <path d="M21 52 L43 52 L39 70 L25 70 Z" fill="#c96b4b" stroke="#9b482d" stroke-width="1.3" stroke-linejoin="round" />
+            <rect x="19" y="48" width="26" height="6" rx="2.5" fill="#de7f5d" stroke="#9b482d" stroke-width="1.2" />
+            <path d="M32 48 Q31 33 32 22" fill="none" stroke="#3c9e5a" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M32 38 C24 35 20 39 22 44 C26 45 30 42 32 38 Z" fill="#4ec270" stroke="#2d8347" stroke-width="1.1" />
+            <path d="M32 34 C40 31 44 35 42 40 C38 41 34 38 32 34 Z" fill="#5fd180" stroke="#2d8347" stroke-width="1.1" />
+            <g class="fc-sp-bloom-head" transform="translate(32 20)">
+                @for (var i = 0; i < 5; i++)
+                {
+                    <ellipse cx="0" cy="-8" rx="4.6" ry="7.4" fill="#ffa8c7" stroke="#e46796" stroke-width="1" transform="rotate(@(i * 72))" />
+                }
+                <circle r="4.2" fill="#ffe066" stroke="#e0ad20" stroke-width="1" />
+            </g>
+        </svg>
+    </button>
+</div>
+
+<SeasonalBurstOverlay @ref="_burst" Palette="BurstPalette" ParticleVariant="petal" />
+
+@code {
+    private static readonly string[] BurstPalette = ["#ffa8c7", "#ffd2e3", "#7ce098", "#ffe066", "#ffffff"];
+    private static readonly SeasonalParticleHelper.DriftParticle[] Petals =
+        SeasonalParticleHelper.MakeDrift(22, seed: 301, minSize: 8, maxSize: 14, minFall: 10, maxFall: 17, driftMin: 4, driftMax: 12);
+
+    private SeasonalBurstOverlay? _burst;
+    private Timer? _flutterTimer;
+    private string? _flutterKey;
+    private bool _bloomed = true;
+
+    private void Bloom()
+    {
+        _bloomed = !_bloomed;
+        _burst?.Trigger(SeasonalCelebration.Milestone);
+    }
+
+    private void Flutter()
+    {
+        _flutterKey = Guid.NewGuid().ToString();
+        _flutterTimer ??= new Timer(_ => InvokeAsync(EndFlutter), null, Timeout.Infinite, Timeout.Infinite);
+        _flutterTimer.Change(2400, Timeout.Infinite);
+        _burst?.Trigger(SeasonalCelebration.Success);
+    }
+
+    private void EndFlutter()
+    {
+        _flutterKey = null;
+        StateHasChanged();
+    }
+
+    public void Dispose() => _flutterTimer?.Dispose();
+}

@@ -7,32 +7,36 @@ public sealed class SeasonalThemes(IEnumerable<ISeasonalTheme> themes, Dashboard
 {
     public IReadOnlyList<ISeasonalTheme> All { get; } = themes.ToList();
 
-    /// <summary>Темы, чьё окно включает сегодняшнюю дату (по часам браузера).</summary>
-    public IReadOnlyList<ISeasonalTheme> InSeason => All.Where(t => t.Window.Contains(Today)).ToList();
+    /// <summary>Темы, чьё окно включает сегодняшнюю дату (сначала праздничные, затем фоновый сезон).</summary>
+    public IReadOnlyList<ISeasonalTheme> InSeason =>
+        All.Where(t => t.Window.Contains(Today))
+           .OrderByDescending(t => t.IsHoliday)
+           .ThenBy(t => t.Id, StringComparer.Ordinal)
+           .ToList();
 
-    /// <summary>Идут сейчас и не выключены пользователем.</summary>
-    public IReadOnlyList<ISeasonalTheme> Enabled => InSeason.Where(t => appearance.IsSeasonEnabled(t.Id)).ToList();
+    /// <summary>Идут сейчас и не выключены пользователем (упорядочены по приоритету: праздник выше сезона).</summary>
+    public IReadOnlyList<ISeasonalTheme> Enabled =>
+        InSeason.Where(t => appearance.IsSeasonEnabled(t.Id)).ToList();
 
-    /// <summary>Первая активная и включённая тема — задаёт общий атрибут оформления на оболочке.</summary>
+    /// <summary>Единственная активная тема для отрисовки (если включён праздник — он перекрывает фоновый сезон).</summary>
     public ISeasonalTheme? Primary => Enabled.FirstOrDefault();
 
     public string? PrimaryId => Primary?.Id;
 
     public string? PrimaryPhase => Primary?.Phase(Today);
 
-    public SeasonalButtonStyle? PrimaryButton => Enabled.Select(t => t.GetPrimaryButton(Today)).FirstOrDefault(b => b is not null);
+    public SeasonalButtonStyle? PrimaryButton => Primary?.GetPrimaryButton(Today);
 
     public event Action<SeasonalCelebration>? Celebrated;
 
-    public bool IsOn(string id) => Enabled.Any(t => t.Id == id);
+    public bool IsOn(string id) => Primary?.Id == id;
 
-    public string? GetText(SeasonalTextSlot slot) =>
-        Enabled.Select(t => t.GetText(slot, Today)).FirstOrDefault(text => !string.IsNullOrWhiteSpace(text));
+    public string? GetText(SeasonalTextSlot slot) => Primary?.GetText(slot, Today);
 
     /// <summary>Запускает короткий сезонный эффект (например, конфетти при успехе), если хоть одна тема включена.</summary>
     public void Celebrate(SeasonalCelebration kind = SeasonalCelebration.Success)
     {
-        if (Enabled.Count == 0) return;
+        if (Primary is null) return;
         Celebrated?.Invoke(kind);
     }
 

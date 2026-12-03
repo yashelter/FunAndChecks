@@ -1,0 +1,83 @@
+@inject IStringLocalizer<AppStrings> Loc
+
+@* 8 Марта (1–15 марта): мимоза в углах, нежные лепестки, букет тюльпанов и сердечко с искрами. *@
+<div class="fc-march8-animations" role="img" aria-label="@Loc["March8_AriaLabel"]">
+    <svg class="fc-winter-defs" aria-hidden="true" focusable="false" width="0" height="0">
+        <defs>
+            <symbol id="fc-m8-mimosa-symbol" viewBox="0 0 150 115">
+                <path d="M0 10 Q46 18 92 40 Q116 50 138 44" fill="none" stroke="#3c9658" stroke-width="2.4" stroke-linecap="round" />
+                <path d="M46 20 Q68 6 92 8 M84 36 Q104 20 124 22" fill="none" stroke="#47a866" stroke-width="1.7" stroke-linecap="round" />
+                @foreach (var (cx, cy) in new[] { (58, 13), (70, 8), (82, 10), (94, 7), (102, 26), (114, 21), (124, 25), (128, 43), (138, 40) })
+                {
+                    <circle cx="@cx" cy="@cy" r="4.2" fill="#ffd94a" />
+                    <circle cx="@(cx - 1)" cy="@(cy - 1)" r="1.4" fill="#fff3a8" />
+                }
+            </symbol>
+            <symbol id="fc-m8-petal-symbol" viewBox="0 0 20 20">
+                <path d="M10 2 C15 6 16 14 10 18 C4 14 5 6 10 2 Z" fill="currentColor" />
+            </symbol>
+        </defs>
+    </svg>
+
+    <svg class="fc-m8-corner fc-m8-corner-left" aria-hidden="true" focusable="false"><use href="#fc-m8-mimosa-symbol" /></svg>
+    <svg class="fc-m8-corner fc-m8-corner-right" aria-hidden="true" focusable="false"><use href="#fc-m8-mimosa-symbol" /></svg>
+
+    <div class="fc-m8-petals" aria-hidden="true">
+        @foreach (var p in Petals)
+        {
+            <div class="fc-wt-flake fc-m8-petal fc-m8-petal-@p.Variant" style="@SeasonalParticleHelper.DriftStyle(p)">
+                <div class="fc-wt-flake-sway"><svg focusable="false"><use href="#fc-m8-petal-symbol" /></svg></div>
+            </div>
+        }
+    </div>
+
+    <button type="button" class="fc-m8-heart @(_heartPulse ? "fc-m8-heart-pulse" : "")"
+            aria-label="@Loc["March8_HeartLabel"]" title="@Loc["March8_HeartLabel"]" @onclick="SendSparkles">
+        <svg viewBox="0 0 54 50" aria-hidden="true" focusable="false">
+            <path d="M27 45 C14 35 5 26 5 16 C5 9 10.5 4 17.5 4 C22 4 25.5 6.8 27 10.5 C28.5 6.8 32 4 36.5 4 C43.5 4 49 9 49 16 C49 26 40 35 27 45 Z"
+                  fill="url(#fc-m8-heart-grad)" stroke="#c2295c" stroke-width="1.3" />
+            <path d="M15 12 C12 13 11 16 12 19" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2" stroke-linecap="round" />
+            <defs>
+                <linearGradient id="fc-m8-heart-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#ff85b3" /><stop offset="100%" stop-color="#e13b72" />
+                </linearGradient>
+            </defs>
+        </svg>
+    </button>
+
+    <button type="button" class="fc-m8-bouquet @(_bouquetBloom ? "fc-m8-bouquet-bloom" : "")"
+            aria-label="@Loc["March8_BouquetLabel"]" title="@Loc["March8_BouquetLabel"]" @onclick="BloomBouquet">
+        <svg viewBox="0 0 68 78" aria-hidden="true" focusable="false">
+            <path d="M22 46 L46 46 L39 74 L29 74 Z" fill="#f7b2cb" stroke="#d1608b" stroke-width="1.3" stroke-linejoin="round" />
+            <path d="M26 46 L21 24 M34 46 V18 M42 46 L47 24" fill="none" stroke="#3c9e5a" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M15 20 C15 26 18 30 22 30 C26 30 28 26 28 20 L24 23 L21 15 L19 23 Z" fill="#ff6699" />
+            <path d="M27 12 C27 19 30 23 34 23 C38 23 41 19 41 12 L37 16 L34 7 L31 16 Z" fill="#ff3b7f" />
+            <path d="M40 20 C40 26 43 30 47 30 C51 30 53 26 53 20 L49 23 L47 15 L44 23 Z" fill="#ffd24c" />
+            <circle cx="29" cy="48" r="3" fill="#e13b72" />
+            <path d="M29 48 L22 53 M29 48 L36 53" stroke="#e13b72" stroke-width="2" stroke-linecap="round" />
+        </svg>
+    </button>
+</div>
+
+<SeasonalBurstOverlay @ref="_burst" Palette="BurstPalette" ParticleVariant="petal" />
+
+@code {
+    private static readonly string[] BurstPalette = ["#ff6699", "#ffb3cc", "#ffd94a", "#c084fc", "#ffffff"];
+    private static readonly SeasonalParticleHelper.DriftParticle[] Petals =
+        SeasonalParticleHelper.MakeDrift(22, seed: 308, minSize: 8, maxSize: 13, minFall: 10, maxFall: 17, driftMin: 3, driftMax: 10);
+
+    private SeasonalBurstOverlay? _burst;
+    private bool _bouquetBloom, _heartPulse;
+
+    private void BloomBouquet()
+    {
+        _bouquetBloom = !_bouquetBloom;
+        _burst?.Trigger(SeasonalCelebration.Milestone);
+    }
+
+    private void SendSparkles()
+    {
+        _heartPulse = !_heartPulse;
+        _burst?.Trigger(SeasonalCelebration.Success);
+    }
+}

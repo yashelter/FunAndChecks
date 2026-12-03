@@ -5,6 +5,7 @@
 @inject IStringLocalizer<AppStrings> Loc
 @inject UnsavedChangesTracker Dirty
 @inject ConfirmService Confirm
+@inject IClientPasswordHasher Hasher
 
 @* Форма создания админа; показывается в AdminCreateDialog. *@
 <div class="fc-admin-create">
@@ -131,11 +132,14 @@
         _saving = true;
         try
         {
+            var salt = Hasher.GenerateSalt();
+            var verifier = await Hasher.DeriveVerifierAsync(_password, salt);
             var id = await Admins.CreateAsync(new CreateAdminRequest(
-                _firstName.Trim(), _lastName.Trim(), _email.Trim(), _password,
+                _firstName.Trim(), _lastName.Trim(), _email.Trim(), verifier,
                 string.IsNullOrWhiteSpace(_color) ? null : _color.Trim(),
                 string.IsNullOrWhiteSpace(_letter) ? null : _letter.Trim(),
-                CanCreateSuperAdmin && _isSuperAdmin));
+                CanCreateSuperAdmin && _isSuperAdmin,
+                salt));
             Snackbar.Add(Loc["AdminMgmt_Created"], Severity.Success);
             Reset();
             await OnCreated.InvokeAsync(id);

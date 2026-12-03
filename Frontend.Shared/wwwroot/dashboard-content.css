@@ -1264,3 +1264,249 @@ html[data-fx-off] .fc-fx-site { display:none; }
 .fc-no-permission { display:inline-flex; cursor:not-allowed; border-radius:8px; }
 .fc-no-permission > * { pointer-events:none; }
 .fc-no-permission:focus-visible { outline:2px solid var(--mud-palette-primary); outline-offset:2px; }
+
+/* ==========================================================================
+   Сезонные и праздничные темы (Весна, Лето, Осень, 8 Марта, Майские каникулы).
+   Общие формы всплесков + логотипы, кнопки и интерактивные украшения.
+   ========================================================================== */
+
+.fc-season-petal-burst { border-radius: 75% 0 75% 0; }
+.fc-season-bubble-burst {
+    width: var(--csize);
+    height: var(--csize);
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #fff, color-mix(in srgb, var(--cc) 55%, transparent));
+    border: 1px solid var(--cc);
+}
+.fc-season-leaf-burst { border-radius: 0 75% 20% 75%; }
+
+.fc-spring-animations, .fc-summer-animations, .fc-autumn-animations, .fc-march8-animations, .fc-may-animations {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1000;
+    overflow: hidden;
+}
+
+/* --- Логотипы в шапке --- */
+.fc-spring-logo, .fc-summer-logo, .fc-autumn-logo, .fc-march8-logo, .fc-may-logo {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 34px; height: 34px; border-radius: 9px; color: #fff;
+}
+.fc-spring-logo { background: linear-gradient(135deg, #52b788, #2d8a5e); border-color: rgba(255, 190, 215, .7); color: #ffd6e5; }
+.fc-summer-logo { background: linear-gradient(135deg, #ffb703, #fb8500); border-color: rgba(255, 240, 170, .75); color: #fff7cf; }
+.fc-autumn-logo { background: linear-gradient(135deg, #e76f51, #b8441e); border-color: rgba(255, 200, 130, .7); color: #ffe3b8; }
+.fc-march8-logo { background: linear-gradient(135deg, #f472b6, #db2777); border-color: rgba(255, 215, 232, .8); color: #fff0f6; }
+.fc-may-logo { background: linear-gradient(135deg, #38bdf8, #10b981); border-color: rgba(180, 245, 220, .75); color: #ffffff; }
+.fc-spring-logo svg, .fc-summer-logo svg, .fc-autumn-logo svg, .fc-march8-logo svg, .fc-may-logo svg {
+    width: 22px; height: 22px; display: block; transition: transform .35s ease;
+}
+.fc-brand:hover .fc-spring-blossom, .fc-brand:hover .fc-summer-sun-mark { transform: rotate(45deg) scale(1.08); }
+.fc-brand:hover .fc-autumn-leaf-mark, .fc-brand:hover .fc-march8-tulip-mark, .fc-brand:hover .fc-may-kite-mark { transform: rotate(-10deg) scale(1.08); }
+
+/* --- Сезонные кнопки записи в очередь --- */
+.mud-button-root.fc-spring-btn,
+.mud-button-root.fc-summer-btn,
+.mud-button-root.fc-autumn-btn,
+.mud-button-root.fc-march8-btn,
+.mud-button-root.fc-may-btn {
+    color: #fff;
+    transition: transform .16s ease, filter .16s ease, box-shadow .16s ease;
+}
+.mud-button-root.fc-spring-btn { background-image: linear-gradient(135deg, #3fb97a, #248a57); border: 1px solid rgba(255, 195, 220, .65); box-shadow: 0 2px 0 rgba(20, 80, 48, .38); }
+.mud-button-root.fc-summer-btn { background-image: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid rgba(255, 235, 160, .75); box-shadow: 0 2px 0 rgba(120, 62, 6, .35); color: #fffdf4; }
+.mud-button-root.fc-autumn-btn { background-image: linear-gradient(135deg, #e06d3b, #b2401a); border: 1px solid rgba(255, 200, 140, .65); box-shadow: 0 2px 0 rgba(95, 34, 14, .4); }
+.mud-button-root.fc-march8-btn { background-image: linear-gradient(135deg, #ec4899, #be185d); border: 1px solid rgba(255, 215, 230, .75); box-shadow: 0 2px 0 rgba(110, 18, 58, .4); }
+.mud-button-root.fc-may-btn { background-image: linear-gradient(135deg, #0ea5e9, #10b981); border: 1px solid rgba(190, 245, 225, .75); box-shadow: 0 2px 0 rgba(10, 80, 65, .36); }
+.mud-button-root.fc-spring-btn:hover,
+.mud-button-root.fc-summer-btn:hover,
+.mud-button-root.fc-autumn-btn:hover,
+.mud-button-root.fc-march8-btn:hover,
+.mud-button-root.fc-may-btn:hover { transform: translateY(-2px); filter: brightness(1.06); }
+
+/* Мягкие акценты .fc-workspace под текущий сезон */
+[data-season="spring"] .fc-workspace { border-color: color-mix(in srgb, #52b788 40%, var(--fc-line)); }
+[data-season="summer"] .fc-workspace { border-color: color-mix(in srgb, #f59e0b 40%, var(--fc-line)); }
+[data-season="autumn"] .fc-workspace { border-color: color-mix(in srgb, #e06d3b 42%, var(--fc-line)); }
+[data-season="march8"] .fc-workspace { border-color: color-mix(in srgb, #ec4899 42%, var(--fc-line)); }
+[data-season="may-holidays"] .fc-workspace { border-color: color-mix(in srgb, #10b981 42%, var(--fc-line)); }
+
+/* --- Угловые ветки (Весна, Осень, 8 Марта) --- */
+.fc-sp-corner, .fc-au-corner, .fc-m8-corner {
+    position: fixed; top: 0; width: 150px; height: 112px; pointer-events: none; opacity: .9;
+}
+.fc-sp-corner-left, .fc-au-corner-left, .fc-m8-corner-left { left: 0; }
+.fc-sp-corner-right, .fc-au-corner-right, .fc-m8-corner-right { right: 0; transform: scaleX(-1); }
+@media (min-width: 960px) {
+    .fc-shell:not(.fc-shell-public) .fc-sp-corner-left,
+    .fc-shell:not(.fc-shell-public) .fc-au-corner-left,
+    .fc-shell:not(.fc-shell-public) .fc-m8-corner-left,
+    .fc-shell:not(.fc-shell-public) .fc-may-bunting { left: var(--fc-sidebar-width, 216px); }
+    .fc-shell:not(.fc-shell-public) .fc-sp-butterfly,
+    .fc-shell:not(.fc-shell-public) .fc-au-tea,
+    .fc-shell:not(.fc-shell-public) .fc-m8-heart { left: calc(var(--fc-sidebar-width, 216px) + 18px); }
+}
+
+/* --- Весна: лепестки, бабочка, цветок --- */
+.fc-sp-petal-0 { color: #ffadc8; }
+.fc-sp-petal-1 { color: #ffd4e3; }
+.fc-sp-petal-2 { color: #ffb8d0; }
+.fc-sp-butterfly {
+    position: fixed; left: 18px; bottom: 14px; width: 48px; height: 42px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .22));
+    animation: fc-sp-hover 4s ease-in-out infinite;
+}
+.fc-sp-butterfly-fly { animation: fc-sp-fly 2.3s ease-in-out 1 !important; }
+.fc-sp-flower {
+    position: fixed; right: 20px; bottom: 8px; width: 58px; height: 68px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+    transition: transform .2s ease;
+}
+.fc-sp-flower:hover { transform: scale(1.06); }
+.fc-sp-bloom-head { transform-box: fill-box; transform-origin: center; transition: transform .35s ease; }
+.fc-sp-flower-full .fc-sp-bloom-head { transform: scale(1.16) rotate(12deg); }
+@keyframes fc-sp-hover { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-6px) rotate(4deg); } }
+@keyframes fc-sp-fly {
+    0% { transform: translate(0, 0) scale(1); }
+    40% { transform: translate(110px, -130px) rotate(14deg) scale(1.12); }
+    100% { transform: translate(0, 0) scale(1); }
+}
+
+/* --- Лето: солнце, пыльца, мыльные пузыри, кораблик --- */
+.fc-sm-sun {
+    position: fixed; top: 0; right: 0; width: 96px; height: 96px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1011;
+    filter: drop-shadow(0 0 18px rgba(255, 200, 60, .55));
+}
+.fc-sm-sun-rays { transform-box: fill-box; transform-origin: center; animation: fc-wt-logo-spin 36s linear infinite; }
+.fc-sm-sun-pulse { filter: drop-shadow(0 0 28px rgba(255, 215, 80, .9)); transform: scale(1.08); transition: transform .25s ease; }
+.fc-sm-mote {
+    position: absolute; left: var(--x); top: 0; width: var(--size); height: var(--size); border-radius: 50%;
+    background: radial-gradient(circle, #fff4b8, #ffd24c 60%, transparent);
+    opacity: var(--o);
+    animation: fc-wt-fall var(--fall) linear var(--delay) infinite;
+}
+.fc-sm-bubbles { position: absolute; inset: 0; pointer-events: none; }
+.fc-sm-bubble {
+    position: fixed; left: var(--bx); bottom: -30px; width: var(--bsize); height: var(--bsize);
+    border-radius: 50%; padding: 0; cursor: pointer; pointer-events: auto; z-index: 1011;
+    border: 1.4px solid rgba(155, 228, 255, .8);
+    background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, .75), rgba(110, 210, 255, .15) 65%, rgba(255, 180, 235, .2));
+    animation: fc-sm-bubble-rise var(--bfall) linear var(--bdelay) infinite;
+}
+.fc-sm-bubble-pop { transform: scale(1.6) !important; opacity: 0 !important; transition: transform .2s ease, opacity .2s ease; }
+.fc-sm-boat {
+    position: fixed; right: 18px; bottom: 8px; width: 68px; height: 52px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+    animation: fc-sm-bob 4.5s ease-in-out infinite;
+}
+.fc-sm-boat-splash { animation: fc-sm-sail .85s ease-in-out 1 !important; }
+@keyframes fc-sm-bubble-rise {
+    from { transform: translateY(0) translateX(0); opacity: 0; }
+    15%  { opacity: .85; }
+    85%  { opacity: .75; }
+    to   { transform: translateY(-95vh) translateX(18px); opacity: 0; }
+}
+@keyframes fc-sm-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
+@keyframes fc-sm-sail { 0%, 100% { transform: translateX(0); } 45% { transform: translateX(-18px) rotate(-7deg); } }
+
+/* --- Осень: листья, чай, ёжик --- */
+.fc-au-leaf-0 { color: #f39c12; }
+.fc-au-leaf-1 { color: #e0533c; }
+.fc-au-leaf-2 { color: #d35400; }
+.fc-au-tea {
+    position: fixed; left: 18px; bottom: 10px; width: 52px; height: 56px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+}
+.fc-au-steam { animation: fc-au-steam-rise 2.4s ease-in-out infinite; }
+.fc-au-tea-warm { transform: scale(1.08); transition: transform .2s ease; }
+.fc-au-hedgehog {
+    position: fixed; right: 18px; bottom: 8px; width: 68px; height: 56px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .28));
+}
+@keyframes fc-au-steam-rise { 0%, 100% { opacity: .45; transform: translateY(0); } 50% { opacity: .95; transform: translateY(-3px); } }
+:root, :root[data-theme=dark] { --fc-autumn-steam: rgba(255, 232, 200, .75); }
+:root[data-theme=light] { --fc-autumn-steam: rgba(140, 85, 45, .55); }
+
+/* --- 8 Марта: лепестки, сердечко, букет --- */
+.fc-m8-petal-0 { color: #ff7aa8; }
+.fc-m8-petal-1 { color: #ffc2d9; }
+.fc-m8-petal-2 { color: #ffe066; }
+.fc-m8-heart {
+    position: fixed; left: 18px; bottom: 12px; width: 46px; height: 42px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 5px rgba(190, 30, 90, .35));
+    animation: fc-sm-bob 3.8s ease-in-out infinite;
+}
+.fc-m8-heart-pulse { transform: scale(1.14); transition: transform .2s ease; }
+.fc-m8-bouquet {
+    position: fixed; right: 20px; bottom: 8px; width: 60px; height: 70px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .25));
+    transition: transform .25s ease;
+}
+.fc-m8-bouquet:hover, .fc-m8-bouquet-bloom { transform: translateY(-3px) scale(1.07); }
+
+/* --- Майские: флажки, пушинки, змей, костёр --- */
+.fc-may-bunting {
+    position: fixed; top: 0; left: 0; right: 0; height: 32px;
+    padding: 0; border: 0; background: none; color: rgba(90, 120, 100, .6);
+    pointer-events: none; z-index: 1011;
+}
+.fc-may-flags { position: absolute; inset: 0; }
+.fc-may-flag {
+    --flag: #ff6b6b;
+    position: absolute; left: var(--x); top: var(--y); width: 12px; height: 14px; margin-left: -6px;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    background: var(--flag);
+    cursor: pointer; pointer-events: auto;
+    transform-origin: 50% 0;
+}
+.fc-may-flag:nth-child(4n+2) { --flag: #ffd24c; }
+.fc-may-flag:nth-child(4n+3) { --flag: #4cc9f0; }
+.fc-may-flag:nth-child(4n+4) { --flag: #4ddb7a; }
+.fc-may-bunting-breeze .fc-may-flag { animation: fc-may-sway 2.4s ease-in-out infinite alternate; animation-delay: calc(var(--i) * .12s); }
+.fc-may-bunting-festive .fc-may-flag { animation: fc-wt-bulb-pulse 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * .09s); }
+@keyframes fc-may-sway { from { transform: rotate(-6deg); } to { transform: rotate(8deg); } }
+
+.fc-may-fluff {
+    display: block; width: 100%; height: 100%; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, .95) 0 35%, rgba(255, 255, 255, .25) 70%, transparent);
+    box-shadow: 0 0 6px rgba(255, 255, 255, .55);
+}
+.fc-may-kite {
+    position: fixed; right: 20px; top: 68px; width: 54px; height: 64px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1011;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .25));
+    animation: fc-sm-bob 4.2s ease-in-out infinite;
+}
+.fc-may-kite-soar { animation: fc-may-soar 1.8s ease-in-out 1 !important; }
+@keyframes fc-may-soar { 0%, 100% { transform: translate(0, 0) rotate(0); } 45% { transform: translate(-26px, -22px) rotate(-14deg) scale(1.1); } }
+.fc-may-campfire {
+    position: fixed; right: 20px; bottom: 8px; width: 58px; height: 62px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 6px rgba(255, 110, 30, .4));
+}
+.fc-may-flame-outer, .fc-may-flame-inner { transform-box: fill-box; transform-origin: 50% 100%; animation: fc-may-flicker 1.2s ease-in-out infinite alternate; }
+.fc-may-campfire-stoked .fc-may-flame-outer { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(255, 190, 60, .9)); }
+@keyframes fc-may-flicker { from { transform: scaleY(.95) skewX(-2deg); } to { transform: scaleY(1.06) skewX(2deg); } }
+
+@media (max-width: 760px) {
+    .fc-sp-corner, .fc-au-corner, .fc-m8-corner { width: 92px; height: 70px; }
+    .fc-sp-flower, .fc-m8-bouquet, .fc-may-campfire { width: 44px; height: 50px; right: 12px; bottom: 6px; }
+    .fc-sp-butterfly, .fc-au-tea, .fc-m8-heart { width: 38px; height: 38px; left: 12px; bottom: 8px; }
+    .fc-sm-boat, .fc-au-hedgehog { width: 50px; height: 42px; right: 12px; bottom: 6px; }
+    .fc-sm-sun { width: 68px; height: 68px; }
+    .fc-may-kite { width: 40px; height: 48px; right: 12px; top: 56px; }
+    .fc-may-flag { pointer-events: none; }
+    .fc-may-flag:nth-child(even) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fc-sp-petals, .fc-sm-motes, .fc-sm-bubbles, .fc-au-leaves, .fc-au-gust, .fc-m8-petals, .fc-may-seeds { display: none !important; }
+    .fc-sp-butterfly, .fc-sm-sun-rays, .fc-sm-boat, .fc-au-steam, .fc-m8-heart, .fc-may-flag, .fc-may-kite, .fc-may-flame-outer, .fc-may-flame-inner { animation: none !important; }
+}

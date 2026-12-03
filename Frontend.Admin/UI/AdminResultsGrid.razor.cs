@@ -68,7 +68,7 @@ public partial class AdminResultsGrid
             return new ResultsExtraCell(
                 Loc["Dashboard_AttendanceCounts", counts.Present, counts.Absent],
                 Href: $"/admin/attendance?subjectId={subjectId}&studentId={row.StudentId}",
-                Note: counts.Unmarked > 0 ? Loc["Dashboard_AttendanceUnmarked", counts.Unmarked] : null);
+                Note: counts.Unmarked > 0 ? Loc["Dashboard_AttendanceUnmarked", counts.Unmarked].Value : null);
         },
         CellClass: "fc-results-attendance");
 }

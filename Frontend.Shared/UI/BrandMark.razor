@@ -2,8 +2,8 @@
 @inject SeasonalThemes Seasons
 @inject DashboardAppearanceService Appearance
 
-@* Значок FunAndChecks; в сезон его может заменить тема (например, тыква на Хэллоуин). *@
-@if (Seasons.Enabled.Select(t => t.BrandMark).FirstOrDefault(t => t is not null) is { } seasonal)
+@* Значок FunAndChecks; в сезон его может заменить активная тема. *@
+@if (Seasons.Primary?.BrandMark is { } seasonal)
 {
     <DynamicComponent Type="seasonal" />
 }

@@ -6,6 +6,9 @@ public interface IAccountService
     /// <summary>Меняет фамилию и имя студента; таблицы результатов его предметов перестраиваются.</summary>
     Task ChangeNameAsync(Guid studentId, ChangeNameRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>Возвращает текущую схему проверки пароля (v0/v1 и соль) для подтверждения смены почты.</summary>
+    Task<FunAndChecks.Application.Auth.LoginSchemeResponse> GetPasswordSchemeAsync(Guid userId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Проверяет пароль и отправляет код на новый адрес. Почта не меняется, пока код не введён.
     /// Не чаще одного письма в минуту на адрес.

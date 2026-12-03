@@ -27,7 +27,13 @@ public record SetStudentColorRequest(string? Color);
 /// <summary>Общий цвет студента изменился; подписчики обновляют таблицу или очередь.</summary>
 public record StudentColorUpdateDto(Guid StudentId, string? Color);
 
-public record UpdateStudentAccountRequest(string FirstName, string LastName, int? GroupId, string Email, string? NewPassword);
+public record UpdateStudentAccountRequest(
+    string FirstName,
+    string LastName,
+    int? GroupId,
+    string Email,
+    string? NewPassword,
+    string? ClientSalt = null);
 
 /// <summary>Учётная запись без административных прав, включая неподтверждённые регистрации.</summary>
 public record UserAccountDto(Guid Id, string? FirstName, string? LastName, string? Email, string? GroupName,

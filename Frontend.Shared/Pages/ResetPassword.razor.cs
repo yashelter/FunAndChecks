@@ -23,6 +23,9 @@ public partial class ResetPassword
     private string? _error;
     private bool _busy, _showPassword;
 
+    private string? ValidatePassword(string value) =>
+        !string.IsNullOrEmpty(value) && value.Length < 6 ? Loc["AdminMgmt_PasswordTooShort", 6].Value : null;
+
     protected override void OnInitialized()
     {
         if (!string.IsNullOrWhiteSpace(EmailFromQuery))

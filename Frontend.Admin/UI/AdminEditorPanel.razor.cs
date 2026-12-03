@@ -21,6 +21,7 @@ public partial class AdminEditorPanel : IDisposable
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private IStringLocalizer<AppStrings> Loc { get; set; } = null!;
     [Inject] private UnsavedChangesTracker Dirty { get; set; } = null!;
+    [Inject] private IClientPasswordHasher Hasher { get; set; } = null!;
 
     [Parameter, EditorRequired] public AdminDetailsDto Admin { get; set; } = null!;
     [Parameter] public bool ActorIsSuperAdmin { get; set; }
@@ -115,11 +116,19 @@ public partial class AdminEditorPanel : IDisposable
         _saving = true;
         try
         {
+            string? newPassword = null;
+            string? clientSalt = null;
+            if (_newPassword.Length > 0)
+            {
+                clientSalt = Hasher.GenerateSalt();
+                newPassword = await Hasher.DeriveVerifierAsync(_newPassword, clientSalt);
+            }
             var request = new UpdateAdminRequest(
                 _firstName.Trim(), _lastName.Trim(), Normalize(_color), Normalize(_letter),
                 Email: EmailChanged ? _email.Trim() : null,
-                NewPassword: _newPassword.Length > 0 ? _newPassword : null,
-                IsSuperAdmin: _isSuperAdmin != Admin.IsSuperAdmin ? _isSuperAdmin : null);
+                NewPassword: newPassword,
+                IsSuperAdmin: _isSuperAdmin != Admin.IsSuperAdmin ? _isSuperAdmin : null,
+                ClientSalt: clientSalt);
             await Admins.UpdateAsync(Admin.Id, request);
             _newPassword = string.Empty;
             _edits?.MarkClean();

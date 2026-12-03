@@ -15,6 +15,7 @@ public sealed class HalloweenTheme : ISeasonalTheme
     public string Title => CommunityText.T("Хэллоуин", "Halloween");
     public string Description => CommunityText.T("Тыквы, призраки, паук, летучие мыши и паутина до начала ноября.", "Pumpkins, ghosts, a spider, bats and cobwebs until early November.");
     public SeasonalWindow Window { get; } = new(10, 20, 11, 2);
+    public bool IsHoliday => true;
     public Type? Decorations => typeof(HalloweenAnimations);
     public Type? BrandMark => typeof(HalloweenBrandMark);
 

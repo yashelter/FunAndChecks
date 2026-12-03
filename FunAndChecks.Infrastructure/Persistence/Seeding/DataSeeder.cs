@@ -1,3 +1,4 @@
+using FunAndChecks.Application.Auth;
 using FunAndChecks.Domain.Constants;
 using FunAndChecks.Domain.Entities;
 using FunAndChecks.Infrastructure.Identity;
@@ -73,14 +74,18 @@ public class DataSeeder(
         foreach (AdminSeedModel model in adminsToCreate)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var clientSalt = PasswordPreHash.GenerateSalt();
+            var verifier = PasswordPreHash.DeriveVerifier(model.Password, clientSalt);
             ApplicationUser account = new()
             {
                 Id = Guid.NewGuid(),
                 UserName = model.Email,
                 Email = model.Email,
                 EmailConfirmed = true,
+                PasswordVersion = PasswordPreHash.CurrentVersion,
+                ClientSalt = clientSalt,
             };
-            EnsureSucceeded(await userManager.CreateAsync(account, model.Password), "create initial admin");
+            EnsureSucceeded(await userManager.CreateAsync(account, verifier), "create initial admin");
             string[] requiredRoles = model.IsSuperAdmin ? [Roles.Admin, Roles.SuperAdmin] : [Roles.Admin];
             EnsureSucceeded(await userManager.AddToRolesAsync(account, requiredRoles), "assign initial admin roles");
 

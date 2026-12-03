@@ -46,7 +46,14 @@ public class SeasonalThemesTests
         var themes = provider.GetServices<ISeasonalTheme>().ToList();
         themes.Should().ContainSingle(t => t is HalloweenTheme);
         themes.Should().ContainSingle(t => t is WinterTheme);
+        themes.Should().ContainSingle(t => t is SpringTheme);
+        themes.Should().ContainSingle(t => t is SummerTheme);
+        themes.Should().ContainSingle(t => t is AutumnTheme);
+        themes.Should().ContainSingle(t => t is March8Theme);
+        themes.Should().ContainSingle(t => t is MayHolidaysTheme);
         themes.Select(t => t.Id).Should().OnlyHaveUniqueItems();
+        themes.Select(t => t.BrandMark).Should().OnlyHaveUniqueItems();
+        themes.Select(t => t.Decorations).Should().OnlyHaveUniqueItems();
         provider.CreateScope().ServiceProvider.GetRequiredService<SeasonalThemes>().All.Should().HaveCount(themes.Count);
     }
 
@@ -64,9 +71,10 @@ public class SeasonalThemesTests
     [InlineData(11, 30, false)]
     [InlineData(12, 1, true)]
     [InlineData(12, 31, true)]
-    [InlineData(1, 30, true)]
-    [InlineData(1, 31, false)]
-    public async Task Winter_RunsFromDecemberToTheEndOfJanuary(int month, int day, bool expected)
+    [InlineData(1, 31, true)]
+    [InlineData(2, 28, true)]
+    [InlineData(3, 1, false)]
+    public async Task Winter_RunsAcrossDecemberJanuaryAndFebruary(int month, int day, bool expected)
     {
         var appearance = await AppearanceAsync([]);
         var themes = new SeasonalThemes([new HalloweenTheme(), new WinterTheme()], appearance, new FixedClock(new DateOnly(2027, month, day)));
@@ -75,13 +83,56 @@ public class SeasonalThemesTests
     }
 
     [Fact]
-    public void SeasonWindows_DoNotOverlap()
+    public void BaseSeasonsCoverEveryDayOfYear_AndHolidaysDoNotOverlapEachOther()
     {
-        // Две темы в один день спорили бы за значок в шапке и накладывали украшения друг на друга.
+        // На каждый день года приходится ровно один базовый сезон и не больше одного праздника,
+        // поэтому две однотипные темы никогда не спорят за значок и украшения.
         using var provider = new ServiceCollection().AddSeasonalThemes().BuildServiceProvider();
         var all = provider.GetServices<ISeasonalTheme>().ToList();
         for (var day = new DateOnly(2028, 1, 1); day.Year == 2028; day = day.AddDays(1))
-            all.Count(t => t.Window.Contains(day)).Should().BeLessThanOrEqualTo(1, $"{day:dd.MM} belongs to one theme at most");
+        {
+            all.Count(t => !t.IsHoliday && t.Window.Contains(day))
+                .Should().Be(1, $"{day:dd.MM} must belong to exactly one base season");
+            all.Count(t => t.IsHoliday && t.Window.Contains(day))
+                .Should().BeLessThanOrEqualTo(1, $"{day:dd.MM} can have at most one holiday");
+        }
+    }
+
+    [Theory]
+    [InlineData(2028, 2, 29, WinterTheme.Key)]
+    [InlineData(2028, 3, 8, March8Theme.Key)]
+    [InlineData(2028, 3, 20, SpringTheme.Key)]
+    [InlineData(2028, 4, 20, MayHolidaysTheme.Key)]
+    [InlineData(2028, 5, 15, MayHolidaysTheme.Key)]
+    [InlineData(2028, 5, 16, SpringTheme.Key)]
+    [InlineData(2028, 7, 15, SummerTheme.Key)]
+    [InlineData(2028, 9, 15, AutumnTheme.Key)]
+    [InlineData(2028, 10, 25, HalloweenTheme.Key)]
+    [InlineData(2028, 11, 10, AutumnTheme.Key)]
+    public async Task PrimaryTheme_SelectsHolidayOverSeason_AndEveryDateHasTheme(int year, int month, int day, string expectedId)
+    {
+        var all = new ISeasonalTheme[]
+        {
+            new WinterTheme(), new SpringTheme(), new SummerTheme(), new AutumnTheme(),
+            new March8Theme(), new MayHolidaysTheme(), new HalloweenTheme()
+        };
+        var themes = new SeasonalThemes(all, await AppearanceAsync([]), new FixedClock(new DateOnly(year, month, day)));
+
+        themes.PrimaryId.Should().Be(expectedId);
+        themes.IsOn(expectedId).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task DisablingHoliday_RevealsUnderlyingSeason_AndBothAreToggleable()
+    {
+        var all = new ISeasonalTheme[] { new SpringTheme(), new MayHolidaysTheme() };
+        var appearance = await AppearanceAsync([MayHolidaysTheme.Key]);
+        var themes = new SeasonalThemes(all, appearance, new FixedClock(new DateOnly(2028, 5, 1)));
+
+        themes.InSeason.Select(t => t.Id).Should().Equal(MayHolidaysTheme.Key, SpringTheme.Key);
+        themes.PrimaryId.Should().Be(SpringTheme.Key);
+        themes.IsOn(MayHolidaysTheme.Key).Should().BeFalse();
+        themes.IsOn(SpringTheme.Key).Should().BeTrue();
     }
 
     [Fact]

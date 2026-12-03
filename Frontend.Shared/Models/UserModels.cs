@@ -68,7 +68,13 @@ public record SetStudentColorRequest(string? Color);
 /// <summary>A global student color change; null clears a previously assigned color.</summary>
 public record StudentColorUpdateDto(Guid StudentId, string? Color);
 
-public record UpdateStudentAccountRequest(string FirstName, string LastName, int? GroupId, string Email, string? NewPassword);
+public record UpdateStudentAccountRequest(
+    string FirstName,
+    string LastName,
+    int? GroupId,
+    string Email,
+    string? NewPassword,
+    string? ClientSalt = null);
 
 public record UserAccountDto(Guid Id, string? FirstName, string? LastName, string? Email, string? GroupName,
     bool EmailConfirmed, bool IsActive, bool HasStudentProfile);

@@ -179,10 +179,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         base.OnModelCreating(builder); // обязательно для Identity
 
         builder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
-        builder.Entity<ApplicationUser>()
-            .Property(user => user.PreferredCulture)
-            .HasMaxLength(5)
-            .HasDefaultValue("en-US");
+        builder.Entity<ApplicationUser>(entity =>
+        {
+            entity.Property(user => user.PreferredCulture)
+                .HasMaxLength(5)
+                .HasDefaultValue("en-US");
+            entity.Property(user => user.PasswordVersion)
+                .HasDefaultValue(0);
+            entity.Property(user => user.ClientSalt)
+                .HasMaxLength(32);
+        });
 
         var dateTimeConverter = new ValueConverter<DateTime, DateTime>(
             v => v,

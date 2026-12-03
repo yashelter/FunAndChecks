@@ -27,7 +27,7 @@ public class EmailCodeTokenProviderTests : IDisposable
             new UserStore<ApplicationUser, ApplicationRole, ApplicationDbContext, Guid>(db),
             Options.Create(new IdentityOptions()),
             new PasswordHasher<ApplicationUser>(),
-            null, null, null, null, null,
+            null!, null!, null!, null!, null!,
             NullLogger<UserManager<ApplicationUser>>.Instance);
 
     private EmailCodeTokenProvider CreateSut(TimeSpan? lifetime = null) =>

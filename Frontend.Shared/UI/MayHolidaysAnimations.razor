@@ -1,0 +1,96 @@
+@implements IDisposable
+@inject IStringLocalizer<AppStrings> Loc
+
+@* Майские каникулы (20 апреля – 15 мая): флажки вдоль шапки, пушинки одуванчика, воздушный змей и костёр. *@
+<div class="fc-may-animations" role="img" aria-label="@Loc["May_AriaLabel"]">
+    <button type="button" class="fc-may-bunting fc-may-bunting-@BuntingMode" aria-label="@BuntingTitle" title="@BuntingTitle" @onclick="NextBuntingMode">
+        <svg class="fc-wt-wire" viewBox="0 0 1000 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M0 3 Q125 24 250 3 Q375 24 500 3 Q625 24 750 3 Q875 24 1000 3" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+        </svg>
+        <span class="fc-may-flags" aria-hidden="true">
+            @foreach (var flag in Flags)
+            {
+                <span class="fc-may-flag" style="--x:@SeasonalParticleHelper.Css(flag.X)%;--y:@SeasonalParticleHelper.Css(flag.Y)px;--i:@flag.Index"></span>
+            }
+        </span>
+    </button>
+
+    <div class="fc-may-seeds" aria-hidden="true">
+        @foreach (var s in Seeds)
+        {
+            <div class="fc-wt-flake fc-may-seed fc-may-seed-@s.Variant" style="@SeasonalParticleHelper.DriftStyle(s)">
+                <div class="fc-wt-flake-sway"><span class="fc-may-fluff"></span></div>
+            </div>
+        }
+    </div>
+
+    @* Воздушный змей в правом верхнем углу: по клику делает петлю и даёт салют. *@
+    <button type="button" class="fc-may-kite @(_kiteKey is null ? "" : "fc-may-kite-soar")" @key="@(_kiteKey ?? "float")"
+            aria-label="@Loc["May_KiteLabel"]" title="@Loc["May_KiteLabel"]" @onclick="FlyKite">
+        <svg viewBox="0 0 64 76" aria-hidden="true" focusable="false">
+            <path d="M36 48 Q46 58 40 66 Q35 72 44 76" fill="none" stroke="#ffd24c" stroke-width="1.8" stroke-linecap="round" />
+            <path d="M32 6 L52 24 L36 48 L14 28 Z" fill="#4cc9f0" stroke="#1b7fb3" stroke-width="1.3" stroke-linejoin="round" />
+            <path d="M32 6 L36 48 L14 28 Z" fill="#6ee7b7" opacity=".88" />
+            <path d="M32 6 L36 48 M14 28 L52 24" stroke="#ffffff" stroke-width="1.2" opacity=".75" />
+        </svg>
+    </button>
+
+    @* Майский костёр в правом нижнем углу: по клику подбрасывает искры и салют. *@
+    <button type="button" class="fc-may-campfire @(_stoked ? "fc-may-campfire-stoked" : "")"
+            aria-label="@Loc["May_CampfireLabel"]" title="@Loc["May_CampfireLabel"]" @onclick="StokeFire">
+        <svg viewBox="0 0 64 68" aria-hidden="true" focusable="false">
+            <rect x="12" y="50" width="40" height="7" rx="3" transform="rotate(-14 32 53)" fill="#6b4423" stroke="#472b14" stroke-width="1" />
+            <rect x="12" y="50" width="40" height="7" rx="3" transform="rotate(14 32 53)" fill="#7d512b" stroke="#472b14" stroke-width="1" />
+            <path class="fc-may-flame-outer" d="M32 14 C42 26 48 36 44 46 C41 51 23 51 20 46 C16 36 22 26 32 14 Z" fill="#ff7b29" />
+            <path class="fc-may-flame-inner" d="M32 24 C38 32 41 38 38 45 C36 48 28 48 26 45 C23 38 26 32 32 24 Z" fill="#ffd24c" />
+        </svg>
+    </button>
+</div>
+
+<SeasonalBurstOverlay @ref="_burst" Palette="BurstPalette" />
+
+@code {
+    private static readonly string[] BuntingModes = ["breeze", "festive", "steady"];
+    private static readonly string[] BurstPalette = ["#ffd24c", "#4cc9f0", "#4ddb7a", "#ff6b6b", "#ffffff"];
+    private static readonly SeasonalParticleHelper.DriftParticle[] Seeds =
+        SeasonalParticleHelper.MakeDrift(20, seed: 501, minSize: 5, maxSize: 10, minFall: 11, maxFall: 18, driftMin: 8, driftMax: 20);
+    private static readonly (int Index, double X, double Y)[] Flags = Enumerable.Range(0, 20).Select(i =>
+    {
+        var swag = i / 5;
+        var t = (i % 5 + 0.5) / 5;
+        return (i, (swag + t) * 25, 3 + 42 * t * (1 - t));
+    }).ToArray();
+
+    private SeasonalBurstOverlay? _burst;
+    private Timer? _kiteTimer, _fireTimer;
+    private string? _kiteKey;
+    private bool _stoked;
+    private int _buntingMode;
+
+    private string BuntingMode => BuntingModes[_buntingMode];
+    private string BuntingTitle => $"{Loc["May_BuntingLabel"]}";
+
+    private void NextBuntingMode() => _buntingMode = (_buntingMode + 1) % BuntingModes.Length;
+
+    private void FlyKite()
+    {
+        _kiteKey = Guid.NewGuid().ToString();
+        _kiteTimer ??= new Timer(_ => InvokeAsync(() => { _kiteKey = null; StateHasChanged(); }), null, Timeout.Infinite, Timeout.Infinite);
+        _kiteTimer.Change(1800, Timeout.Infinite);
+        _burst?.Trigger(SeasonalCelebration.Milestone);
+    }
+
+    private void StokeFire()
+    {
+        _stoked = true;
+        _fireTimer ??= new Timer(_ => InvokeAsync(() => { _stoked = false; StateHasChanged(); }), null, Timeout.Infinite, Timeout.Infinite);
+        _fireTimer.Change(1200, Timeout.Infinite);
+        _burst?.Trigger(SeasonalCelebration.Success);
+    }
+
+    public void Dispose()
+    {
+        _kiteTimer?.Dispose();
+        _fireTimer?.Dispose();
+    }
+}

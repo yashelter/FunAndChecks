@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject IStringLocalizer<AppStrings> Loc
+@inject Frontend.Shared.Seasons.SeasonalThemes Seasons
 
 @* Рисуется через SeasonalDecorations, только пока тема HalloweenTheme активна.
    Туман — отдельным слоем у нижнего края, всё остальное — в оверлее поверх страницы; клики проходят насквозь
@@ -129,10 +130,14 @@
 
     protected override void OnInitialized()
     {
+        Seasons.Celebrated += OnCelebrated;
         _spiderX = RandomX();
         _spiderTimer = new Timer(_ => InvokeAsync(RestartSpider), null, Random.Shared.Next(3000, 8000), SpiderIntervalMs);
         _batsTimer = new Timer(_ => InvokeAsync(() => LaunchBats(burst: false)), null, Random.Shared.Next(10000, 25000), Timeout.Infinite);
     }
+
+    private void OnCelebrated(Frontend.Shared.Seasons.SeasonalCelebration kind) =>
+        _ = InvokeAsync(ReleaseBats);
 
     /// <summary>Числа в inline-стилях — с точкой при любой культуре интерфейса.</summary>
     private static string Css(double value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -170,6 +175,7 @@
 
     public void Dispose()
     {
+        Seasons.Celebrated -= OnCelebrated;
         _spiderTimer?.Dispose();
         _batsTimer?.Dispose();
     }

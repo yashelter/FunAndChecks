@@ -50,13 +50,22 @@ public class AdminService(
     {
         var roles = request.IsSuperAdmin ? new[] { Roles.Admin, Roles.SuperAdmin } : [Roles.Admin];
 
-        var accountResult = await identityService.CreateAccountAsync(
-            adminId,
-            request.Email,
-            request.Password,
-            roles,
-            emailConfirmed: true,
-            cancellationToken);
+        var accountResult = request.ClientSalt is { } clientSalt
+            ? await identityService.CreateAccountAsync(
+                adminId,
+                request.Email,
+                request.Password,
+                clientSalt,
+                roles,
+                emailConfirmed: true,
+                cancellationToken)
+            : await identityService.CreateAccountAsync(
+                adminId,
+                request.Email,
+                request.Password,
+                roles,
+                emailConfirmed: true,
+                cancellationToken);
 
         if (!accountResult.Succeeded)
             throw new ValidationException(string.Join(" ", accountResult.Errors));
@@ -111,8 +120,14 @@ public class AdminService(
                                && !string.Equals(newEmail, currentEmail, StringComparison.OrdinalIgnoreCase);
             // Сброс учётки отзывает refresh-токены — не трогаем её, если почта и пароль те же.
             if (emailChanged || hasNewPassword)
-                await identityService.UpdateAccountAdminAsync(
-                    adminId, emailChanged ? newEmail! : currentEmail, hasNewPassword ? request.NewPassword : null);
+            {
+                var targetEmail = emailChanged ? newEmail! : currentEmail;
+                var targetPassword = hasNewPassword ? request.NewPassword : null;
+                if (hasNewPassword && request.ClientSalt is { } clientSalt)
+                    await identityService.UpdateAccountAdminAsync(adminId, targetEmail, targetPassword, clientSalt);
+                else
+                    await identityService.UpdateAccountAdminAsync(adminId, targetEmail, targetPassword);
+            }
         }
 
         if (roleChanged)

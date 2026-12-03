@@ -25,6 +25,9 @@ public interface ISeasonalTheme
     /// <summary>Компонент вместо значка FunAndChecks в шапке; null — обычный значок.</summary>
     Type? BrandMark { get; }
 
+    /// <summary>Праздничная тема перекрывает фоновый сезон (например, 8 Марта или Хэллоуин поверх весны/осени).</summary>
+    bool IsHoliday => false;
+
     /// <summary>Необязательная внутренняя фаза внутри окна темы (например, <c>new-year</c> внутри зимы).</summary>
     string? Phase(DateOnly today) => null;
 

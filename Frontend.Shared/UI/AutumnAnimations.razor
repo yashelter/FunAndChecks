@@ -1,0 +1,121 @@
+@implements IDisposable
+@inject IStringLocalizer<AppStrings> Loc
+
+@* Осень: ветки с ягодами, кленовый листопад, ёжик в куче листьев (по клику — вихрь) и чашка горячего чая. *@
+<div class="fc-autumn-animations" role="img" aria-label="@Loc["Autumn_AriaLabel"]">
+    <svg class="fc-winter-defs" aria-hidden="true" focusable="false" width="0" height="0">
+        <defs>
+            <symbol id="fc-au-corner-symbol" viewBox="0 0 150 110">
+                <path d="M0 12 Q46 18 90 36 Q118 46 142 38" fill="none" stroke="#6b4423" stroke-width="3" stroke-linecap="round" />
+                <path d="M52 20 Q72 6 90 6" fill="none" stroke="#6b4423" stroke-width="1.8" stroke-linecap="round" />
+                <circle cx="88" cy="10" r="3.4" fill="#d93829" /><circle cx="95" cy="8" r="3.2" fill="#e64c3c" /><circle cx="92" cy="15" r="3" fill="#c72c1e" />
+                <path d="M124 38 L130 28 L137 33 L133 44 Z" fill="#e67e22" />
+                <path d="M40 24 L30 34 L42 38 L48 28 Z" fill="#d35400" />
+            </symbol>
+            <symbol id="fc-au-leaf-symbol" viewBox="0 0 24 24">
+                <path d="M12 2.5 L14.1 7.6 L19.2 6.4 L16.8 11.1 L20.8 13.4 L15.4 15.2 L16.2 18.6 L12 16.8 L7.8 18.6 L8.6 15.2 L3.2 13.4 L7.2 11.1 L4.8 6.4 L9.9 7.6 Z" fill="currentColor" />
+                <path d="M12 16.8 V21.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </symbol>
+        </defs>
+    </svg>
+
+    <svg class="fc-au-corner fc-au-corner-left" aria-hidden="true" focusable="false"><use href="#fc-au-corner-symbol" /></svg>
+    <svg class="fc-au-corner fc-au-corner-right" aria-hidden="true" focusable="false"><use href="#fc-au-corner-symbol" /></svg>
+
+    <div class="fc-au-leaves" aria-hidden="true">
+        @foreach (var l in Leaves)
+        {
+            <div class="fc-wt-flake fc-au-leaf fc-au-leaf-@l.Variant" style="@SeasonalParticleHelper.DriftStyle(l)">
+                <div class="fc-wt-flake-sway"><svg focusable="false"><use href="#fc-au-leaf-symbol" /></svg></div>
+            </div>
+        }
+    </div>
+
+    @if (_gustKey is not null)
+    {
+        <div class="fc-au-gust" @key="_gustKey" aria-hidden="true">
+            @foreach (var l in GustLeaves)
+            {
+                <div class="fc-wt-flake fc-wt-gust fc-au-leaf fc-au-leaf-@l.Variant" style="@SeasonalParticleHelper.DriftStyle(l)">
+                    <div class="fc-wt-flake-sway"><svg focusable="false"><use href="#fc-au-leaf-symbol" /></svg></div>
+                </div>
+            }
+        </div>
+    }
+
+    @* Кружка тёплого чая в левом нижнем углу: по клику поднимается ароматный пар и тёплые искры. *@
+    <button type="button" class="fc-au-tea @(_teaWarm ? "fc-au-tea-warm" : "")"
+            aria-label="@Loc["Autumn_TeaLabel"]" title="@Loc["Autumn_TeaLabel"]" @onclick="WarmTea">
+        <svg viewBox="0 0 60 64" aria-hidden="true" focusable="false">
+            <path class="fc-au-steam" d="M22 20 Q18 13 23 7 M31 18 Q27 11 32 5 M39 20 Q35 13 40 7" fill="none" stroke="var(--fc-autumn-steam)" stroke-width="2" stroke-linecap="round" />
+            <path d="M44 30 H49 C53 30 55 34 55 38 C55 42 53 45 49 45 H44" fill="none" stroke="#c96b3b" stroke-width="3.2" stroke-linecap="round" />
+            <path d="M14 26 H44 V44 C44 52 38 56 29 56 C20 56 14 52 14 44 Z" fill="#d97b48" stroke="#9e4d23" stroke-width="1.4" />
+            <ellipse cx="29" cy="26" rx="15" ry="3.2" fill="#f3c18c" stroke="#9e4d23" stroke-width="1.2" />
+            <ellipse cx="29" cy="26" rx="11.5" ry="2" fill="#8f451c" />
+        </svg>
+    </button>
+
+    @* Ёжик в куче листьев в правом нижнем углу: по клику поднимает вихрь осенних листьев. *@
+    <button type="button" class="fc-au-hedgehog"
+            aria-label="@Loc["Autumn_HedgehogLabel"]" title="@Loc["Autumn_HedgehogLabel"]" @onclick="StartLeafGust">
+        <svg class="@(_gustKey is null ? null : "fc-wt-snowman-shake")" @key="@(_gustKey ?? "calm")" viewBox="0 0 74 62" aria-hidden="true" focusable="false">
+            <path d="M4 56 Q20 42 36 48 Q54 40 70 56 Z" fill="#d97724" opacity=".88" />
+            <path d="M12 56 Q28 46 44 52 Q58 46 66 56 Z" fill="#e69b35" />
+            <path d="M22 48 C22 30 34 20 48 22 C58 24 62 34 60 44 C56 49 44 50 32 50 Z" fill="#6b4a34" stroke="#472f20" stroke-width="1.3" />
+            <path d="M20 44 C15 41 16 33 24 31 C30 29 36 33 36 42 C35 47 26 48 20 44 Z" fill="#dfbe9f" stroke="#9e7a5a" stroke-width="1.1" />
+            <circle cx="17" cy="39" r="1.8" fill="#1d1815" />
+            <circle cx="24" cy="37" r="1.5" fill="#1d1815" />
+            <ellipse cx="32" cy="33" rx="2.6" ry="3.2" fill="#c79e7a" />
+            <path d="M52 24 L56 17 L59 23 Z" fill="#d93829" />
+        </svg>
+    </button>
+</div>
+
+<SeasonalBurstOverlay @ref="_burst" Palette="BurstPalette" ParticleVariant="leaf" />
+
+@code {
+    private static readonly string[] BurstPalette = ["#f39c12", "#e74c3c", "#d35400", "#f1c40f", "#ffbe76"];
+    private static readonly SeasonalParticleHelper.DriftParticle[] Leaves =
+        SeasonalParticleHelper.MakeDrift(22, seed: 901, minSize: 10, maxSize: 16, minFall: 10, maxFall: 17, driftMin: -10, driftMax: 10);
+    private static readonly SeasonalParticleHelper.DriftParticle[] GustLeaves =
+        SeasonalParticleHelper.MakeDrift(42, seed: 1031, minSize: 9, maxSize: 15, minFall: 1.9, maxFall: 3.4, minSway: 4, maxSway: 12, driftMin: -42, driftMax: -24, negativeDelay: false);
+
+    private static readonly TimeSpan GustCooldown = TimeSpan.FromSeconds(3.5);
+    private SeasonalBurstOverlay? _burst;
+    private Timer? _gustTimer, _teaTimer;
+    private string? _gustKey;
+    private DateTime _lastGust = DateTime.MinValue;
+    private bool _teaWarm;
+
+    private void StartLeafGust()
+    {
+        if (DateTime.UtcNow - _lastGust >= GustCooldown)
+        {
+            _lastGust = DateTime.UtcNow;
+            _gustKey = Guid.NewGuid().ToString();
+            _gustTimer ??= new Timer(_ => InvokeAsync(EndGust), null, Timeout.Infinite, Timeout.Infinite);
+            _gustTimer.Change(4800, Timeout.Infinite);
+        }
+        _burst?.Trigger(SeasonalCelebration.Milestone);
+    }
+
+    private void WarmTea()
+    {
+        _teaWarm = true;
+        _teaTimer ??= new Timer(_ => InvokeAsync(() => { _teaWarm = false; StateHasChanged(); }), null, Timeout.Infinite, Timeout.Infinite);
+        _teaTimer.Change(1500, Timeout.Infinite);
+        _burst?.Trigger(SeasonalCelebration.Success);
+    }
+
+    private void EndGust()
+    {
+        _gustKey = null;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _gustTimer?.Dispose();
+        _teaTimer?.Dispose();
+    }
+}
