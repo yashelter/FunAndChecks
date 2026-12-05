@@ -9,7 +9,9 @@
         <label class="fc-profile-file-label">@ProfileText.T("Фото, GIF или видео", "Photo, GIF or video")
             <InputFile OnChange="UploadAsync" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" disabled="@_busy" />
         </label>
-        <p class="fc-profile-hint">@ProfileText.T("До 20 МБ. Анимация до 10 секунд. Видео сохраняется без звука.", "Up to 20 MB. Animation up to 10 seconds. Videos are saved without sound.")</p>
+        <p class="fc-profile-hint">@(StillOnly
+            ? ProfileText.T("До 20 МБ. Для GIF или видео выберите один кадр.", "Up to 20 MB. For GIF or video, select one frame.")
+            : ProfileText.T("До 20 МБ. Анимация до 10 секунд. Видео сохраняется без звука.", "Up to 20 MB. Animation up to 10 seconds. Videos are saved without sound."))</p>
         @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
         @if (_busy) { <MudProgressLinear Indeterminate="true" Class="my-3" /> }
         <div @ref="_preview" class="fc-profile-crop" style="@(BoxStyle + CropStyle)" tabindex="0" role="group" aria-label="@ProfileText.T("Область обрезки. Перетащите изображение или используйте стрелки.", "Crop area. Drag the image or use arrow keys.")">
@@ -41,7 +43,10 @@
             </div>
             @if (_session.CanAnimate)
             {
-                <div class="fc-profile-mode" role="group" aria-label="@ProfileText.T("Режим сохранения", "Save mode")"><button type="button" class="@(!_still ? "selected" : "")" @onclick="() => SetStillAsync(false)" disabled="@_busy">@ProfileText.T("Анимация", "Animation")</button><button type="button" class="@(_still ? "selected" : "")" @onclick="() => SetStillAsync(true)" disabled="@_busy">@ProfileText.T("Выбранный кадр", "Selected frame")</button></div>
+                @if (!StillOnly)
+                {
+                    <div class="fc-profile-mode" role="group" aria-label="@ProfileText.T("Режим сохранения", "Save mode")"><button type="button" class="@(!_still ? "selected" : "")" @onclick="() => SetStillAsync(false)" disabled="@_busy">@ProfileText.T("Анимация", "Animation")</button><button type="button" class="@(_still ? "selected" : "")" @onclick="() => SetStillAsync(true)" disabled="@_busy">@ProfileText.T("Выбранный кадр", "Selected frame")</button></div>
+                }
                 <div @ref="_timeline" class="fc-profile-timeline @(_still ? "still" : "")" role="group" aria-label="@ProfileText.T("Временная шкала", "Timeline")">
                     <div class="fc-profile-timeline-track"><div class="fc-profile-timeline-selection"></div>
                         @if (_still) { <button type="button" class="fc-profile-timeline-handle frame" data-boundary="frame" role="slider" aria-label="@ProfileText.T("Выбранный кадр", "Selected frame")" aria-valuemin="0" aria-valuemax="@Invariant(_session.DurationSeconds)" aria-valuenow="@Invariant(_frame)" disabled="@_busy"><span aria-hidden="true">│</span></button> }
@@ -69,6 +74,7 @@
     [Parameter] public EventCallback Close { get; set; }
     /// <summary>Ширина к высоте области обрезки: 1 — квадрат (аватар, значок), 4 — баннер профиля.</summary>
     [Parameter] public double AspectRatio { get; set; } = 1;
+    [Parameter] public bool StillOnly { get; set; }
     private MediaSessionDto? _session;
     private string? _previewUrl, _frameUrl, _error;
     private bool _busy, _still, _consumed, _configurePreview, _disposed;
@@ -148,7 +154,7 @@
             var session = await Api.UploadAsync(stream, file.Name, file.ContentType, token);
             if (_disposed) { await Api.CancelSessionAsync(session.Id); return; }
             _session = session;
-            _zoom = 1; _x = _y = .5; _start = _frame = 0; _end = Math.Min(10, session.DurationSeconds); _still = !session.CanAnimate;
+            _zoom = 1; _x = _y = .5; _start = _frame = 0; _end = Math.Min(10, session.DurationSeconds); _still = StillOnly || !session.CanAnimate;
             string? next = null;
             await Api.ConsumePreviewAsync(session.Id, async preview =>
             {
@@ -158,6 +164,10 @@
             if (_disposed || session != _session) { if (next is not null) await module.InvokeVoidAsync("release", next); return; }
             _previewUrl = next;
             _configurePreview = true;
+            if (StillOnly && session.CanAnimate)
+            {
+                await FetchFrameCoreAsync();
+            }
         }
         catch (ApiException ex) { _error = ex.Message; }
         catch (IOException) { _error = ProfileText.T("Не удалось прочитать файл.", "Could not read the file."); }

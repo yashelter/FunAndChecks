@@ -102,6 +102,7 @@ services:
       - Attachments__RootDirectory=/app/attachments
       # Разрешённые источники для CORS в проде (через запятую отображаются как массив).
       - Cors__AllowedOrigins__0=https://${APP_DOMAIN}
+      - Email__PublicUrl=https://${APP_DOMAIN}
       - Monitoring__Enabled=true
       - Monitoring__ProxyKey=${MONITORING_PROXY_KEY:?Set MONITORING_PROXY_KEY}
       - Monitoring__ScrapeKey=${METRICS_SCRAPE_KEY:?Set METRICS_SCRAPE_KEY}

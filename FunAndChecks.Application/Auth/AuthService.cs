@@ -177,7 +177,7 @@ public class AuthService(
 
         var account = await identityService.FindByEmailAsync(request.Email);
         var template = emailTemplates.Render(EmailTemplateKind.Confirmation,
-            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code);
+            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code, request.Email);
         await emailSender.SendAsync(request.Email, template.Subject, template.HtmlBody, cancellationToken);
     }
 
@@ -302,7 +302,7 @@ public class AuthService(
 
         var account = await identityService.FindByEmailAsync(request.Email);
         var template = emailTemplates.Render(EmailTemplateKind.PasswordReset,
-            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code);
+            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code, request.Email);
         await emailSender.SendAsync(request.Email, template.Subject, template.HtmlBody, cancellationToken);
     }
 
@@ -337,7 +337,7 @@ public class AuthService(
 
         var account = await identityService.FindByEmailAsync(email);
         var template = emailTemplates.Render(EmailTemplateKind.Confirmation,
-            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code);
+            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code, email);
         await emailSender.SendAsync(email, template.Subject, template.HtmlBody, cancellationToken);
     }
 

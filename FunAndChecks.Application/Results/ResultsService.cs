@@ -91,6 +91,7 @@ public class ResultsService(
                 s.TaskId,
                 s.Status,
                 s.SubmittedAt,
+                s.AdminId,
                 AdminLetter = s.Admin != null ? s.Admin.Letter : "?",
                 AdminColor = s.Admin != null ? s.Admin.Color : null
             })
@@ -130,7 +131,11 @@ public class ResultsService(
                 if (lastSubmission?.Status == SubmissionStatus.Accepted)
                     cells[task.Id] = new ResultCellDto("+", lastSubmission.AdminColor, lastSubmission.Status);
                 else if (lastSubmission?.Status == SubmissionStatus.Rejected)
-                    cells[task.Id] = new ResultCellDto(lastSubmission.AdminLetter ?? string.Empty, lastSubmission.AdminColor, lastSubmission.Status);
+                {
+                    string letter = lastSubmission.AdminLetter ?? string.Empty;
+                    Guid? reviewerId = string.IsNullOrWhiteSpace(letter) ? null : lastSubmission.AdminId;
+                    cells[task.Id] = new ResultCellDto(letter, lastSubmission.AdminColor, lastSubmission.Status, reviewerId);
+                }
             }
 
             var grades = new Dictionary<int, int>();

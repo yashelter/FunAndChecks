@@ -26,8 +26,16 @@ public partial class ConfirmEmail
 
     protected override void OnInitialized()
     {
-        if (!string.IsNullOrWhiteSpace(EmailFromQuery))
-            _email = EmailFromQuery;
+        _email = EmailFromQuery ?? string.Empty;
+        EmailCodeLink.Fill(Nav, ref _email, ref _code);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            EmailCodeLink.Clear(Nav);
+        }
     }
 
     private async Task SubmitAsync()

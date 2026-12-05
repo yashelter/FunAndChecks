@@ -59,7 +59,7 @@
     @foreach (var task in Layout.Tasks)
     {
         Row.Results.TryGetValue(task.TaskId, out var cell);
-        <td class="@TaskCellClass">
+        <td class="@TaskCellClass" data-reviewer="@cell?.ReviewerId">
             @if (Layout.Interactive)
             {
                 if (Layout.Preview is null)

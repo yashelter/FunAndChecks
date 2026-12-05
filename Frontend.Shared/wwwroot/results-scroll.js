@@ -99,6 +99,18 @@ window.resultsScroll = (() => {
             attached.get(host)?.dispose();
             attached.delete(host);
         },
+        async setReviewerIcons(style, scope, icons) {
+            if (!style?.sheet) return;
+            await Promise.all(icons.map(async ({ reviewerId, url }) => {
+                const image = new Image();
+                image.src = url;
+                try { await image.decode(); } catch { return; }
+                const sheet = style.sheet;
+                if (!sheet) return;
+                const selector = `#${CSS.escape(scope)} [data-reviewer="${CSS.escape(reviewerId)}"] .fc-result-cell`;
+                sheet.insertRule(`${selector} { font-size: 0; --fc-reviewer-icon: url("${CSS.escape(url)}"); --fc-reviewer-icon-content: ""; }`);
+            }));
+        },
         // «К моей строке»: строки виртуализированы, нужной может не быть в DOM. Сначала прокручиваем область
         // таблицы по номеру строки (index × высота строки), затем, когда строка отрисована, ставим её в центр
         // и переводим фокус на ссылку с именем — чтобы с клавиатуры можно было продолжить с этого места.

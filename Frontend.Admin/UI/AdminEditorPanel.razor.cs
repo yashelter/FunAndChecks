@@ -29,6 +29,7 @@ public partial class AdminEditorPanel : IDisposable
     /// <summary>После сохранения — родитель перезагружает список.</summary>
     [Parameter] public EventCallback<Guid> OnSaved { get; set; }
     [Parameter] public EventCallback<Guid> OnDeleted { get; set; }
+    [Parameter] public EventCallback<(Guid AdminId, Guid? IconId)> OnReviewerIconChanged { get; set; }
 
     private AdminDetailsDto? _source;
     private string _firstName = string.Empty;

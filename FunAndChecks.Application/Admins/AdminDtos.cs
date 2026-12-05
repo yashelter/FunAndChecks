@@ -31,7 +31,8 @@ public record AdminDetailsDto(
     string? Color,
     string? Letter,
     string? Email,
-    bool IsSuperAdmin);
+    bool IsSuperAdmin,
+    Guid? ReviewerIconId = null);
 
 /// <summary>Настройки видимости/ограничений одного админа.</summary>
 public record AdminAccessDto(

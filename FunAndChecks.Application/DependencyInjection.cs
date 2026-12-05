@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IUserAccountService, UserAccountService>();
         services.AddScoped<IGradeService, GradeService>();
         services.AddScoped<IAdminService, AdminService>();
+        services.AddScoped<ReviewerIconService>();
         services.AddScoped<IAdminAccessService, AdminAccessService>();
         services.AddScoped<Admins.Interfaces.IAdminPermissionService, AdminPermissionService>();
         services.AddScoped<IAttendanceService, AttendanceService>();

@@ -171,7 +171,7 @@ public class ResultsServiceTests : IDisposable
         // Не сданная задача — без ячейки: на 100+ задачах пустые ячейки раздували каждый ответ.
         row.Results.Keys.Should().BeEquivalentTo([accepted.Id, rejected.Id]);
         row.Results[accepted.Id].Should().Be(new ResultCellDto("+", "#abcdef", SubmissionStatus.Accepted));
-        row.Results[rejected.Id].Should().Be(new ResultCellDto("K", "#abcdef", SubmissionStatus.Rejected));
+        row.Results[rejected.Id].Should().Be(new ResultCellDto("K", "#abcdef", SubmissionStatus.Rejected, admin.Id));
         row.Results.ContainsKey(untouched.Id).Should().BeFalse();
         row.TotalPoints.Should().Be(10);
     }

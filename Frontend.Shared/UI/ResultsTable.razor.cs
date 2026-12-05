@@ -1,3 +1,4 @@
+using Frontend.Shared.Api;
 using Frontend.Shared.Models;
 using Frontend.Shared.Resources;
 using Frontend.Shared.Services;
@@ -14,6 +15,7 @@ public partial class ResultsTable : IAsyncDisposable
     [Inject] private ResultsNavigationState ProfileReturn { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
+    [Inject] private ResultsApi ResultsClient { get; set; } = null!;
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
 
     /// <summary>Снимок предмета: из него берутся колонки задач и оценок.</summary>
@@ -36,8 +38,11 @@ public partial class ResultsTable : IAsyncDisposable
     [Parameter] public IReadOnlyList<ResultsExtraColumn>? TrailingColumns { get; set; }
 
     private ElementReference _host;
+    private ElementReference _reviewerStyles;
     private DotNetObjectReference<ResultsTable>? _self;
     private readonly Guid _instance = Guid.NewGuid();
+    private readonly CancellationTokenSource _reviewerIconsLifetime = new();
+    private string ReviewerScope => $"fc-results-{_instance:N}";
 
     private ResultsTableLayout? _layout;
     private List<StudentResultRowDto> _rows = [];
@@ -53,6 +58,7 @@ public partial class ResultsTable : IAsyncDisposable
     private bool _dirty = true;
     private bool _attachPending;
     private bool _restoreScroll;
+    private bool _reviewerIconsRequested;
 
     protected override async Task OnInitializedAsync()
     {
@@ -152,6 +158,28 @@ public partial class ResultsTable : IAsyncDisposable
             _restoreScroll = false;
             await ProfileReturn.RestoreScrollAsync(StateKey);
         }
+        if (!_reviewerIconsRequested && ShowRank && Preview is null && _profileBase is not null &&
+            !_reviewerIconsLifetime.IsCancellationRequested)
+        {
+            _reviewerIconsRequested = true;
+            await LoadReviewerIconsAsync(_reviewerIconsLifetime.Token);
+        }
+    }
+
+    private async Task LoadReviewerIconsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            List<ReviewerIconDto> icons = await ResultsClient.GetReviewerIconsAsync(cancellationToken);
+            if (icons.Count > 0)
+            {
+                await JS.InvokeVoidAsync("resultsScroll.setReviewerIcons", cancellationToken, _reviewerStyles, ReviewerScope,
+                    icons.Select(icon => new { icon.ReviewerId, Url = ResultsApi.ReviewerIconUrl(icon.IconId) }).ToArray());
+            }
+        }
+        catch (ApiException) { }
+        catch (JSException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
     private void Recompute()
@@ -234,6 +262,8 @@ public partial class ResultsTable : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _reviewerIconsLifetime.Cancel();
+        _reviewerIconsLifetime.Dispose();
         try { await JS.InvokeVoidAsync("resultsScroll.detach", _host); }
         catch (JSException) { }
         catch (JSDisconnectedException) { }

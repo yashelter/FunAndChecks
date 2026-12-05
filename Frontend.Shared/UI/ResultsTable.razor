@@ -31,7 +31,11 @@
             }
         </div>
     }
-    <div class="fc-results-scroll-host" @ref="_host">
+    <div class="fc-results-scroll-host" id="@ReviewerScope" @ref="_host">
+        @if (ShowRank && Preview is null)
+        {
+            <style @ref="_reviewerStyles"></style>
+        }
         @* Вторая полоса горизонтальной прокрутки — над шапкой, закреплена у верха окна (results-scroll.js). *@
         <div class="fc-results-hscroll" aria-hidden="true"><div></div></div>
         <div class="mud-table mud-table-dense mud-table-hover mud-table-sticky-header @ResultsColumns.GridClass(Results, ShowRank)">

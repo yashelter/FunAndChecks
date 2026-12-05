@@ -1152,6 +1152,31 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.ToTable("QueueEvents");
                 });
 
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ReviewerIcon", b =>
+                {
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AdminId");
+
+                    b.HasIndex("Id")
+                        .IsUnique();
+
+                    b.ToTable("ReviewerIcons", (string)null);
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.StudentGrade", b =>
                 {
                     b.Property<int>("Id")
@@ -2486,6 +2511,15 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ReviewerIcon", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", null)
+                        .WithOne()
+                        .HasForeignKey("FunAndChecks.Domain.Entities.ReviewerIcon", "AdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.StudentGrade", b =>

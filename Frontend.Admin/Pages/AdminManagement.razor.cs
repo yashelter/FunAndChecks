@@ -135,6 +135,15 @@ public partial class AdminManagement
 
     private async Task OnAdminSavedAsync(Guid id) => await LoadAsync();
 
+    private void OnReviewerIconChanged((Guid AdminId, Guid? IconId) change)
+    {
+        int index = _admins.FindIndex(admin => admin.Id == change.AdminId);
+        if (index >= 0)
+        {
+            _admins[index] = _admins[index] with { ReviewerIconId = change.IconId };
+        }
+    }
+
     private async Task OnAdminDeletedAsync(Guid id)
     {
         await LoadAsync();

@@ -7,6 +7,13 @@ namespace Frontend.Shared.Api;
 /// <summary>Эндпоинты сводных результатов — /api/results.</summary>
 public class ResultsApi(HttpClient http, IStringLocalizer<AppStrings> loc) : ApiClientBase(http, loc)
 {
+    private const string REVIEWER_ICONS_ROUTE = "api/results/reviewer-icons";
+
+    public static string ReviewerIconUrl(Guid iconId) => $"/{REVIEWER_ICONS_ROUTE}/{iconId}";
+
+    public Task<List<ReviewerIconDto>> GetReviewerIconsAsync(CancellationToken cancellationToken) =>
+        GetAsync(REVIEWER_ICONS_ROUTE, ResultsJsonContext.Default.ListReviewerIconDto, cancellationToken);
+
     public Task<SubjectResultsDto> GetSubjectResultsAsync(int subjectId, CancellationToken ct = default) =>
         GetAsync($"api/results/subjects/{subjectId}", ResultsJsonContext.Default.SubjectResultsDto, ct);
 

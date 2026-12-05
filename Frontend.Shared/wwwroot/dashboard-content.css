@@ -20,6 +20,11 @@
 .fc-result-cell { display:inline-flex; align-items:center; justify-content:center; width:32px; height:28px; border:1px solid var(--mud-palette-lines-default); border-radius:7px; font-weight:750; font-size:14px; }
 .fc-result-cell.accepted { background:rgba(var(--mud-palette-success-rgb),.12); color:var(--mud-palette-success); border-color:rgba(var(--mud-palette-success-rgb),.28); }
 .fc-result-cell.empty { color:var(--mud-palette-text-disabled); background:var(--mud-palette-background); }
+.fc-results-scroll-host [data-reviewer] .fc-result-cell { position:relative; }
+.fc-results-scroll-host [data-reviewer] .fc-result-cell::after {
+    content:var(--fc-reviewer-icon-content, none); position:absolute; inset:2px; pointer-events:none;
+    background:var(--fc-reviewer-icon, none) center / contain no-repeat;
+}
 .fc-results-legend { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; border-top:1px solid var(--mud-palette-lines-default); padding:14px 22px; font-size:12px; color:var(--mud-palette-text-secondary); }
 .fc-results-legend > span { display:inline-flex; align-items:center; gap:7px; }
 .fc-results-legend .fc-result-cell { width:24px; min-height:24px; font-size:12px; }

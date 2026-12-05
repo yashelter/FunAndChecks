@@ -14,4 +14,5 @@ namespace Frontend.Shared.Api;
 [JsonSerializable(typeof(SubjectResultsDto))]
 [JsonSerializable(typeof(ActiveAchievementDto))]
 [JsonSerializable(typeof(List<StudentColorUpdateDto>))]
+[JsonSerializable(typeof(List<ReviewerIconDto>))]
 internal sealed partial class ResultsJsonContext : JsonSerializerContext;

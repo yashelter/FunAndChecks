@@ -65,7 +65,7 @@
                 @if (SelectedAdmin is { } selectedAdmin)
                 {
                     <AdminEditorPanel @ref="_editor" Admin="selectedAdmin" CurrentUserId="_currentUserId" ActorIsSuperAdmin="_actorIsSuperAdmin"
-                                      OnSaved="OnAdminSavedAsync" OnDeleted="OnAdminDeletedAsync" />
+                                      OnSaved="OnAdminSavedAsync" OnDeleted="OnAdminDeletedAsync" OnReviewerIconChanged="OnReviewerIconChanged" />
                 }
                 else
                 {

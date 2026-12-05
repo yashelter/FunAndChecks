@@ -81,6 +81,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     }
     public DbSet<Student> Students => Set<Student>();
     public DbSet<Admin> Admins => Set<Admin>();
+    public DbSet<ReviewerIcon> ReviewerIcons => Set<ReviewerIcon>();
     public DbSet<AdminBootstrapState> AdminBootstrapStates => Set<AdminBootstrapState>();
     public DbSet<AdminPermissionGrant> AdminPermissionGrants => Set<AdminPermissionGrant>();
     public DbSet<Group> Groups => Set<Group>();

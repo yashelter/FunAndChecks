@@ -1,4 +1,5 @@
 using Frontend.Shared.Models;
+using Frontend.Shared.Profiles;
 using Frontend.Shared.Resources;
 using Microsoft.Extensions.Localization;
 
@@ -43,6 +44,13 @@ public class AdminsApi(HttpClient http, IStringLocalizer<AppStrings> loc) : ApiC
 
     public Task DeleteAsync(Guid adminId, CancellationToken ct = default) =>
         DeleteAsync($"api/admins/{adminId}", ct);
+
+    public Task<ReviewerIconDto> SetReviewerIconAsync(Guid adminId, MediaSelection selection, CancellationToken cancellationToken) =>
+        PutAsync<ReviewerIconDto>($"api/admins/{adminId}/reviewer-icon",
+            new { mediaSessionId = selection.SessionId, media = selection.Media }, cancellationToken);
+
+    public Task RemoveReviewerIconAsync(Guid adminId, CancellationToken cancellationToken) =>
+        DeleteAsync($"api/admins/{adminId}/reviewer-icon", cancellationToken);
 
     public Task<AdminAccessDto> GetAccessAsync(Guid adminId, CancellationToken ct = default) =>
         GetAsync<AdminAccessDto>($"api/admins/{adminId}/access", ct);

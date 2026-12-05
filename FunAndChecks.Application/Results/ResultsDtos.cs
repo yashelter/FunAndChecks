@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FunAndChecks.Application.Submissions;
 using FunAndChecks.Application.Profiles;
 using FunAndChecks.Domain.Enums;
@@ -13,7 +14,8 @@ public record GradeColumnDto(int ComponentId, string Name, int MaxPoints);
 /// Одна ячейка в таблице результатов:
 /// что написано ("+", буква админа, ""), цвет фона и статус.
 /// </summary>
-public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status);
+public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReviewerId = null);
 
 /// <summary>
 /// Строка таблицы результатов: студент, ячейки по TaskId и баллы по колонкам оценок.

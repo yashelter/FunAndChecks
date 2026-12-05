@@ -2,6 +2,7 @@ using System.Net;
 using FunAndChecks.Application.Admins;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using ClosedXML.Excel;
 using FluentAssertions;
 using FunAndChecks.Application.Common.Exceptions;
 using FunAndChecks.Application.Common.Interfaces;
@@ -28,6 +29,90 @@ namespace FunAndChecks.Tests.Integration;
 public class ProfilesAchievementsFlowTests : IDisposable
 {
     private readonly ProfileFactory _factory = new();
+
+    [Fact]
+    public async Task ReviewerIcon_IsManagedBySuperAdmin_AndKeepsTheExportLetter()
+    {
+        const string MANIFEST_URL = "/api/results/reviewer-icons";
+        const string TASK_NAME = "Reviewer icon task";
+        ProfileSeed seed = await SeedAsync();
+        using IServiceScope scope = _factory.Services.CreateScope();
+        ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Subject subject = db.Subject();
+        Group group = await db.Groups.SingleAsync();
+        await db.SaveChangesAsync();
+        db.LinkGroupSubject(group, subject);
+        CourseTask task = db.Task(subject, name: TASK_NAME);
+        await db.SaveChangesAsync();
+        db.Submissions.Add(new Submission
+        {
+            StudentId = seed.StudentId,
+            TaskId = task.Id,
+            AdminId = seed.AdminId,
+            Status = SubmissionStatus.Rejected,
+            SubmittedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        string resultsUrl = $"/api/results/subjects/{subject.Id}";
+        string editUrl = $"/api/admins/{seed.AdminId}/reviewer-icon";
+        using HttpClient anonymous = _factory.CreateClient();
+        using HttpClient ordinaryAdmin = Client(seed.AdminToken);
+        using HttpClient student = Client(seed.StudentToken);
+        using HttpClient superAdmin = Client(seed.SuperToken);
+
+        using HttpResponseMessage anonymousManifest = await anonymous.GetAsync(MANIFEST_URL);
+        anonymousManifest.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        Guid sessionId = _factory.Media.AddSession(seed.SuperId);
+        SetReviewerIconRequest request = new(sessionId, new MediaRenderRequest(0, 0, 1, 1, 0, 0, 0, "Animated"));
+        using HttpResponseMessage adminEdit = await ordinaryAdmin.PutAsJsonAsync(editUrl, request);
+        adminEdit.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using HttpResponseMessage studentDelete = await student.DeleteAsync(editUrl);
+        studentDelete.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        SubjectResultsDto? table = await student.GetFromJsonAsync<SubjectResultsDto>(resultsUrl);
+        ResultCellDto cell = table!.UserResults.Single(row => row.StudentId == seed.StudentId).Results[task.Id];
+        cell.ReviewerId.Should().Be(seed.AdminId);
+        cell.DisplayValue.Should().Be("A");
+        SubjectResultsDto? publicTable = await anonymous.GetFromJsonAsync<SubjectResultsDto>(resultsUrl);
+        ResultCellDto publicCell = publicTable!.UserResults.Single(row => row.StudentId == seed.StudentId).Results[task.Id];
+        publicCell.ReviewerId.Should().BeNull();
+        publicCell.DisplayValue.Should().Be(cell.DisplayValue);
+
+        using HttpResponseMessage save = await superAdmin.PutAsJsonAsync(editUrl, request);
+        save.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReviewerIconDto icon = (await save.Content.ReadFromJsonAsync<ReviewerIconDto>())!;
+        icon.ReviewerId.Should().Be(seed.AdminId);
+        _factory.Media.LastRender.Should().Be(("Still", 256, 256));
+        (await ordinaryAdmin.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().ContainSingle().Which.Should().Be(icon);
+        (await student.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().ContainSingle().Which.Should().Be(icon);
+        (await superAdmin.GetFromJsonAsync<List<AdminDetailsDto>>("/api/admins/details"))!
+            .Single(admin => admin.Id == seed.AdminId).ReviewerIconId.Should().Be(icon.IconId);
+        using HttpResponseMessage file = await anonymous.GetAsync($"{MANIFEST_URL}/{icon.IconId}");
+        file.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        (await file.Content.ReadAsByteArrayAsync()).Should().Equal(1, 2, 3);
+
+        using MemoryStream spreadsheet = new(await ordinaryAdmin.GetByteArrayAsync($"{resultsUrl}/export"));
+        using XLWorkbook workbook = new(spreadsheet);
+        IXLWorksheet sheet = workbook.Worksheet(1);
+        int taskColumn = sheet.Row(1).CellsUsed().Single(header => header.GetString() == TASK_NAME).Address.ColumnNumber;
+        sheet.Column(taskColumn).CellsUsed().Skip(1).Should().ContainSingle(exported => exported.GetString() == "A");
+
+        Guid replacementSession = _factory.Media.AddSession(seed.SuperId);
+        using HttpResponseMessage replacement = await superAdmin.PutAsJsonAsync(editUrl, request with { MediaSessionId = replacementSession });
+        replacement.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReviewerIconDto newIcon = (await replacement.Content.ReadFromJsonAsync<ReviewerIconDto>())!;
+        newIcon.IconId.Should().NotBe(icon.IconId);
+        using HttpResponseMessage failedReplacement = await superAdmin.PutAsJsonAsync(editUrl, request);
+        failedReplacement.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await student.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().ContainSingle().Which.Should().Be(newIcon);
+
+        using HttpResponseMessage remove = await superAdmin.DeleteAsync(editUrl);
+        remove.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await student.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().BeEmpty();
+        using HttpResponseMessage removedFile = await anonymous.GetAsync($"{MANIFEST_URL}/{newIcon.IconId}");
+        removedFile.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 
     [Fact]
     public async Task ProfilesAndMedia_RequireLogin_AndNeverExposeEmail()
@@ -666,6 +751,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
     {
         private readonly Dictionary<Guid, Guid> _sessions = [];
         public List<Guid> Committed { get; } = [];
+        public (string Mode, int Width, int Height) LastRender { get; private set; }
         public Guid AddSession(Guid userId)
         {
             var id = Guid.NewGuid();
@@ -680,6 +766,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
         {
             if (!_sessions.TryGetValue(sessionId, out var owner)) throw new NotFoundException("Session not found.");
             if (owner != userId) throw new ForbiddenException("The session belongs to someone else.");
+            LastRender = (request.Mode, outputWidth, outputHeight);
             return Task.FromResult<IProfileMediaRenderLease>(new Lease(this, sessionId,
                 new ProcessedProfileMedia([1, 2, 3], "image/webp", [4, 5], "image/webp", outputWidth, outputHeight, 0, false)));
         }

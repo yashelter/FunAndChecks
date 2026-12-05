@@ -25,7 +25,7 @@ public class AuthServiceTests : IDisposable
 
     public AuthServiceTests()
     {
-        _templates.Render(Arg.Any<EmailTemplateKind>(), Arg.Any<string>(), Arg.Any<string?>())
+        _templates.Render(Arg.Any<EmailTemplateKind>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>())
             .Returns(call => new EmailTemplate("subject", $"body {call.ArgAt<string?>(2)}"));
         // По умолчанию троттлинг пропускает.
         _throttle.TryAcquire(Arg.Any<string>(), out Arg.Any<TimeSpan>())

@@ -45,6 +45,8 @@
                           Error="@(FirstNameError is not null)" ErrorText="@FirstNameError" Disabled="@(_saving || !CanEdit)" MaxLength="100" />
         </div>
         <AdminAppearanceFields @bind-Letter="_letter" @bind-Color="_color" PreviewName="@($"{_lastName} {_firstName}")" Disabled="@(_saving || !CanEdit)" />
+        <ReviewerIconEditor @key="Admin.Id" AdminId="Admin.Id" IconId="Admin.ReviewerIconId"
+                            CanEdit="ActorIsSuperAdmin" OnChanged="OnReviewerIconChanged" />
     </section>
 
     <section class="fc-admin-section">

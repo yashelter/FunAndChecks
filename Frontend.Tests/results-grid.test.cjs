@@ -18,6 +18,33 @@ const row = read('Frontend.Shared/UI/ResultsRow.razor');
 const index = read('Frontend/wwwroot/index.html');
 const scrollJs = read('Frontend.Shared/wwwroot/results-scroll.js');
 
+test('reviewer icons share a table rule and keep the letter unless the image decodes', async () => {
+    const window = {};
+    const rules = [];
+    const pending = new Map();
+    const style = { sheet: { insertRule: rule => rules.push(rule) } };
+    class Image {
+        decode() {
+            return new Promise((resolve, reject) => pending.set(this.src, { resolve, reject }));
+        }
+    }
+    vm.runInNewContext(scrollJs, { window, Image, CSS: { escape: value => value } });
+
+    const ready = window.resultsScroll.setReviewerIcons(style, 'results-table', [
+        { reviewerId: 'reviewer-1', url: '/icon/1' },
+        { reviewerId: 'reviewer-2', url: '/icon/2' },
+    ]);
+    assert.equal(rules.length, 0);
+    pending.get('/icon/1').resolve();
+    pending.get('/icon/2').reject(new Error('File is missing'));
+    await ready;
+
+    assert.equal(rules.length, 1);
+    assert.match(rules[0], /^#results-table \[data-reviewer="reviewer-1"\] \.fc-result-cell/);
+    assert.match(rules[0], /font-size: 0;/);
+    assert.match(rules[0], /url\("\/icon\/1"\)/);
+});
+
 // --- Стили и разметка таблицы результатов ---
 
 test('virtualized row height in CSS matches ResultsColumns.RowHeight', () => {
@@ -59,9 +86,9 @@ test('task cells carry no handlers or tooltips of their own', () => {
     // Единственный обработчик строки — ссылка на профиль; клик по ячейке и подсказки делегированы в results-scroll.js.
     assert.deepEqual(row.match(/@onclick="[^"]*"/g), ['@onclick="OpenProfileAsync"']);
     const cells = row.slice(row.indexOf('@foreach (var task in Layout.Tasks)'), row.indexOf('@foreach (var column in Layout.Grades)'));
-    assert.doesNotMatch(cells, /title=|aria-label=|data-/);
+    assert.doesNotMatch(cells.replace('data-reviewer="@cell?.ReviewerId"', ''), /title=|aria-label=|data-/);
     assert.match(table, /class="mud-table-cell fc-results-task-header" data-t="@task\.TaskId"/);
-    assert.match(row, /<tr class="@RowClass\(\)" data-s="@Row\.StudentId">/);
+    assert.match(row, /<tr class="@RowClass\(fx\)" data-fx="@fx" data-s="@Row\.StudentId">/);
     assert.match(tableCode, /\[JSInvokable\]\s*public Task OnCellClickFromJs\(string studentId, int taskId\)/);
 });
 

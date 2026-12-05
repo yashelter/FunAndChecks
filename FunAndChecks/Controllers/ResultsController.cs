@@ -1,7 +1,9 @@
+using System.Runtime.CompilerServices;
 using FunAndChecks.Application.Results;
 using FunAndChecks.Application.Students;
 using FunAndChecks.Export;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace FunAndChecks.Controllers;
 
@@ -10,6 +12,7 @@ namespace FunAndChecks.Controllers;
 public class ResultsController(IResultsService resultsService) : ControllerBase
 {
     private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static readonly ConditionalWeakTable<SubjectResultsDto, SubjectResultsDto> _publicSnapshots = new();
 
     /// <summary>
     /// Таблица результатов по предмету. Строится лениво и кэшируется;
@@ -18,8 +21,24 @@ public class ResultsController(IResultsService resultsService) : ControllerBase
     [HttpGet("subjects/{subjectId:int}")]
     [ProducesResponseType(typeof(SubjectResultsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SubjectResultsDto>> GetSubjectResults(int subjectId, CancellationToken cancellationToken) =>
-        Ok(await resultsService.GetSubjectResultsAsync(subjectId, cancellationToken));
+    public async Task<ActionResult<SubjectResultsDto>> GetSubjectResultsAsync(int subjectId, CancellationToken cancellationToken)
+    {
+        SubjectResultsDto results = await resultsService.GetSubjectResultsAsync(subjectId, cancellationToken);
+        Response.Headers.Append(HeaderNames.Vary, HeaderNames.Authorization);
+        return Ok(User.Identity?.IsAuthenticated == true ? results : _publicSnapshots.GetValue(results, PublicSnapshot));
+    }
+
+    private static SubjectResultsDto PublicSnapshot(SubjectResultsDto results)
+    {
+        return results with
+        {
+            UserResults = results.UserResults.Select(row => row with
+            {
+                Results = row.Results.ToDictionary(cell => cell.Key, cell =>
+                    cell.Value.ReviewerId is null ? cell.Value : cell.Value with { ReviewerId = null })
+            }).ToList()
+        };
+    }
 
     /// <summary>
     /// Цвета студентов предмета: живая подписка таблицы сверяет их после подключения к хабу,

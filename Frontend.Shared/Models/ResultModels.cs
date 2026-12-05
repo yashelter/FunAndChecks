@@ -6,7 +6,9 @@ public record TaskHeaderDto(int TaskId, string TaskName, int MaxPoints);
 
 public record GradeColumnDto(int ComponentId, string Name, int MaxPoints);
 
-public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status);
+public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status, Guid? ReviewerId = null);
+
+public sealed record ReviewerIconDto(Guid ReviewerId, Guid IconId);
 
 public record StudentResultRowDto(
     Guid StudentId,

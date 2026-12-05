@@ -350,6 +350,11 @@
   <!-- ==================== Admin Management (extra) ==================== -->
   <data name="AdminMgmt_ColorLabel" xml:space="preserve"><value>Color</value></data>
   <data name="AdminMgmt_LetterLabel" xml:space="preserve"><value>Letter label</value></data>
+  <data name="AdminMgmt_ReviewerIcon" xml:space="preserve"><value>Result icon</value></data>
+  <data name="AdminMgmt_ReviewerIconHint" xml:space="preserve"><value>Replaces the letter in the results table on the site.</value></data>
+  <data name="AdminMgmt_ReviewerIconUpload" xml:space="preserve"><value>Upload image</value></data>
+  <data name="AdminMgmt_ReviewerIconReplace" xml:space="preserve"><value>Replace image</value></data>
+  <data name="AdminMgmt_ReviewerIconDeleteName" xml:space="preserve"><value>result icon</value></data>
   <data name="AdminMgmt_RestrictionsTitle" xml:space="preserve"><value>Restrictions: {0} {1}</value></data>
   <data name="AdminMgmt_SubjectsTitle" xml:space="preserve"><value>Subjects</value></data>
   <data name="AdminMgmt_GroupsTitle" xml:space="preserve"><value>Groups</value></data>

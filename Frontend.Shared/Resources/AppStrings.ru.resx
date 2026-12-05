@@ -350,6 +350,11 @@
   <!-- ==================== Admin Management (extra) ==================== -->
   <data name="AdminMgmt_ColorLabel" xml:space="preserve"><value>Цвет</value></data>
   <data name="AdminMgmt_LetterLabel" xml:space="preserve"><value>Буква-метка</value></data>
+  <data name="AdminMgmt_ReviewerIcon" xml:space="preserve"><value>Картинка для отметки</value></data>
+  <data name="AdminMgmt_ReviewerIconHint" xml:space="preserve"><value>Заменяет букву в таблице результатов на сайте.</value></data>
+  <data name="AdminMgmt_ReviewerIconUpload" xml:space="preserve"><value>Загрузить картинку</value></data>
+  <data name="AdminMgmt_ReviewerIconReplace" xml:space="preserve"><value>Заменить картинку</value></data>
+  <data name="AdminMgmt_ReviewerIconDeleteName" xml:space="preserve"><value>картинка для отметки</value></data>
   <data name="AdminMgmt_RestrictionsTitle" xml:space="preserve"><value>Ограничения: {0} {1}</value></data>
   <data name="AdminMgmt_SubjectsTitle" xml:space="preserve"><value>Предметы</value></data>
   <data name="AdminMgmt_GroupsTitle" xml:space="preserve"><value>Группы</value></data>

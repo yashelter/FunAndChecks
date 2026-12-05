@@ -29,11 +29,14 @@ public class AdminService(
         var admins = await GetAllAsync(cancellationToken);
         var emails = await identityService.GetEmailsAsync(admins.Select(a => a.Id));
         var superAdmins = (await identityService.GetUserIdsInRoleAsync(Roles.SuperAdmin, cancellationToken)).ToHashSet();
+        Dictionary<Guid, Guid?> iconIds = await db.ReviewerIcons.AsNoTracking()
+            .Select(icon => new { icon.AdminId, icon.Id })
+            .ToDictionaryAsync(icon => icon.AdminId, icon => (Guid?)icon.Id, cancellationToken);
 
         return admins
             .Select(a => new AdminDetailsDto(
                 a.Id, a.FirstName, a.LastName, a.Color, a.Letter,
-                emails.GetValueOrDefault(a.Id), superAdmins.Contains(a.Id)))
+                emails.GetValueOrDefault(a.Id), superAdmins.Contains(a.Id), iconIds.GetValueOrDefault(a.Id)))
             .ToList();
     }
 

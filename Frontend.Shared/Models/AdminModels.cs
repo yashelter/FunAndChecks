@@ -29,7 +29,8 @@ public record AdminDetailsDto(
     string? Color,
     string? Letter,
     string? Email,
-    bool IsSuperAdmin)
+    bool IsSuperAdmin,
+    Guid? ReviewerIconId = null)
 {
     public string FullName => $"{LastName} {FirstName}";
 }
