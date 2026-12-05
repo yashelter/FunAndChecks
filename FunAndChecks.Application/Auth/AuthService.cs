@@ -26,7 +26,8 @@ public class AuthService(
     IQueueAutoFillService? queueAutoFill = null,
     IValidator<DerivePasswordVerifierRequest>? deriveVerifierValidator = null,
     IValidator<LoginRequest>? loginValidator = null,
-    IValidator<LoginSchemeRequest>? loginSchemeValidator = null)
+    IValidator<LoginSchemeRequest>? loginSchemeValidator = null,
+    IValidator<ConfirmEmailRequest>? confirmEmailValidator = null)
     : IAuthService
 {
     public async Task<Guid> RegisterStudentAsync(RegisterStudentRequest request, CancellationToken cancellationToken = default)
@@ -120,6 +121,7 @@ public class AuthService(
 
     public async Task ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken = default)
     {
+        await (confirmEmailValidator ?? new ConfirmEmailRequestValidator()).ValidateAndThrowAsync(request, cancellationToken);
         if (!await identityService.ConfirmEmailAsync(request.Email, request.Code))
             throw new ForbiddenException("Invalid or expired confirmation code.", "auth.invalid_confirmation_code");
 

@@ -21,8 +21,8 @@ public class IdentityService(
     IOptions<JwtOptions>? jwtOptions = null) : IIdentityService
 {
     private static readonly byte[] EphemeralFallbackKey = RandomNumberGenerator.GetBytes(32);
-    // Назначения токенов (провайдер «Email» — EmailCodeTokenProvider — даёт короткие
-    // 6-значные коды со сроком жизни 10 минут).
+    // Назначения токенов (провайдер «Email» — EmailCodeTokenProvider — выдаёт одноразовые
+    // GUID-коды со сроком жизни 10 минут и лимитом в 3 неверные попытки).
     private const string EmailConfirmationPurpose = "EmailConfirmation";
     private const string PasswordResetPurpose = "ResetPassword";
     // Код смены почты действует только для того адреса, на который его отправили.

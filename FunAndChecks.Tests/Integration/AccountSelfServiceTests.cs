@@ -66,7 +66,8 @@ public class AccountSelfServiceTests : IDisposable
         // Код привязан к адресу, на который ушёл, и неверный код не меняет почту.
         await ShouldFail(client.PostAsJsonAsync("/api/me/account/email/confirm", new ConfirmEmailChangeRequest("other@example.test", code!)),
             HttpStatusCode.Forbidden, "account.invalid_email_code");
-        await ShouldFail(client.PostAsJsonAsync("/api/me/account/email/confirm", new ConfirmEmailChangeRequest(newEmail, code == "000000" ? "111111" : "000000")),
+        var wrongCode = Guid.NewGuid().ToString("D");
+        await ShouldFail(client.PostAsJsonAsync("/api/me/account/email/confirm", new ConfirmEmailChangeRequest(newEmail, wrongCode == code ? Guid.NewGuid().ToString("D") : wrongCode)),
             HttpStatusCode.Forbidden, "account.invalid_email_code");
         (await Login(oldEmail)).StatusCode.Should().Be(HttpStatusCode.OK);
 

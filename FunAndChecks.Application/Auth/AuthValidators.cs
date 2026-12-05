@@ -29,7 +29,7 @@ public class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequ
     public ResetPasswordRequestValidator()
     {
         RuleFor(x => x.Email).NotEmpty().EmailAddress();
-        RuleFor(x => x.Code).NotEmpty().MaximumLength(16);
+        RuleFor(x => x.Code).NotEmpty().MaximumLength(64);
         RuleFor(x => x.NewPassword).NotEmpty().MinimumLength(6).MaximumLength(128);
         When(x => x.ClientSalt is not null, () =>
         {
@@ -38,6 +38,15 @@ public class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequ
             RuleFor(x => x.NewPassword).Must(PasswordPreHash.IsValidVerifier)
                 .WithMessage("NewPassword verifier must be 32 bytes encoded as Base64.");
         });
+    }
+}
+
+public class ConfirmEmailRequestValidator : AbstractValidator<ConfirmEmailRequest>
+{
+    public ConfirmEmailRequestValidator()
+    {
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(256);
+        RuleFor(x => x.Code).NotEmpty().MaximumLength(64);
     }
 }
 

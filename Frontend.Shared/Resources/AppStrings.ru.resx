@@ -111,6 +111,9 @@
   <data name="ResetPassword_SubmitButton" xml:space="preserve"><value>Сбросить пароль</value></data>
   <data name="ResetPassword_BackToLogin" xml:space="preserve"><value>Ко входу</value></data>
   <data name="ResetPassword_Subtitle" xml:space="preserve"><value>Введите код из письма и новый пароль.</value></data>
+  <data name="ResetPassword_ResendButton" xml:space="preserve"><value>Отправить код повторно</value></data>
+  <data name="ResetPassword_ResendNoEmail" xml:space="preserve"><value>Укажите email, чтобы отправить код повторно</value></data>
+  <data name="ResetPassword_ResendSuccess" xml:space="preserve"><value>Если аккаунт существует, новый код сброса отправлен.</value></data>
 
   <!-- ==================== Errors / API ==================== -->
   <data name="Error_TooManyRequests" xml:space="preserve"><value>Слишком много запросов. Попробуйте позже.</value></data>
@@ -484,8 +487,8 @@
   <data name="Error_EmailNotConfirmed" xml:space="preserve"><value>Email не подтверждён. Проверьте почту — там код подтверждения.</value></data>
   <data name="Error_AccountLocked" xml:space="preserve"><value>Аккаунт временно заблокирован из-за слишком частых неудачных попыток. Попробуйте позже.</value></data>
   <data name="Error_InvalidCredentials" xml:space="preserve"><value>Неверный email или пароль.</value></data>
-  <data name="Error_InvalidResetCode" xml:space="preserve"><value>Код сброса неверен или истёк, либо пароль не соответствует требованиям.</value></data>
-  <data name="Error_InvalidConfirmationCode" xml:space="preserve"><value>Код подтверждения неверен или истёк.</value></data>
+  <data name="Error_InvalidResetCode" xml:space="preserve"><value>Код сброса неверен, истёк или исчерпаны попытки, либо пароль не соответствует требованиям.</value></data>
+  <data name="Error_InvalidConfirmationCode" xml:space="preserve"><value>Код подтверждения неверен, истёк или исчерпаны попытки.</value></data>
   <data name="Error_MethodNotAllowed" xml:space="preserve"><value>Этот метод запроса не поддерживается.</value></data>
   <data name="Error_GenericRequestFailed" xml:space="preserve"><value>Не удалось выполнить запрос.</value></data>
   <data name="Error_Internal" xml:space="preserve"><value>Произошла непредвиденная ошибка сервера.</value></data>

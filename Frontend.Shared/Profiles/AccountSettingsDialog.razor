@@ -44,7 +44,7 @@
                 {
                     <form @onsubmit="ConfirmAsync" @onsubmit:preventDefault="true">
                         <p class="fc-profile-hint">@ProfileText.T("Код отправлен на", "The code was sent to") <strong>@_codeSentTo</strong>. @ProfileText.T("Он действует около 10 минут.", "It is valid for about 10 minutes.")</p>
-                        <MudTextField T="string" @bind-Value="_code" Immediate="true" Label="@ProfileText.T("Код из письма", "Code from the email")" MaxLength="16" Variant="Variant.Outlined" autocomplete="@("one-time-code")" InputMode="InputMode.numeric" />
+                        <MudTextField T="string" @bind-Value="_code" Immediate="true" Label="@ProfileText.T("Код из письма", "Code from the email")" MaxLength="64" Variant="Variant.Outlined" autocomplete="@("one-time-code")" />
                         @if (_emailError is not null) { <MudAlert Severity="Severity.Error" Class="mt-3">@_emailError</MudAlert> }
                         <div class="fc-account-actions">
                             <MudButton OnClick="ChangeAddress" Disabled="@_busy">@ProfileText.T("Другой адрес", "Different address")</MudButton>

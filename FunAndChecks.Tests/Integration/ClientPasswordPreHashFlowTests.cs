@@ -232,11 +232,11 @@ public partial class ClientPasswordPreHashFlowTests(TestWebAppFactory factory) :
     private string LastCodeFor(string email)
     {
         var sent = factory.Email.Sent.Last(m => string.Equals(m.To, email, StringComparison.OrdinalIgnoreCase));
-        var match = SixDigits().Match(sent.Body);
-        match.Success.Should().BeTrue($"expected 6-digit code in email body: {sent.Body}");
+        var match = GuidCode().Match(sent.Body);
+        match.Success.Should().BeTrue($"expected GUID code in email body: {sent.Body}");
         return match.Value;
     }
 
-    [GeneratedRegex(@"\b\d{6}\b")]
-    private static partial Regex SixDigits();
+    [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")]
+    private static partial Regex GuidCode();
 }

@@ -161,7 +161,7 @@ builder.Services.AddAuthorization(options =>
         policy.AddAuthenticationSchemes(MetricsScrapeHandler.SchemeName).RequireAuthenticatedUser());
 });
 
-// Защита эндпоинтов аутентификации от перебора: лимит по IP.
+// Защита эндпоинтов аутентификации от перебора: лимит по IP (для IPv6 — по подсети /64 и потолок на /48).
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -172,9 +172,29 @@ builder.Services.AddRateLimiter(options =>
         await ApiProblemDetails.WriteAsync(context.HttpContext, StatusCodes.Status429TooManyRequests,
             "Too many requests. Try again later.", "rate_limit.exceeded");
     };
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        if (ClientIpAddress.IsAuthRateLimitedEndpoint(httpContext)
+            && ClientIpAddress.TryGetIpv6PrefixKey(
+                httpContext.Connection.RemoteIpAddress,
+                ClientIpAddress.WideIpv6PrefixLength,
+                out var prefix48))
+        {
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: prefix48,
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 100,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                });
+        }
+
+        return RateLimitPartition.GetNoLimiter("none");
+    });
     options.AddPolicy(RateLimitPolicies.Auth, httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: ClientIpAddress.NormalizeForRateLimit(httpContext.Connection.RemoteIpAddress),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
@@ -185,7 +205,7 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(RateLimitPolicies.ForumWrite, httpContext =>
         RateLimitPartition.GetSlidingWindowLimiter(
             partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                          ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                          ?? ClientIpAddress.NormalizeForRateLimit(httpContext.Connection.RemoteIpAddress),
             factory: _ => new SlidingWindowRateLimiterOptions
             {
                 PermitLimit = 20,
@@ -197,7 +217,7 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(RateLimitPolicies.MediaProcessing, httpContext =>
         RateLimitPartition.GetSlidingWindowLimiter(
             partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                          ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                          ?? ClientIpAddress.NormalizeForRateLimit(httpContext.Connection.RemoteIpAddress),
             factory: _ => new SlidingWindowRateLimiterOptions
             {
                 PermitLimit = 60,

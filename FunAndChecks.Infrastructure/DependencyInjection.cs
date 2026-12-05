@@ -47,8 +47,8 @@ public static class DependencyInjection
             })
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
-            // Провайдер «Email» выдаёт короткие 6-значные коды подтверждения почты и сброса
-            // пароля со сроком жизни 10 минут (см. EmailCodeTokenProvider) — без DataProtection.
+            // Провайдер «Email» выдаёт GUID-коды подтверждения почты и сброса
+            // пароля со сроком жизни 10 минут и лимитом 3 попытки (см. EmailCodeTokenProvider) — без DataProtection.
             .AddTokenProvider<EmailCodeTokenProvider>(TokenOptions.DefaultEmailProvider);
 
         services.AddScoped<IIdentityService, IdentityService>();

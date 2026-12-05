@@ -31,20 +31,22 @@
 Вход **запрещён без подтверждённой почты** (`SignIn.RequireConfirmedEmail`).
 
 ```
-register → на почту уходит 6-значный код → confirm-email → можно login
+register → на почту уходит GUID-код → confirm-email → можно login
 ```
 
-- Код — TOTP через `EmailTokenProvider` (purpose `EmailConfirmation`), живёт ~10 минут,
-  без хранения в БД.
+- Код — одноразовый GUID (`EmailCodeTokenProvider`, purpose `EmailConfirmation`), живёт 10 минут,
+  допускает не более **3 неверных попыток ввода** (на 3-й ошибке код аннулируется и требуется
+  запросить новый через `resend-confirmation` с лимитом `IEmailThrottle`), без хранения в БД.
 - `resend-confirmation` отправляет код повторно и **не раскрывает**, существует ли такой email.
 
 ## Сброс пароля
 
 ```
-forgot-password → на почту уходит 6-значный код → reset-password(code, newPassword)
+forgot-password → на почту уходит GUID-код → reset-password(code, newPassword)
 ```
 
-- Код — TOTP (purpose `ResetPassword`). `forgot-password` не раскрывает существование email.
+- Код — одноразовый GUID (`EmailCodeTokenProvider`, purpose `ResetPassword`), допускает не более
+  **3 неверных попыток ввода** (после 3 ошибок код аннулируется). `forgot-password` не раскрывает существование email.
 - Успешный сброс дополнительно подтверждает почту (владение ящиком доказано) и снимает счётчик
   блокировки. Смена пароля обновляет security stamp — ранее выданные коды инвалидируются.
 
@@ -64,7 +66,8 @@ forgot-password → на почту уходит 6-значный код → res
   (`Lockout.MaxFailedAccessAttempts` / `DefaultLockoutTimeSpan`). Реализовано в
   `IdentityService.ValidateCredentialsAsync` (`AccessFailedAsync` / `IsLockedOutAsync`).
 - **Rate limiting**: все `/api/auth/*` под политикой `auth` — фиксированное окно 20 запросов/мин
-  с одного IP, превышение → `429`. См. `RateLimitPolicies.Auth` и настройку в `Program.cs`.
+  с одного IPv4 или IPv6-подсети `/64` (плюс потолок 100 запросов/мин на IPv6 `/48`), превышение → `429`.
+  См. `RateLimitPolicies.Auth`, `ClientIpAddress` и настройку в `Program.cs`.
 - Ответы логина не различают «нет пользователя» и «неверный пароль» (`InvalidCredentials`),
   отдельно сигнализируются `EmailNotConfirmed` и `LockedOut`.
 
