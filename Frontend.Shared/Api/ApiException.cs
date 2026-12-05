@@ -33,6 +33,8 @@ public static class HttpResponseExtensions
         new Dictionary<string, (string, string[])>(StringComparer.OrdinalIgnoreCase)
         {
             ["auth.unauthorized"] = ("Error_Unauthorized", []),
+            ["access.permission_required"] = ("Error_Forbidden", []),
+            ["admin.permissions_changed"] = ("AdminPermissions_Changed", []),
             ["access.forbidden"] = ("Error_Forbidden", []),
             ["access.subject_restricted"] = ("Error_SubjectRestricted", ["subjectId"]),
             ["access.group_restricted"] = ("Error_GroupRestricted", ["groupId"]),
@@ -41,8 +43,7 @@ public static class HttpResponseExtensions
             ["resource.not_found"] = ("Error_NotFound", []),
             ["backup.not_found"] = ("Maintenance_BackupNotFound", []),
             ["profile.not_found"] = ("ProfileError_ProfileNotFound", []),
-            ["profile.pins_invalid"] = ("ProfileError_PinsInvalid", []),
-            ["validation.profile_pins_invalid"] = ("ProfileError_PinsInvalid", []),
+            ["profile.active_award_invalid"] = ("ProfileError_ActiveAwardInvalid", []),
             ["validation.profile_url_invalid"] = ("ProfileError_UrlInvalid", []),
             ["achievement.archived"] = ("ProfileError_Archived", []),
             ["achievement.already_awarded"] = ("ProfileError_AlreadyAwarded", []),
@@ -74,8 +75,20 @@ public static class HttpResponseExtensions
             ["student.not_enrolled"] = ("Error_StudentNotEnrolled", ["subjectId"]),
             ["queue.autofill_group_not_enrolled"] = ("Error_AutofillGroupNotEnrolled", ["groupIds"]),
             ["queue.already_joined"] = ("Error_AlreadyInQueue", []),
+            ["queue.self_join_disabled"] = ("Error_QueueSelfJoinDisabled", []),
+            ["queue.archived"] = ("Error_QueueArchived", []),
+            ["queue.archive_checking"] = ("Error_QueueArchiveChecking", []),
+            ["variant.claims_closed"] = ("Error_VariantClaimsClosed", []),
+            ["variant.already_chosen"] = ("Error_VariantAlreadyChosen", []),
+            ["variant.taken"] = ("Error_VariantTaken", []),
+            ["variant.in_use"] = ("Error_VariantInUse", []),
+            ["variant.number_taken"] = ("Error_VariantNumberTaken", ["number"]),
+            ["variant.not_found"] = ("Error_VariantNotFound", []),
+            ["variant_set.not_found"] = ("Error_VariantSetNotFound", []),
             ["queue.checked_by_other"] = ("Error_QueueCheckedByOther", []),
             ["account.email_taken"] = ("Error_EmailTaken", []),
+            ["admin.cannot_demote_self"] = ("Error_AdminCannotDemoteSelf", []),
+            ["admin.last_superadmin"] = ("Error_AdminLastSuperAdmin", []),
             ["account.email_unchanged"] = ("Error_EmailUnchanged", []),
             ["account.invalid_password"] = ("Error_InvalidCurrentPassword", []),
             ["account.invalid_email_code"] = ("Error_InvalidConfirmationCode", []),
@@ -141,7 +154,14 @@ public static class HttpResponseExtensions
             var errors = LocalizeValidation(problem, loc);
 
             if (!string.IsNullOrWhiteSpace(problem?.Code) && Catalog.ContainsKey(problem.Code))
-                return (Localize(problem.Code, problem.Args, loc), problem!.Code, errors);
+            {
+                var localized = Localize(problem.Code, problem.Args, loc);
+                // Ошибка проверки без полей: конкретная причина есть только в detail.
+                if (problem.Code == "validation.failed" && errors.Count == 0
+                    && !string.IsNullOrWhiteSpace(problem.Detail) && problem.Detail != "Validation failed.")
+                    localized = $"{localized} {problem.Detail}";
+                return (localized, problem!.Code, errors);
+            }
 
             if (!string.IsNullOrWhiteSpace(problem?.Detail))
                 return (problem!.Detail!, problem?.Code, errors);

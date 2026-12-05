@@ -14,7 +14,7 @@
 else
 {
     <div class="fc-management-mobile"><MudSelect T="string" @bind-Value="_section" Label="@Loc["Management_Title"]" Variant="Variant.Outlined">
-        @foreach (var section in ManagementSections)
+        @foreach (var section in VisibleSections)
         {
             var sectionId = section.Id;
             <MudSelectItem T="string" Value="@sectionId">@Loc[section.Label]</MudSelectItem>
@@ -22,7 +22,7 @@ else
     </MudSelect></div>
     <div class="fc-management-layout">
         <nav class="fc-panel fc-management-nav" aria-label="@Loc["Management_Title"]">
-            @foreach (var section in ManagementSections)
+            @foreach (var section in VisibleSections)
             {
                 var sectionId = section.Id;
                 var sectionIcon = section.Icon;
@@ -42,7 +42,8 @@ else
             </MudCard>
 
             <MudTable Class="fc-management-table" Breakpoint="Breakpoint.Sm" Items="_queues" Hover="true" Dense="true"
-                      CanCancelEdit="true" EditTrigger="TableEditTrigger.EditButton" RowEditCommit="OnQueueCommit">
+                      CanCancelEdit="true" EditTrigger="TableEditTrigger.EditButton" RowEditCommit="OnQueueCommit"
+                      RowEditableFunc="@(row => row.ArchivedAt is null)">
                 <HeaderContent>
                     <MudTh>@Loc["Management_ColName"]</MudTh>
                     <MudTh>@Loc["Management_ColDate"]</MudTh>
@@ -50,9 +51,14 @@ else
                     <MudTh></MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd DataLabel="@Loc["Management_ColName"]"><strong>@context.Name</strong></MudTd>
+                    <MudTd DataLabel="@Loc["Management_ColName"]"><strong>@context.Name</strong>
+                        @* Вручную архивированная очередь только для просмотра: правка и самозапись недоступны, удалить можно. *@
+                        @if (context.ArchivedAt is not null) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="fc-queue-archived-chip">@Loc["Queue_Archived"]</MudChip> }</MudTd>
                     <MudTd DataLabel="@Loc["Management_ColDate"]">@context.EventDateTime.ToLocalTime().ToString("g")</MudTd>
-                    <MudTd DataLabel="@Loc["Management_ColSelfJoin"]">@(context.AllowSelfJoin ? Loc["Common_Yes"] : Loc["Common_No"])</MudTd>
+                    <MudTd DataLabel="@Loc["Management_ColSelfJoin"]">
+                        <MudSwitch T="bool" Value="context.AllowSelfJoin" ValueChanged="@(v => SetQueueSelfJoinAsync(context, v))" Color="Color.Primary"
+                                   Disabled="@(context.ArchivedAt is not null)" aria-label="@Loc["Management_ColSelfJoin"]" />
+                    </MudTd>
                     <MudTd>
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@Loc["Common_Delete"]"
                                        OnClick="@(() => DeleteQueueAsync(context))" />
@@ -61,7 +67,7 @@ else
                 <RowEditingTemplate>
                     <MudTd DataLabel="@Loc["Management_ColName"]"><MudTextField @bind-Value="context.Name" /></MudTd>
                     <MudTd DataLabel="@Loc["Management_ColDate"]"><MudTextField @bind-Value="context.LocalDateTimeText" HelperText="@Loc["Management_DateHelper"]" /></MudTd>
-                    <MudTd DataLabel="@Loc["Management_ColSelfJoin"]">@(context.AllowSelfJoin ? Loc["Common_Yes"] : Loc["Common_No"])</MudTd>
+                    <MudTd DataLabel="@Loc["Management_ColSelfJoin"]"><MudSwitch T="bool" @bind-Value="context.AllowSelfJoin" Color="Color.Primary" aria-label="@Loc["Management_ColSelfJoin"]" /></MudTd>
                     <MudTd></MudTd>
                 </RowEditingTemplate>
             </MudTable>
@@ -76,7 +82,7 @@ else
                 <MudSelect T="int" SelectedValues="_newSubjectGroupIds" SelectedValuesChanged="@(v => _newSubjectGroupIds = v.ToList())"
                            MultiSelection="true" ToStringFunc="@(id => _groups.FirstOrDefault(g => g.Id == id)?.Name ?? "")"
                            Label="@Loc["Management_GroupAccessLabel"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                           Disabled="@(!_isSuperAdmin)" HelperText="@(_isSuperAdmin ? null : Loc["Management_SubjectPermissionRequired"].Value)"
+                           Disabled="@(!_allSubjects)" HelperText="@(_allSubjects ? null : Loc["Management_SubjectPermissionRequired"].Value)"
                            Placeholder="@Loc["Management_GroupAccessPlaceholder"]" Style="min-width: 0;"
                            MultiSelectionTextFunc="@(items => items.Count == 0 ? "" : string.Format(Loc["Management_GroupCount"], items.Count))">
                     @foreach (var g in _groups) { <MudSelectItem T="int" Value="@g.Id">@g.Name</MudSelectItem> }
@@ -93,7 +99,7 @@ else
                         <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.GroupWork"
                                    Disabled="@(!CanUseSubject(context.Id))" OnClick="@(() => OpenSubjectAccessAsync(context))">@Loc["Common_Access"]</MudButton>
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@Loc["Common_Delete"]"
-                                       OnClick="@(() => DeleteSubjectAsync(context))" />
+                                       Disabled="@(!_canDeleteCatalog)" OnClick="@(() => DeleteSubjectAsync(context))" />
                     </MudTd>
                 </RowTemplate>
                 <RowEditingTemplate>
@@ -129,7 +135,7 @@ else
                         <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.MenuBook"
                                    OnClick="@(() => OpenGroupAccessAsync(context))">@Loc["Common_Access"]</MudButton>
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@Loc["Common_Delete"]"
-                                       OnClick="@(() => DeleteGroupAsync(context))" />
+                                       Disabled="@(!_canDeleteCatalog)" OnClick="@(() => DeleteGroupAsync(context))" />
                     </MudTd>
                 </RowTemplate>
                 <RowEditingTemplate>
@@ -254,7 +260,7 @@ else
                         <MudTd DataLabel="@Loc["Management_ColPoints"]">@context.MaxPoints</MudTd>
                         <MudTd DataLabel="@Loc["Management_TaskGroupLabel"]"><span class="@(context.TaskGroupId is null ? "fc-muted" : "")">@TaskGroupName(context.TaskGroupId)</span></MudTd>
                         <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@Loc["Common_Delete"]"
-                                              OnClick="@(() => DeleteTaskAsync(context))" /></MudTd>
+                                              Disabled="@(!_canDeleteCatalog)" OnClick="@(() => DeleteTaskAsync(context))" /></MudTd>
                     </RowTemplate>
                     <RowEditingTemplate>
                         <MudTd DataLabel="@Loc["Management_ColName"]"><MudTextField @bind-Value="context.Name" aria-label="@Loc["Management_ColName"]" /></MudTd>
@@ -284,7 +290,7 @@ else
                         <MudNumericField T="int?" @bind-Value="_bulkPoints" Immediate="true" Label="@Loc["Management_TaskPointsLabel"]" Placeholder="@Loc["Management_BulkKeep"]"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Max="1000" Clearable="true" Style="width: 140px;" />
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!BulkHasChanges || _bulkBusy)" OnClick="ApplyBulkEditAsync">@Loc["Management_BulkApply"]</MudButton>
-                        <MudButton Variant="Variant.Text" Color="Color.Error" Disabled="_bulkBusy" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteSelectedTasksAsync">@Loc["Management_BulkDelete"]</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" Disabled="@(_bulkBusy || !_canDeleteCatalog)" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteSelectedTasksAsync">@Loc["Management_BulkDelete"]</MudButton>
                         <MudButton Variant="Variant.Text" Disabled="_bulkBusy" OnClick="ClearTaskSelection">@Loc["Management_BulkClear"]</MudButton>
                     </div>
                 }
@@ -326,6 +332,23 @@ else
                 </MudTable>
             }
         </section>
+        }
+
+        @if (_section == "variants")
+        {
+            <VariantsBoard />
+        }
+
+        @if (_section == "statistics" && _canReadStatistics)
+        {
+            <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pt-4">
+                <MudTabPanel Text="@Loc["Stats_TabReviewers"]">
+                    <ReviewerStatsBoard />
+                </MudTabPanel>
+                <MudTabPanel Text="@Loc["Stats_TabActivity"]">
+                    <AdminActivityStatsBoard />
+                </MudTabPanel>
+            </MudTabs>
         }
 
         @if (_section == "visibility")
@@ -375,5 +398,5 @@ else
     </text>;
 
     /// <summary>Списки групп видны всегда; пока групп нет — подсказка, где их создать.</summary>
-    private string? TaskGroupsEmptyHint => _taskGroups.Count == 0 ? Loc["Management_TaskGroupsEmptyHint"] : null;
+    private string? TaskGroupsEmptyHint => _taskGroups.Count == 0 ? Loc["Management_TaskGroupsEmptyHint"].Value : null;
 }

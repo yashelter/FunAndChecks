@@ -25,6 +25,7 @@
         <MudTextField For="@(() => _model.Password)" @bind-Value="_model.Password" Label="@Loc["Register_PasswordLabel"]"
                       InputType="@(_showPassword ? InputType.Text : InputType.Password)"
                       Required="true" RequiredError="@Loc["Common_PasswordRequired"]" Variant="Variant.Outlined" autocomplete="new-password"
+                      Validation="@(new Func<string, string?>(ValidatePassword))"
                       Adornment="Adornment.End"
                       AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                       OnAdornmentClick="@(() => _showPassword = !_showPassword)" AdornmentAriaLabel="@Loc["Register_ShowPassword"]" />

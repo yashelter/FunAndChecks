@@ -7,16 +7,50 @@ public record CreateAdminRequest(
     string Password,
     string? Color,
     string? Letter,
-    bool IsSuperAdmin);
+    bool IsSuperAdmin,
+    string? ClientSalt = null);
 
-public record UpdateAdminRequest(string FirstName, string LastName, string? Color, string? Letter);
+/// <summary>Email/NewPassword/IsSuperAdmin = null — не менять.</summary>
+public record UpdateAdminRequest(
+    string FirstName,
+    string LastName,
+    string? Color,
+    string? Letter,
+    string? Email = null,
+    string? NewPassword = null,
+    bool? IsSuperAdmin = null,
+    string? ClientSalt = null);
+
+/// <summary>Админ на экране управления: с почтой и признаком супер-админа (только для супер-админа).</summary>
+public record AdminDetailsDto(
+    Guid Id,
+    string FirstName,
+    string LastName,
+    string? Color,
+    string? Letter,
+    string? Email,
+    bool IsSuperAdmin,
+    Guid? ReviewerIconId = null)
+{
+    public string FullName => $"{LastName} {FirstName}";
+}
 
 public record AdminAccessDto(
     List<int> RestrictedSubjectIds,
     List<int> RestrictedGroupIds,
     List<int> HiddenSubjectIds,
     List<int> HiddenGroupIds,
-    List<int>? AllowedSubjectIds = null);
+    List<int>? AllowedSubjectIds = null,
+    List<int>? ExplicitSubjectIds = null,
+    List<string>? PermissionCatalog = null,
+    List<string>? ExplicitPermissions = null,
+    List<string>? EffectivePermissions = null,
+    bool IsSuperAdmin = false)
+{
+    public bool Has(string permission) => EffectivePermissions?.Contains(permission) == true;
+}
+
+public record ReplaceSpecialPermissionsRequest(List<string> Keys, List<string> ExpectedKeys);
 
 public record SetRestrictionRequest(bool Restricted);
 
@@ -28,6 +62,8 @@ public record SetHiddenRequest(bool Hidden);
 
 /// <summary>Путь к созданному дампу БД.</summary>
 public record BackupResultDto(string Path);
+
+public record BackupDownloadLinkDto(string Url);
 
 public record BackupFileDto(string FileName, long SizeBytes, DateTime LastModifiedUtc);
 

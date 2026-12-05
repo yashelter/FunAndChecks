@@ -1,10 +1,14 @@
 namespace Frontend.Shared.Models;
 
+using Frontend.Shared.Profiles;
+
 public record TaskHeaderDto(int TaskId, string TaskName, int MaxPoints);
 
 public record GradeColumnDto(int ComponentId, string Name, int MaxPoints);
 
-public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status);
+public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status, Guid? ReviewerId = null);
+
+public sealed record ReviewerIconDto(Guid ReviewerId, Guid IconId);
 
 public record StudentResultRowDto(
     Guid StudentId,
@@ -13,7 +17,12 @@ public record StudentResultRowDto(
     int TotalPoints,
     Dictionary<int, ResultCellDto> Results,
     Dictionary<int, int> Grades,
-    string? StudentColor);
+    string? StudentColor,
+    string LastName = "",
+    string FirstName = "",
+    ActiveAchievementDto? ActiveAchievement = null,
+    // Место по Σ в полном снимке предмета; фильтры и сортировка таблицы его не меняют.
+    int Rank = 0);
 
 public record SubjectResultsDto(
     int SubjectId,

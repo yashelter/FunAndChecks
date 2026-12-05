@@ -1,12 +1,17 @@
 using System.Net;
+using FunAndChecks.Application.Admins;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using ClosedXML.Excel;
 using FluentAssertions;
 using FunAndChecks.Application.Common.Exceptions;
 using FunAndChecks.Application.Common.Interfaces;
 using FunAndChecks.Application.Profiles;
+using FunAndChecks.Application.Queues;
+using FunAndChecks.Application.Results;
 using FunAndChecks.Domain.Constants;
 using FunAndChecks.Domain.Entities;
+using FunAndChecks.Domain.Enums;
 using FunAndChecks.Infrastructure.Identity;
 using FunAndChecks.Infrastructure.Persistence;
 using FunAndChecks.Tests.Common;
@@ -24,6 +29,90 @@ namespace FunAndChecks.Tests.Integration;
 public class ProfilesAchievementsFlowTests : IDisposable
 {
     private readonly ProfileFactory _factory = new();
+
+    [Fact]
+    public async Task ReviewerIcon_IsManagedBySuperAdmin_AndKeepsTheExportLetter()
+    {
+        const string MANIFEST_URL = "/api/results/reviewer-icons";
+        const string TASK_NAME = "Reviewer icon task";
+        ProfileSeed seed = await SeedAsync();
+        using IServiceScope scope = _factory.Services.CreateScope();
+        ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Subject subject = db.Subject();
+        Group group = await db.Groups.SingleAsync();
+        await db.SaveChangesAsync();
+        db.LinkGroupSubject(group, subject);
+        CourseTask task = db.Task(subject, name: TASK_NAME);
+        await db.SaveChangesAsync();
+        db.Submissions.Add(new Submission
+        {
+            StudentId = seed.StudentId,
+            TaskId = task.Id,
+            AdminId = seed.AdminId,
+            Status = SubmissionStatus.Rejected,
+            SubmittedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        string resultsUrl = $"/api/results/subjects/{subject.Id}";
+        string editUrl = $"/api/admins/{seed.AdminId}/reviewer-icon";
+        using HttpClient anonymous = _factory.CreateClient();
+        using HttpClient ordinaryAdmin = Client(seed.AdminToken);
+        using HttpClient student = Client(seed.StudentToken);
+        using HttpClient superAdmin = Client(seed.SuperToken);
+
+        using HttpResponseMessage anonymousManifest = await anonymous.GetAsync(MANIFEST_URL);
+        anonymousManifest.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        Guid sessionId = _factory.Media.AddSession(seed.SuperId);
+        SetReviewerIconRequest request = new(sessionId, new MediaRenderRequest(0, 0, 1, 1, 0, 0, 0, "Animated"));
+        using HttpResponseMessage adminEdit = await ordinaryAdmin.PutAsJsonAsync(editUrl, request);
+        adminEdit.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using HttpResponseMessage studentDelete = await student.DeleteAsync(editUrl);
+        studentDelete.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        SubjectResultsDto? table = await student.GetFromJsonAsync<SubjectResultsDto>(resultsUrl);
+        ResultCellDto cell = table!.UserResults.Single(row => row.StudentId == seed.StudentId).Results[task.Id];
+        cell.ReviewerId.Should().Be(seed.AdminId);
+        cell.DisplayValue.Should().Be("A");
+        SubjectResultsDto? publicTable = await anonymous.GetFromJsonAsync<SubjectResultsDto>(resultsUrl);
+        ResultCellDto publicCell = publicTable!.UserResults.Single(row => row.StudentId == seed.StudentId).Results[task.Id];
+        publicCell.ReviewerId.Should().BeNull();
+        publicCell.DisplayValue.Should().Be(cell.DisplayValue);
+
+        using HttpResponseMessage save = await superAdmin.PutAsJsonAsync(editUrl, request);
+        save.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReviewerIconDto icon = (await save.Content.ReadFromJsonAsync<ReviewerIconDto>())!;
+        icon.ReviewerId.Should().Be(seed.AdminId);
+        _factory.Media.LastRender.Should().Be(("Still", 256, 256));
+        (await ordinaryAdmin.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().ContainSingle().Which.Should().Be(icon);
+        (await student.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().ContainSingle().Which.Should().Be(icon);
+        (await superAdmin.GetFromJsonAsync<List<AdminDetailsDto>>("/api/admins/details"))!
+            .Single(admin => admin.Id == seed.AdminId).ReviewerIconId.Should().Be(icon.IconId);
+        using HttpResponseMessage file = await anonymous.GetAsync($"{MANIFEST_URL}/{icon.IconId}");
+        file.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        (await file.Content.ReadAsByteArrayAsync()).Should().Equal(1, 2, 3);
+
+        using MemoryStream spreadsheet = new(await ordinaryAdmin.GetByteArrayAsync($"{resultsUrl}/export"));
+        using XLWorkbook workbook = new(spreadsheet);
+        IXLWorksheet sheet = workbook.Worksheet(1);
+        int taskColumn = sheet.Row(1).CellsUsed().Single(header => header.GetString() == TASK_NAME).Address.ColumnNumber;
+        sheet.Column(taskColumn).CellsUsed().Skip(1).Should().ContainSingle(exported => exported.GetString() == "A");
+
+        Guid replacementSession = _factory.Media.AddSession(seed.SuperId);
+        using HttpResponseMessage replacement = await superAdmin.PutAsJsonAsync(editUrl, request with { MediaSessionId = replacementSession });
+        replacement.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReviewerIconDto newIcon = (await replacement.Content.ReadFromJsonAsync<ReviewerIconDto>())!;
+        newIcon.IconId.Should().NotBe(icon.IconId);
+        using HttpResponseMessage failedReplacement = await superAdmin.PutAsJsonAsync(editUrl, request);
+        failedReplacement.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await student.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().ContainSingle().Which.Should().Be(newIcon);
+
+        using HttpResponseMessage remove = await superAdmin.DeleteAsync(editUrl);
+        remove.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await student.GetFromJsonAsync<List<ReviewerIconDto>>(MANIFEST_URL)).Should().BeEmpty();
+        using HttpResponseMessage removedFile = await anonymous.GetAsync($"{MANIFEST_URL}/{newIcon.IconId}");
+        removedFile.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 
     [Fact]
     public async Task ProfilesAndMedia_RequireLogin_AndNeverExposeEmail()
@@ -44,11 +133,11 @@ public class ProfilesAchievementsFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task OwnProfile_ValidatesLinksAndPins_WithoutChangingAcademicIdentity()
+    public async Task OwnProfile_ValidatesLinksAndActiveAward_WithoutChangingAcademicIdentity()
     {
         var seed = await SeedAsync();
         using var student = Client(seed.StudentToken);
-        var request = new UpdateProfileRequest(" <b>Люблю C#</b> ", "https://github.com/student", "https://portfolio.example/work", []);
+        var request = new UpdateProfileRequest(" <b>Люблю C#</b> ", "https://github.com/student", "https://portfolio.example/work");
         var updated = await student.PutAsJsonAsync("/api/me/profile", request);
         updated.StatusCode.Should().Be(HttpStatusCode.OK);
         var profile = (await updated.Content.ReadFromJsonAsync<UserProfileDto>())!;
@@ -57,8 +146,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
         profile.GroupName.Should().Be("Hidden group");
         (await student.PutAsJsonAsync("/api/me/profile", request with { PortfolioUrl = "javascript:alert(1)" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await student.PutAsJsonAsync("/api/me/profile", request with { GitHubUrl = "https://github.com.evil.example/student" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await student.PutAsJsonAsync("/api/me/profile", request with { PinnedAwardIds = [1, 2, 3, 4] })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await student.PutAsJsonAsync("/api/me/profile", request with { PinnedAwardIds = [999] })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(999))).StatusCode.Should().Be(HttpStatusCode.Conflict);
         using var scope = _factory.Services.CreateScope();
         var original = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Students.SingleAsync(s => s.Id == seed.StudentId);
         original.Color.Should().Be("#aabbcc");
@@ -89,7 +177,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task AdminCanGrantAcrossRestrictionsAndToSelf_DirectoryDeduplicatesAndPaginates()
+    public async Task AdminCanGrantAcrossRestrictions_DirectoryDeduplicatesAndPaginates()
     {
         var seed = await SeedAsync();
         using var super = Client(seed.SuperToken);
@@ -114,14 +202,14 @@ public class ProfilesAchievementsFlowTests : IDisposable
         (await admin.GetAsync("/api/admin/achievement-recipients?page=0")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var award = await GrantAsync(admin, definition.Id, seed.StudentId);
         award.IssuedByUserId.Should().Be(seed.AdminId);
-        await GrantAsync(admin, definition.Id, seed.AdminId);
+        await GrantAsync(super, definition.Id, seed.AdminId);
         var recipients = (await student.GetFromJsonAsync<AchievementRecipientPageDto>($"/api/achievements/{definition.Id}/recipients"))!;
         recipients.TotalCount.Should().Be(2);
         recipients.Items.Select(p => p.UserId).Should().BeEquivalentTo([seed.StudentId, seed.AdminId]);
     }
 
     [Fact]
-    public async Task RevokeUnpins_OnlyIssuerOrSuperAllowed_RegrantPreservesHistory()
+    public async Task RevokeClearsActiveAward_OnlyIssuerOrSuperAllowed_RegrantPreservesHistory()
     {
         var seed = await SeedAsync();
         using var super = Client(seed.SuperToken);
@@ -132,19 +220,23 @@ public class ProfilesAchievementsFlowTests : IDisposable
         var award = await GrantAsync(admin, definition.Id, seed.StudentId);
         (await admin.PostAsJsonAsync($"/api/admin/achievements/{definition.Id}/awards", new GrantAchievementRequest(seed.StudentId)))
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await student.PutAsJsonAsync("/api/me/profile", new UpdateProfileRequest("", null, null, [award.Id])))
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(award.Id)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!.Awards.Should().ContainSingle().Which.PinPosition.Should().Be(1);
+        var wearing = (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!;
+        wearing.Awards.Should().ContainSingle().Which.IsActive.Should().BeTrue();
+        wearing.ActiveAchievement!.AchievementId.Should().Be(definition.Id);
         (await other.PostAsync($"/api/admin/achievement-awards/{award.Id}/revoke", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await admin.PostAsync($"/api/admin/achievement-awards/{award.Id}/revoke", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!.Awards.Should().BeEmpty();
+        var revoked = (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!;
+        revoked.Awards.Should().BeEmpty();
+        revoked.ActiveAchievement.Should().BeNull();
         var replacement = await GrantAsync(other, definition.Id, seed.StudentId);
         replacement.Id.Should().NotBe(award.Id);
         (await super.PostAsync($"/api/admin/achievement-awards/{replacement.Id}/revoke", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         (await db.AchievementAwards.CountAsync(a => a.UserId == seed.StudentId)).Should().Be(2);
-        (await db.PinnedAchievements.CountAsync()).Should().Be(0);
+        (await db.UserProfiles.AllAsync(p => p.ActiveAwardId == null)).Should().BeTrue();
         (await db.AchievementAwards.AllAsync(a => a.RevokedAtUtc != null)).Should().BeTrue();
     }
 
@@ -161,7 +253,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
             .StatusCode.Should().Be(HttpStatusCode.OK);
         (await super.PutAsJsonAsync($"/api/admin/achievements/{definition.Id}/archive", new ArchiveAchievementRequest(true)))
             .StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await admin.PostAsJsonAsync($"/api/admin/achievements/{definition.Id}/awards", new GrantAchievementRequest(seed.AdminId)))
+        (await admin.PostAsJsonAsync($"/api/admin/achievements/{definition.Id}/awards", new GrantAchievementRequest(seed.StudentId)))
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await student.GetFromJsonAsync<AchievementPageDto>("/api/achievements"))!.Items.Should().BeEmpty();
         (await student.GetFromJsonAsync<AchievementPageDto>("/api/achievements?includeArchived=true"))!.Items.Should().ContainSingle().Which.IsArchived.Should().BeTrue();
@@ -171,24 +263,200 @@ public class ProfilesAchievementsFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task PinReorderingIsAtomic_AndCannotPinSomeoneElsesAward()
+    public async Task ActiveAward_IsOneOfOwn_AndDefaultTakesOverWhenNothingIsChosen()
     {
         var seed = await SeedAsync();
         using var super = Client(seed.SuperToken);
         using var admin = Client(seed.AdminToken);
         using var student = Client(seed.StudentToken);
-        var ids = new List<int>();
-        for (var i = 0; i < 3; i++) ids.Add((await GrantAsync(admin, (await CreateAsync(super, $"Achievement {i}")).Id, seed.StudentId)).Id);
-        var foreignAward = await GrantAsync(admin, (await CreateAsync(super, "Admin only")).Id, seed.AdminId);
-        foreach (var order in new[] { ids.ToArray(), ids.AsEnumerable().Reverse().ToArray() })
+        var plain = await CreateAsync(super, "Plain");
+        var byDefault = (await (await super.PostAsJsonAsync("/api/admin/achievements",
+            new UpsertAchievementRequest("By default", "Description", ActiveByDefault: true))).Content.ReadFromJsonAsync<AchievementDto>())!;
+        byDefault.ActiveByDefault.Should().BeTrue();
+        var plainAward = await GrantAsync(admin, plain.Id, seed.StudentId);
+        await GrantAsync(admin, byDefault.Id, seed.StudentId);
+        var foreignAward = await GrantAsync(super, plain.Id, seed.AdminId);
+
+        async Task<int?> ActiveAsync() =>
+            (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!.ActiveAchievement?.AchievementId;
+
+        // Ничего не выбрано — активно достижение с пометкой «по умолчанию».
+        (await ActiveAsync()).Should().Be(byDefault.Id);
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(plainAward.Id))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ActiveAsync()).Should().Be(plain.Id);
+        var profile = (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!;
+        profile.Awards.Where(a => a.IsActive).Select(a => a.Id).Should().Equal(plainAward.Id);
+        // Чужую награду выбрать нельзя, и выбор при этом не меняется.
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(foreignAward.Id))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ActiveAsync()).Should().Be(plain.Id);
+        // «Снять» возвращает к достижению по умолчанию.
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(null))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ActiveAsync()).Should().Be(byDefault.Id);
+
+        // Аватара нет, но активное достижение есть — пользователь попадает в «вид для списков».
+        var looks = (await admin.GetFromJsonAsync<Dictionary<Guid, UserLookDto>>($"/api/profiles/looks?ids={seed.StudentId}&ids={seed.OtherAdminId}"))!;
+        looks.Should().ContainKey(seed.StudentId).WhoseValue.Should().Be(new UserLookDto(null, byDefault.Id));
+        looks.Should().NotContainKey(seed.OtherAdminId);
+    }
+
+    [Fact]
+    public async Task Effects_AreCheckedScopedToTheAchievement_AndServedWithoutLogin()
+    {
+        var seed = await SeedAsync();
+        using var super = Client(seed.SuperToken);
+        using var admin = Client(seed.AdminToken);
+        using var student = Client(seed.StudentToken);
+        using var anonymous = _factory.CreateClient();
+        var effects = new AchievementEffects(Name: new NameEffect(Color: "#ff8800", Bold: true));
+        var request = new UpsertAchievementRequest("Shiny", "Description", Effects: effects, CustomCss: "row { box-shadow: inset 3px 0 0 gold; }");
+        var definition = (await (await super.PostAsJsonAsync("/api/admin/achievements", request)).Content.ReadFromJsonAsync<AchievementDto>())!;
+        definition.Effects!.Name!.Color.Should().Be("#ff8800");
+
+        var sheet = await anonymous.GetAsync("/api/achievements/effects.css");
+        sheet.StatusCode.Should().Be(HttpStatusCode.OK);
+        sheet.Content.Headers.ContentType!.MediaType.Should().Be("text/css");
+        var css = await sheet.Content.ReadAsStringAsync();
+        css.Should().Contain($".fc-fx-name[data-fx=\"{definition.Id}\"]{{color:#ff8800;font-weight:700;}}");
+        css.Should().Contain($"tr.fc-fx-row[data-fx=\"{definition.Id}\"]>td");
+        using (var revalidate = new HttpRequestMessage(HttpMethod.Get, "/api/achievements/effects.css"))
         {
-            (await student.PutAsJsonAsync("/api/me/profile", new UpdateProfileRequest("", null, null, order))).StatusCode.Should().Be(HttpStatusCode.OK);
-            var profile = (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!;
-            profile.Awards.Where(a => a.PinPosition.HasValue).OrderBy(a => a.PinPosition).Select(a => a.Id).Should().Equal(order);
+            revalidate.Headers.IfNoneMatch.Add(sheet.Headers.ETag!);
+            (await anonymous.SendAsync(revalidate)).StatusCode.Should().Be(HttpStatusCode.NotModified);
         }
-        (await student.PutAsJsonAsync("/api/me/profile", new UpdateProfileRequest("Changed", null, null, [foreignAward.Id])))
-            .StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!.AboutMe.Should().BeEmpty();
+
+        // Недопустимый CSS не сохраняется: прежнее оформление остаётся.
+        (await super.PutAsJsonAsync($"/api/admin/achievements/{definition.Id}", request with { CustomCss = "name { background: url(https://evil.example/x.png); }" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await anonymous.GetStringAsync("/api/achievements/effects.css")).Should().Be(css);
+
+        // Предпросмотр доступен любому преподавателю (редактор открывается на просмотр), студенту — нет.
+        (await student.PostAsJsonAsync("/api/admin/achievements/effects/preview", new EffectPreviewRequest(effects, null))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var preview = (await (await admin.PostAsJsonAsync("/api/admin/achievements/effects/preview",
+            new EffectPreviewRequest(effects, "avatar { height: 10px; }", definition.Id))).Content.ReadFromJsonAsync<EffectPreviewDto>())!;
+        preview.Css.Should().BeEmpty();
+        preview.Errors.Should().ContainSingle().Which.Line.Should().Be(1);
+        (await admin.GetFromJsonAsync<AchievementEditDto>($"/api/admin/achievements/{definition.Id}"))!.Achievement.CustomCss.Should().Be(request.CustomCss);
+
+        // Картинки эффектов: загружает только супер-администратор, отдаются всем, аватары — нет.
+        var frame = new SetAchievementMediaRequest(_factory.Media.AddSession(seed.AdminId), Crop);
+        (await admin.PutAsJsonAsync($"/api/admin/achievements/{definition.Id}/media/Frame", frame)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var saved = await super.PutAsJsonAsync($"/api/admin/achievements/{definition.Id}/media/Frame",
+            new SetAchievementMediaRequest(_factory.Media.AddSession(seed.SuperId), Crop));
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        var media = (await saved.Content.ReadFromJsonAsync<MediaAssetDto>())!;
+        (await anonymous.GetAsync($"/api/achievements/media/{media.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await anonymous.GetStringAsync("/api/achievements/effects.css")).Should().Contain($"--fx-img-frame:url(\"/api/achievements/media/{media.Id}\")");
+        var avatar = (await (await student.PostAsJsonAsync("/api/me/avatar", new UpdateAvatarRequest(_factory.Media.AddSession(seed.StudentId), Crop)))
+            .Content.ReadFromJsonAsync<MediaAssetDto>())!;
+        (await anonymous.GetAsync($"/api/achievements/media/{avatar.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // Значок и рамка — разные слоты: рамка не подменяет значок достижения.
+        (await student.GetFromJsonAsync<AchievementDto>($"/api/achievements/{definition.Id}"))!.Image.Should().BeNull();
+        (await super.DeleteAsync($"/api/admin/achievements/{definition.Id}/media/Frame")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await anonymous.GetAsync($"/api/achievements/media/{media.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task DraftImages_ArePrivateAndPublishedAtomicallyOnce()
+    {
+        ProfileSeed seed = await SeedAsync();
+        using HttpClient super = Client(seed.SuperToken);
+        using HttpClient admin = Client(seed.AdminToken);
+        using HttpClient anonymous = _factory.CreateClient();
+        Guid draftId = Guid.NewGuid();
+        string draftPath = $"/api/admin/achievements/drafts/{draftId}/media";
+        const string createPath = "/api/admin/achievements";
+        Dictionary<string, Guid> slots = [];
+        foreach (string slot in new[] { "badge", "frame", "pattern", "banner", "decor" })
+        {
+            Guid sessionId = _factory.Media.AddSession(seed.SuperId);
+            using HttpResponseMessage response = await super.PutAsJsonAsync($"{draftPath}/{slot}",
+                new SetAchievementMediaRequest(sessionId, Crop));
+            response.EnsureSuccessStatusCode();
+            MediaAssetDto media = (await response.Content.ReadFromJsonAsync<MediaAssetDto>())!;
+            slots.Add(slot, media.Id);
+            _factory.Media.Committed.Should().Contain(sessionId);
+            (await super.GetAsync($"{draftPath}/{slot}?poster=true")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await anonymous.GetAsync($"/api/achievements/media/{media.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+        (await admin.GetAsync($"{draftPath}/frame")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using HttpResponseMessage replaced = await super.PutAsJsonAsync($"{draftPath}/frame",
+            new SetAchievementMediaRequest(_factory.Media.AddSession(seed.SuperId), Crop));
+        replaced.EnsureSuccessStatusCode();
+        Guid originalFrame = slots["frame"];
+        slots["frame"] = (await replaced.Content.ReadFromJsonAsync<MediaAssetDto>())!.Id;
+        (await super.GetAsync($"{draftPath}/frame?uploadId={originalFrame}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await super.DeleteAsync($"{draftPath}/pattern")).EnsureSuccessStatusCode();
+        slots.Remove("pattern");
+
+        UpsertAchievementRequest request = new("Draft images", "", DraftId: draftId, DraftSlots: slots);
+        Dictionary<string, Guid> stale = new(slots) { ["frame"] = originalFrame };
+        (await super.PostAsJsonAsync(createPath, request with { DraftSlots = stale })).IsSuccessStatusCode.Should().BeFalse();
+        (await super.GetFromJsonAsync<AchievementPageDto>("/api/achievements"))!.Items.Should().BeEmpty();
+
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER fail_draft_publish BEFORE INSERT ON ProfileMediaAssets BEGIN SELECT RAISE(ABORT, 'test draft failure'); END;");
+            try
+            {
+                (await super.PostAsJsonAsync(createPath, request)).StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+                (await super.GetFromJsonAsync<AchievementPageDto>("/api/achievements"))!.Items.Should().BeEmpty();
+                (await super.GetAsync($"{draftPath}/frame")).StatusCode.Should().Be(HttpStatusCode.OK);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_draft_publish;");
+            }
+        }
+
+        using HttpResponseMessage created = await super.PostAsJsonAsync(createPath, request);
+        created.EnsureSuccessStatusCode();
+        AchievementDto achievement = (await created.Content.ReadFromJsonAsync<AchievementDto>())!;
+        using HttpResponseMessage repeated = await super.PostAsJsonAsync(createPath, request);
+        repeated.EnsureSuccessStatusCode();
+        (await repeated.Content.ReadFromJsonAsync<AchievementDto>())!.Id.Should().Be(achievement.Id);
+        (await super.GetFromJsonAsync<AchievementPageDto>("/api/achievements"))!.Items.Should().ContainSingle();
+        AchievementEditDto edit = (await super.GetFromJsonAsync<AchievementEditDto>($"{createPath}/{achievement.Id}"))!;
+        edit.Media.Keys.Should().BeEquivalentTo(slots.Keys);
+        foreach (MediaAssetDto media in edit.Media.Values)
+        {
+            (await anonymous.GetAsync($"/api/achievements/media/{media.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task DraftImages_ExpiredSlotsCanBeUploadedAgain()
+    {
+        ProfileSeed seed = await SeedAsync();
+        using HttpClient super = Client(seed.SuperToken);
+        Guid draftId = Guid.NewGuid();
+        string framePath = $"/api/admin/achievements/drafts/{draftId}/media/frame";
+        const string createPath = "/api/admin/achievements";
+
+        using HttpResponseMessage staged = await super.PutAsJsonAsync(framePath,
+            new SetAchievementMediaRequest(_factory.Media.AddSession(seed.SuperId), Crop));
+        staged.EnsureSuccessStatusCode();
+        MediaAssetDto original = (await staged.Content.ReadFromJsonAsync<MediaAssetDto>())!;
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.AchievementDrafts.Where(draft => draft.Id == draftId).ExecuteUpdateAsync(update =>
+                update.SetProperty(draft => draft.ExpiresAtUtc, DateTime.UtcNow.AddMinutes(-1)));
+        }
+
+        UpsertAchievementRequest request = new("Expired draft", "Kept description", DraftId: draftId,
+            DraftSlots: new Dictionary<string, Guid> { ["frame"] = original.Id });
+        (await super.GetAsync(framePath)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await super.PostAsJsonAsync(createPath, request)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using HttpResponseMessage restaged = await super.PutAsJsonAsync(framePath,
+            new SetAchievementMediaRequest(_factory.Media.AddSession(seed.SuperId), Crop));
+        restaged.EnsureSuccessStatusCode();
+        request.DraftSlots!["frame"] = (await restaged.Content.ReadFromJsonAsync<MediaAssetDto>())!.Id;
+        using HttpResponseMessage created = await super.PostAsJsonAsync(createPath, request);
+        created.EnsureSuccessStatusCode();
+        (await created.Content.ReadFromJsonAsync<AchievementDto>())!.Description.Should().Be(request.Description);
     }
 
     [Fact]
@@ -239,7 +507,8 @@ public class ProfilesAchievementsFlowTests : IDisposable
             new UpsertAchievementRequest("Retained", "", definitionSession, Crop))).Content.ReadFromJsonAsync<AchievementDto>())!;
         definition.Image!.Width.Should().Be(512);
         var award = await GrantAsync(admin, definition.Id, seed.StudentId);
-        await student.PutAsJsonAsync("/api/me/profile", new UpdateProfileRequest("Bio", null, null, [award.Id]));
+        await student.PutAsJsonAsync("/api/me/profile", new UpdateProfileRequest("Bio", null, null));
+        await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(award.Id));
         var avatarSession = _factory.Media.AddSession(seed.StudentId);
         var avatar = (await (await student.PostAsJsonAsync("/api/me/avatar", new UpdateAvatarRequest(avatarSession, Crop)))
             .Content.ReadFromJsonAsync<MediaAssetDto>())!;
@@ -254,7 +523,6 @@ public class ProfilesAchievementsFlowTests : IDisposable
         (await db.UserProfiles.AnyAsync(p => p.UserId == seed.StudentId)).Should().BeFalse();
         (await db.ProfileMediaAssets.AnyAsync(a => a.Id == avatar.Id)).Should().BeFalse();
         (await db.AchievementAwards.AnyAsync(a => a.UserId == seed.StudentId)).Should().BeFalse();
-        (await db.PinnedAchievements.AnyAsync()).Should().BeFalse();
         (await db.ProfileMediaAssets.AnyAsync(a => a.Id == definition.Image.Id)).Should().BeTrue();
         (await db.AchievementDefinitions.AnyAsync(a => a.Id == definition.Id)).Should().BeTrue();
     }
@@ -283,7 +551,129 @@ public class ProfilesAchievementsFlowTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ActiveBadge_InResultsAndQueue_FollowsChoiceRevokeAndRename()
+    {
+        var seed = await SeedAsync();
+        var (subjectId, _, queueId) = await SeedSubjectsAsync(seed.StudentId);
+        using var super = Client(seed.SuperToken);
+        using var admin = Client(seed.AdminToken);
+        using var student = Client(seed.StudentToken);
+        var first = await CreateAsync(super, "Первая");
+        var second = await CreateAsync(super, "Вторая");
+        var firstAward = await GrantAsync(admin, first.Id, seed.StudentId);
+        var secondAward = await GrantAsync(admin, second.Id, seed.StudentId);
+
+        async Task<string?> BadgeInResults()
+        {
+            var results = await super.GetFromJsonAsync<SubjectResultsDto>($"/api/results/subjects/{subjectId}");
+            return results!.UserResults.Single(r => r.StudentId == seed.StudentId).ActiveAchievement?.Name;
+        }
+
+        // Первый запрос заполняет кэш таблицы: дальше каждое изменение обязано его сбросить.
+        (await BadgeInResults()).Should().BeNull();
+
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(secondAward.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await BadgeInResults()).Should().Be("Вторая");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var queue = await scope.ServiceProvider.GetRequiredService<IQueueService>().GetDetailsAsync(queueId, seed.SuperId);
+            queue.Participants.Single(p => p.StudentId == seed.StudentId).ActiveAchievement
+                .Should().Be(new ActiveAchievementDto(secondAward.Id, second.Id, "Вторая", null));
+        }
+
+        (await admin.PostAsync($"/api/admin/achievement-awards/{secondAward.Id}/revoke", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await BadgeInResults()).Should().BeNull();
+
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(firstAward.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await super.PutAsJsonAsync($"/api/admin/achievements/{first.Id}", new UpsertAchievementRequest("Новая", "Description")))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await BadgeInResults()).Should().Be("Новая");
+
+        // Публичная страница /results: таблица, диалог значка и оформление доступны без входа, список достижений — нет.
+        using var anonymous = _factory.CreateClient();
+        (await anonymous.GetAsync($"/api/results/subjects/{subjectId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await anonymous.GetAsync($"/api/achievements/{first.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await anonymous.GetAsync("/api/achievements/effects.css")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ChoosingActiveAward_DropsCachedResults_OnlyForOwnSubjects_AndProfileTextDoesNot()
+    {
+        var seed = await SeedAsync();
+        var (subjectId, otherSubjectId, _) = await SeedSubjectsAsync(seed.StudentId);
+        using var super = Client(seed.SuperToken);
+        using var admin = Client(seed.AdminToken);
+        using var student = Client(seed.StudentToken);
+        var award = await GrantAsync(admin, (await CreateAsync(super)).Id, seed.StudentId);
+        var cache = _factory.Services.GetRequiredService<IResultsCacheService>();
+        foreach (var id in new[] { subjectId, otherSubjectId })
+            (await super.GetAsync($"/api/results/subjects/{id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await student.PutAsJsonAsync("/api/me/profile", new UpdateProfileRequest("Новый текст", null, null)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        cache.GetResults(subjectId).Should().NotBeNull("the profile text is not shown in the table");
+
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(award.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        cache.GetResults(subjectId).Should().BeNull();
+        cache.GetResults(otherSubjectId).Should().NotBeNull("the student's group does not study this subject");
+    }
+
+    /// <summary>Предмет группы студента с очередью, в которой он стоит, и предмет, не связанный с его группой.</summary>
+    private async Task<(int SubjectId, int OtherSubjectId, int QueueId)> SeedSubjectsAsync(Guid studentId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var subject = db.Subject("Математика");
+        var other = db.Subject("Физика");
+        await db.SaveChangesAsync();
+        db.LinkGroupSubject(await db.Groups.SingleAsync(g => g.Name == "Hidden group"), subject);
+        var queue = new QueueEvent { Name = "Сдача", SubjectId = subject.Id, EventDateTime = DateTime.UtcNow };
+        db.QueueEvents.Add(queue);
+        await db.SaveChangesAsync();
+        db.QueueEntries.Add(new QueueEntry { QueueEventId = queue.Id, StudentId = studentId, Status = QueueEntryStatus.Waiting, JoinedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+        return (subject.Id, other.Id, queue.Id);
+    }
+
     private static readonly MediaRenderRequest Crop = new(0, 0, 1, 1, 0, 0, 0, "Still");
+
+    [Fact]
+    public async Task SelfAwardRequiresIndependentPermissionAndUsesCurrentGrantAsync()
+    {
+        var seed = await SeedAsync();
+        using HttpClient super = Client(seed.SuperToken);
+        using HttpClient admin = Client(seed.AdminToken);
+        AchievementDto first = await CreateAsync(super, "First self award");
+        AchievementDto second = await CreateAsync(super, "Second self award");
+        string url = $"/api/admins/{seed.AdminId}/access/special-permissions";
+        string[] initial = [AdminPermissions.ACHIEVEMENT_CATALOG, AdminPermissions.REVOKE_OTHERS];
+
+        (await super.PutAsJsonAsync(url, new ReplaceSpecialPermissionsRequest(initial.ToList(), [])))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using HttpResponseMessage denied = await admin.PostAsJsonAsync($"/api/admin/achievements/{first.Id}/awards",
+            new GrantAchievementRequest(seed.AdminId));
+        denied.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await denied.Content.ReadAsStringAsync()).Should().Contain("access.permission_required").And.Contain(AdminPermissions.GRANT_SELF);
+        await GrantAsync(admin, first.Id, seed.StudentId);
+
+        (await super.PutAsJsonAsync(url, new ReplaceSpecialPermissionsRequest([.. initial, AdminPermissions.GRANT_SELF], initial.ToList())))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        AchievementAwardDto award = await GrantAsync(admin, first.Id, seed.AdminId);
+        award.IssuedByUserId.Should().Be(seed.AdminId);
+
+        (await super.PutAsJsonAsync(url, new ReplaceSpecialPermissionsRequest(initial.ToList(), [.. initial, AdminPermissions.GRANT_SELF])))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await admin.PostAsJsonAsync($"/api/admin/achievements/{second.Id}/awards", new GrantAchievementRequest(seed.AdminId)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using IServiceScope scope = _factory.Services.CreateScope();
+        ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        (await db.AchievementAwards.CountAsync(item => item.UserId == seed.AdminId)).Should().Be(1);
+    }
 
     private async Task<AchievementDto> CreateAsync(HttpClient client, string name = "Achievement")
     {
@@ -361,6 +751,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
     {
         private readonly Dictionary<Guid, Guid> _sessions = [];
         public List<Guid> Committed { get; } = [];
+        public (string Mode, int Width, int Height) LastRender { get; private set; }
         public Guid AddSession(Guid userId)
         {
             var id = Guid.NewGuid();
@@ -368,11 +759,16 @@ public class ProfilesAchievementsFlowTests : IDisposable
             return id;
         }
         public Task<IProfileMediaRenderLease> RenderAsync(Guid userId, Guid sessionId, MediaRenderRequest request, int outputSize, CancellationToken cancellationToken = default)
+            => RenderAsync(userId, sessionId, request, outputSize, outputSize, cancellationToken);
+
+        public Task<IProfileMediaRenderLease> RenderAsync(Guid userId, Guid sessionId, MediaRenderRequest request,
+            int outputWidth, int outputHeight, CancellationToken cancellationToken = default)
         {
             if (!_sessions.TryGetValue(sessionId, out var owner)) throw new NotFoundException("Session not found.");
             if (owner != userId) throw new ForbiddenException("The session belongs to someone else.");
+            LastRender = (request.Mode, outputWidth, outputHeight);
             return Task.FromResult<IProfileMediaRenderLease>(new Lease(this, sessionId,
-                new ProcessedProfileMedia([1, 2, 3], "image/webp", [4, 5], "image/webp", outputSize, outputSize, 0, false)));
+                new ProcessedProfileMedia([1, 2, 3], "image/webp", [4, 5], "image/webp", outputWidth, outputHeight, 0, false)));
         }
         public Task<MediaEditorSessionDto> PrepareAsync(Guid userId, Stream source, string fileName, string contentType, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<MediaStreamResult> GetPreviewAsync(Guid userId, Guid sessionId, bool poster = false, CancellationToken cancellationToken = default) => throw new NotSupportedException();

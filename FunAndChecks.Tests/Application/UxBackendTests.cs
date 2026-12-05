@@ -115,7 +115,7 @@ public class UxBackendTests : IDisposable
         });
         await ctx.SaveChangesAsync();
 
-        async Task<QueueEventDto> Mine(Guid id) => (await sut.GetMyEventsAsync(id, false)).Single();
+        async Task<QueueEventDto> Mine(Guid id) => (await sut.GetMyEventsAsync(id, QueueListScope.Current)).Single();
 
         var first = await Mine(strong.Id);
         first.SubjectName.Should().Be(c.Subject.Name);
@@ -138,7 +138,7 @@ public class UxBackendTests : IDisposable
         await sut.LeaveAsync(queue.Id, c.Student.Id);
 
         ctx.QueueEntries.Should().BeEmpty();
-        (await sut.GetMyEventsAsync(c.Student.Id, false)).Should().BeEmpty();
+        (await sut.GetMyEventsAsync(c.Student.Id, QueueListScope.Current)).Should().BeEmpty();
         var again = () => sut.LeaveAsync(queue.Id, c.Student.Id);
         (await again.Should().ThrowAsync<NotFoundException>()).Which.Code.Should().Be("queue.not_joined");
 
@@ -150,13 +150,13 @@ public class UxBackendTests : IDisposable
     }
 
     [Fact]
-    public async Task Leave_IsRefusedInQueueFilledByTeacher_BecauseRejoiningIsImpossible()
+    public async Task Leave_FromFirstRound_IsRefusedWhileSelfJoinIsClosed_BecauseRejoiningIsImpossible()
     {
         await using var ctx = _db.NewContext();
         var c = await SeedAsync(ctx);
         var sut = Queues(ctx);
         var queue = await sut.CreateEventAsync(c.Admin.Id,
-            new CreateQueueEventRequest("Defense", DateTime.UtcNow.AddDays(1), c.Subject.Id, AutoFillGroupIds: [c.Group.Id]));
+            new CreateQueueEventRequest("Defense", DateTime.UtcNow.AddDays(1), c.Subject.Id, AllowSelfJoin: false, AutoFillGroupIds: [c.Group.Id]));
         queue.AllowSelfJoin.Should().BeFalse();
 
         var leave = () => sut.LeaveAsync(queue.Id, c.Student.Id);

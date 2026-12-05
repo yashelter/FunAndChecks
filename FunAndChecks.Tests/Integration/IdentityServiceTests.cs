@@ -98,7 +98,7 @@ public class IdentityServiceTests
         var email = $"reset-happy-{id:N}@example.com";
         await identityService.CreateAccountAsync(id, email, "OldPassword123!", [], true);
         var code = await identityService.GeneratePasswordResetCodeAsync(email);
-        code.Should().MatchRegex("^\\d{6}$");
+        Guid.TryParseExact(code, "D", out _).Should().BeTrue();
 
         var result = await identityService.ResetPasswordAsync(email, code!, "NewPassword123!");
 

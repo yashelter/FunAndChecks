@@ -44,7 +44,7 @@ public class AchievementConcurrencyTests : IDisposable
     }
 
     [Fact]
-    public async Task ConcurrentPinAndRevoke_CannotLeaveARevokedAwardPinned()
+    public async Task ConcurrentChoiceAndRevoke_CannotLeaveARevokedAwardActive()
     {
         var seed = await SeedAsync();
         int awardId;
@@ -56,10 +56,11 @@ public class AchievementConcurrencyTests : IDisposable
             barrier.SignalAndWait(TimeSpan.FromSeconds(10));
             try
             {
-                await new ProfileService(db, _identity, _media, new UpdateProfileRequestValidator())
-                    .UpdateAsync(seed.StudentId, new UpdateProfileRequest("", null, null, [awardId]));
+                await new ProfileService(db, _identity, _media, new UpdateProfileRequestValidator(),
+                    new FunAndChecks.Application.Admins.AdminPermissionService(db, _identity))
+                    .SetActiveAwardAsync(seed.StudentId, awardId);
             }
-            catch (ConflictException ex) { ex.Code.Should().Be("profile.pins_invalid"); }
+            catch (ConflictException ex) { ex.Code.Should().Be("profile.active_award_invalid"); }
             return true;
         });
         var revoke = Concurrent(async db =>
@@ -71,7 +72,7 @@ public class AchievementConcurrencyTests : IDisposable
         await Task.WhenAll(pin, revoke);
         await using var verify = Context();
         (await verify.AchievementAwards.SingleAsync()).RevokedAtUtc.Should().NotBeNull();
-        (await verify.PinnedAchievements.AnyAsync()).Should().BeFalse();
+        (await verify.UserProfiles.AllAsync(p => p.ActiveAwardId == null)).Should().BeTrue();
     }
 
     private Task<T> Concurrent<T>(Func<ApplicationDbContext, Task<T>> action) => Task.Factory.StartNew(async () =>
@@ -80,7 +81,8 @@ public class AchievementConcurrencyTests : IDisposable
         return await action(context);
     }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
 
-    private AchievementService Service(ApplicationDbContext db) => new(db, _identity, _media, new UpsertAchievementRequestValidator());
+    private AchievementService Service(ApplicationDbContext db) => new(db, _identity, _media, new UpsertAchievementRequestValidator(),
+        new FunAndChecks.Application.Admins.AdminPermissionService(db, _identity));
 
     private ApplicationDbContext Context() => new(new DbContextOptionsBuilder<ApplicationDbContext>()
         .UseSqlite($"Data Source={_databasePath};Default Timeout=3;Pooling=False;Foreign Keys=True").Options);

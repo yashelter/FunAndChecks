@@ -12,18 +12,19 @@
 .fc-results-grid .mud-table-container { overflow:auto; }
 .fc-results-grid .mud-table-root { border-collapse:separate; border-spacing:0; }
 .fc-results-grid .mud-table-head .mud-table-cell { background:var(--mud-palette-background); color:var(--mud-palette-text-secondary); font-size:12px; white-space:nowrap; }
-.fc-results-grid .mud-table-cell { border-color:var(--mud-palette-lines-default); padding:14px 16px; min-width:92px; }
-.fc-results-grid .fc-results-sticky { position:sticky; left:0; min-width:210px; max-width:260px; background:var(--mud-palette-surface); border-right:1px solid var(--mud-palette-lines-default); z-index:1; }
-.fc-results-grid thead .fc-results-sticky { z-index:3; }
+.fc-results-grid .mud-table-cell { border-color:var(--mud-palette-lines-default); padding:0 10px; min-width:0; }
 .fc-results-grid .fc-results-number { text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .fc-results-grid .fc-results-task-header { text-align:center; }
-.fc-results-grid .fc-results-task-header .column-header { position:relative; justify-content:center; padding-inline:32px; min-height:32px; }
-.fc-results-grid .fc-results-task-header .column-options { position:absolute; inset-inline-end:0; }
-.fc-results-attendance-unmarked { display:block; margin-top:4px; }
+.fc-results-attendance-unmarked { margin-left:6px; font-size:12px; }
 .fc-results-teacher-colors { margin:0; }
-.fc-result-cell { display:inline-flex; align-items:center; justify-content:center; width:32px; min-height:30px; border:1px solid var(--mud-palette-lines-default); border-radius:7px; font-weight:750; font-size:14px; }
+.fc-result-cell { display:inline-flex; align-items:center; justify-content:center; width:32px; height:28px; border:1px solid var(--mud-palette-lines-default); border-radius:7px; font-weight:750; font-size:14px; }
 .fc-result-cell.accepted { background:rgba(var(--mud-palette-success-rgb),.12); color:var(--mud-palette-success); border-color:rgba(var(--mud-palette-success-rgb),.28); }
 .fc-result-cell.empty { color:var(--mud-palette-text-disabled); background:var(--mud-palette-background); }
+.fc-results-scroll-host [data-reviewer] .fc-result-cell { position:relative; }
+.fc-results-scroll-host [data-reviewer] .fc-result-cell::after {
+    content:var(--fc-reviewer-icon-content, none); position:absolute; inset:2px; pointer-events:none;
+    background:var(--fc-reviewer-icon, none) center / contain no-repeat;
+}
 .fc-results-legend { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; border-top:1px solid var(--mud-palette-lines-default); padding:14px 22px; font-size:12px; color:var(--mud-palette-text-secondary); }
 .fc-results-legend > span { display:inline-flex; align-items:center; gap:7px; }
 .fc-results-legend .fc-result-cell { width:24px; min-height:24px; font-size:12px; }
@@ -138,25 +139,163 @@
     .fc-auth-form .mud-input-slot input { font-size:16px; }
     .fc-queue-event { padding:16px; }
     .fc-queue-event .fc-toolbar > .mud-button-root { flex:1; }
-    .fc-results-grid .fc-results-sticky { min-width:145px; max-width:160px; padding:12px 10px; }
-    .fc-results-grid .mud-table-cell { padding:12px 10px; }
+    .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell { padding-inline:8px; }
+    .fc-results-grid .fc-results-name-column { font-size:12px; }
     .fc-results-legend { padding:14px 16px; }
     .fc-student-attendance .attendance-history-row { padding:16px; align-items:flex-start; }
     .fc-task-card .mud-expand-panel-header { padding:14px 16px; }
 }
 .fc-results-average { margin:0 0 14px; font-size:12px; }
 .fc-results-average strong { color:var(--fc-text); font-variant-numeric:tabular-nums; }
-/* Колонки задач — по ширине названия задачи: таблица не растягивается на всю ширину,
-   а у ячеек задач нет запаса под меню фильтра (фильтр по ним отключён). */
+/* Таблица результатов рассчитана на большие предметы (100+ студентов × 100+ задач):
+   - строки одной высоты — они виртуализированы, в DOM только видимые (--fc-results-row = ResultsColumns.RowHeight);
+   - своя область прокрутки на высоту окна с закреплённой шапкой; имя и Σ закреплены при прокрутке вбок;
+   - колонки задач узкие, при большом числе задач названия в шапке вертикальные. */
+/* Высота области: таблица с полосой сверху, легендой и подвалом помещается в окно, поэтому и в самом низу страницы
+   шапка с задачами видна. Колесо у края таблицы не прокручивает страницу. */
+.fc-results-grid { --fc-results-row:37px; --fc-results-name:220px; --fc-results-rank:0px; --fc-results-height:max(360px, calc(100dvh - 210px)); }
+/* Колонка «Место» в кабинетах: первая слева и закреплена, поэтому имя и Σ сдвигаются на её ширину. */
+.fc-results-grid.fc-results-ranked { --fc-results-rank:44px; }
+/* max-height, а не height: у маленьких предметов под таблицей не остаётся пустого места. */
+.fc-results-grid .mud-table-container { max-height:var(--fc-results-height); overscroll-behavior:contain; }
 .fc-results-grid .mud-table-root { width:auto; min-width:0; }
-.fc-results-grid .mud-table-cell.fc-results-task-header,
-.fc-results-grid .mud-table-cell.fc-results-task-column,
-.fc-results-grid td.mud-table-cell.fc-results-number { min-width:0; width:1%; padding-inline:10px; }
-.fc-results-grid .fc-results-task-header .column-header { padding-inline:0; justify-content:center; }
+/* Отступы MudBlazor (.mud-table-dense …) и настройки плотности (:root[data-density] …) специфичнее — перебиваем их,
+   иначе высота строки разойдётся с ItemSize. */
+.fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell { padding-inline:10px; }
+.fc-results-grid .mud-table-root .mud-table-body .mud-table-row > .mud-table-cell { height:var(--fc-results-row); padding-block:0; white-space:nowrap; }
+.fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-task-header,
+.fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-task-column,
+.fc-results-grid .mud-table-root .mud-table-row > td.mud-table-cell.fc-results-number { min-width:0; width:1%; padding-inline:6px; text-align:center; }
+/* Шапка: сортировка — клик по названию колонки, стрелка показывает направление. */
+.fc-results-sort { display:inline-flex; align-items:center; gap:4px; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer; white-space:nowrap; }
+.fc-results-sort::after { content:""; width:0; height:0; border-inline:4px solid transparent; }
+.fc-results-sort.asc::after { border-bottom:5px solid currentColor; }
+.fc-results-sort.desc::after { border-top:5px solid currentColor; }
+.fc-results-sort.asc, .fc-results-sort.desc { color:var(--mud-palette-text-primary); }
+.fc-results-sort:hover { color:var(--mud-palette-text-primary); }
+.fc-results-sort:focus-visible { outline:2px solid var(--mud-palette-primary); outline-offset:3px; border-radius:4px; }
+/* Поиск по ФИО и фильтр по группе над таблицей. */
+.fc-results-tools { display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; padding:12px 22px; border-top:1px solid var(--mud-palette-lines-default); }
+.fc-results-tools > .mud-input-control { margin:0; }
+.fc-results-tools .fc-results-search { flex:0 1 300px; }
+.fc-results-tools .fc-results-group-filter { flex:0 1 200px; }
+.fc-results-found { font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-empty { text-align:center; color:var(--mud-palette-text-secondary); }
+/* Короткое имя и Σ внутри ячейки имени — только на телефоне (см. блок max-width:600px ниже). */
+.fc-name-short, .fc-results-sum { display:none; }
+.fc-results-task-title { white-space:nowrap; }
+.fc-results-many-tasks .mud-table-head .mud-table-cell { vertical-align:bottom; }
+.fc-results-many-tasks .mud-table-root .mud-table-row > .mud-table-cell.fc-results-task-header { padding-block:8px; }
+.fc-results-many-tasks .fc-results-task-title { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); max-height:140px; overflow:hidden; text-overflow:ellipsis; line-height:1.25; }
+.fc-results-grid .fc-results-name-column { position:sticky; left:var(--fc-results-rank); z-index:1; width:var(--fc-results-name); min-width:var(--fc-results-name); max-width:var(--fc-results-name); background:var(--mud-palette-surface); }
+.fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-rank-column { position:sticky; left:0; z-index:1; width:var(--fc-results-rank); min-width:var(--fc-results-rank); max-width:var(--fc-results-rank); padding-inline:4px; text-align:center; font-variant-numeric:tabular-nums; color:var(--mud-palette-text-secondary); background:var(--mud-palette-surface); }
+.fc-results-grid .fc-results-total-column { position:sticky; left:calc(var(--fc-results-name) + var(--fc-results-rank)); z-index:1; min-width:56px; text-align:center; background:var(--mud-palette-surface); border-right:1px solid var(--mud-palette-lines-default); }
+.fc-results-grid thead .mud-table-cell.fc-results-name-column,
+.fc-results-grid .mud-table-root thead .mud-table-row > .mud-table-cell.fc-results-rank-column,
+.fc-results-grid thead .mud-table-cell.fc-results-total-column { z-index:3; background:var(--mud-palette-background); }
+/* Место в рейтинге (RankBadge): места 1–7 — градация от золота к индиго, у первого корона; с 8-го — акцентный бейдж,
+   без баллов — серое число. Цвета не зависят от акцента темы, чтобы текст на заливке всегда читался. */
+:root {
+    --fc-rank-c1:#f2b705; --fc-rank-c2:#f59e0b; --fc-rank-c3:#f97316; --fc-rank-c4:#dc3b4b;
+    --fc-rank-c5:#c92a6d; --fc-rank-c6:#8e44c8; --fc-rank-c7:#5b5bd6;
+}
+.fc-rank { position:relative; display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:24px; padding:0 6px; box-sizing:border-box;
+    border-radius:999px; font-size:12px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; white-space:nowrap;
+    background:var(--fc-rank-bg, transparent); color:var(--fc-rank-fg, inherit); }
+.fc-rank-1 { --fc-rank-bg:var(--fc-rank-c1); --fc-rank-fg:#2a1f00; background:linear-gradient(135deg, #ffe27a, var(--fc-rank-c1) 55%, #d39a00); }
+.fc-rank-2 { --fc-rank-bg:var(--fc-rank-c2); --fc-rank-fg:#2a1a00; }
+.fc-rank-3 { --fc-rank-bg:var(--fc-rank-c3); --fc-rank-fg:#2a1200; }
+.fc-rank-4 { --fc-rank-bg:var(--fc-rank-c4); --fc-rank-fg:#fff; }
+.fc-rank-5 { --fc-rank-bg:var(--fc-rank-c5); --fc-rank-fg:#fff; }
+.fc-rank-6 { --fc-rank-bg:var(--fc-rank-c6); --fc-rank-fg:#fff; }
+.fc-rank-7 { --fc-rank-bg:var(--fc-rank-c7); --fc-rank-fg:#fff; }
+.fc-rank-1, .fc-rank-2, .fc-rank-3 { box-shadow:0 0 0 2px color-mix(in srgb, var(--fc-rank-bg) 30%, transparent); }
+/* Корона — наискосок над левым краем бейджа, не закрывает цифру. */
+.fc-rank-1::before { content:""; position:absolute; top:-7px; left:-5px; width:14px; height:11px; transform:rotate(-24deg); pointer-events:none;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 18'%3E%3Cpath d='M2.5 16.5 1.5 4.5l6 4.5L12 1.5 16.5 9l6-4.5-1 12z' fill='%23ffd43b' stroke='%238a5a00' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain; }
+.fc-rank-rest { --fc-rank-bg:color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); --fc-rank-fg:var(--mud-palette-primary); }
+.fc-rank-none { font-weight:500; color:var(--mud-palette-text-secondary); }
+/* Ячейка места не обрезает корону. */
+.fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-rank-column { overflow:visible; }
+/* Строки первых трёх мест: закреплённые ячейки (место, имя, Σ) окрашены в цвет места, слева полоска.
+   Своя строка (fc-results-me, community.css) важнее по фону. */
+.fc-results-podium-1 { --fc-podium:var(--fc-rank-c1); }
+.fc-results-podium-2 { --fc-podium:var(--fc-rank-c2); }
+.fc-results-podium-3 { --fc-podium:var(--fc-rank-c3); }
+.fc-results-grid .mud-table-root .mud-table-row.fc-results-podium > .mud-table-cell.fc-results-rank-column,
+.fc-results-grid .mud-table-root .mud-table-row.fc-results-podium > .mud-table-cell.fc-results-name-column,
+.fc-results-grid .mud-table-root .mud-table-row.fc-results-podium > .mud-table-cell.fc-results-total-column { background:color-mix(in srgb, var(--fc-podium) 13%, var(--mud-palette-surface)); }
+.fc-results-grid .mud-table-root .mud-table-row.fc-results-podium > .mud-table-cell.fc-results-rank-column { box-shadow:inset 3px 0 0 var(--fc-podium); }
+.fc-results-name { display:flex; align-items:center; gap:4px; width:100%; min-width:0; overflow:hidden; white-space:nowrap; }
+.fc-results-name .fc-result-name, .fc-results-name .fc-student-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.fc-results-name .fc-active-achievement-badge { margin-left:auto; flex-shrink:0; }
+/* Обёртка внутри <td>: сам td с display:flex перестал бы быть ячейкой таблицы. */
+.fc-queue-name-cell { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; }
+.fc-queue-table .fc-queue-name-cell { min-width:220px; }
+.fc-queue-name-cell .fc-user-chip { min-width:0; overflow:hidden; }
+.fc-queue-name-cell .fc-student-name, .fc-queue-name-cell .fc-result-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fc-queue-name-cell .fc-active-achievement-badge { margin-left:auto; flex-shrink:0; }
+.fc-results-name .fc-student-name, .fc-results-name .fc-result-name { display:inline; }
+.fc-active-achievement-badge { flex:none; margin-left:8px; vertical-align:middle; width:24px; height:24px; padding:2px; border:1px solid var(--mud-palette-lines-default); border-radius:50%; background:var(--mud-palette-surface); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+.fc-active-achievement-badge:hover { border-color:var(--mud-palette-primary); transform:translateY(-1px); }
+.fc-active-achievement-badge:focus-visible { outline:2px solid var(--mud-palette-primary); outline-offset:2px; }
+.fc-active-achievement-image.fc-profile-media { width:18px; height:18px; min-width:18px; font-size:10px; border-radius:50%; }
+.fc-active-achievement-image.fc-profile-media img, .fc-active-achievement-image.fc-profile-media video { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+@media (max-width:760px) { .fc-queue-table .fc-queue-name-cell { min-width:0; } }
+/* Цвета преподавателей у зачтённых: цвет уже в ячейке (--tc, текст — контрастный --tf), переключатель лишь ставит класс на панель — без перерисовки таблицы. */
+.fc-results-show-teacher .fc-result-cell[style*="--tc"] { background-color:var(--tc); color:var(--tf, #000); border-color:var(--tc); }
+/* Страница студента: заголовок — название предмета, рядом смена предмета и история. */
+.fc-journal-heading { align-items:center; }
+.fc-journal-heading .mud-typography-h4 { min-width:0; overflow-wrap:anywhere; }
+.fc-journal-heading-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+/* «Ведомость» (пилот на странице студента): чёткая сетка, спокойная шапка, табличные цифры.
+   Цвет — только у своей строки и основного действия; пустые клетки без рамки, видны лишь отметки. */
+.fc-results-journal .fc-results-grid .mud-table-root { --mud-palette-table-hover:color-mix(in srgb, var(--mud-palette-text-primary) 4%, transparent); }
+.fc-results-journal .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell { border-bottom:1px solid var(--mud-palette-table-lines); border-right:1px solid var(--mud-palette-table-lines); }
+.fc-results-journal .fc-results-grid .mud-table-root .mud-table-head .mud-table-row > .mud-table-cell { background:var(--fc-surface-2); color:var(--mud-palette-text-secondary); font-weight:600; border-bottom-color:var(--mud-palette-lines-default); }
+.fc-results-journal .fc-results-grid .fc-results-total-column { font-weight:700; color:var(--mud-palette-text-primary); }
+.fc-results-journal .fc-results-grid .fc-results-rank-column,
+.fc-results-journal .fc-results-grid .fc-results-total-column { font-variant-numeric:tabular-nums; }
+.fc-results-journal .fc-result-cell { width:30px; height:26px; }
+.fc-results-journal .fc-result-cell.empty { background:transparent; border-color:transparent; }
+/* Назначенные цвета преподавателей и студентов: тонкий край, чтобы светлый цвет не терялся на тёмной поверхности. */
+.fc-results-journal .fc-result-cell[style*="background-color"],
+.fc-results-journal .fc-result-name[style*="background-color"],
+.fc-results-journal.fc-results-show-teacher .fc-result-cell[style*="--tc"] { box-shadow:inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent); }
+/* Полоса горизонтальной прокрутки над шапкой: закреплена у верха окна (results-scroll.js). */
+.fc-results-scroll-host { position:relative; min-width:0; }
+.fc-results-hscroll { position:sticky; top:0; z-index:5; height:16px; overflow-x:auto; overflow-y:hidden; background:var(--mud-palette-background); border-bottom:1px solid var(--mud-palette-lines-default); scrollbar-color:var(--mud-palette-text-disabled) transparent; }
+.fc-results-hscroll[hidden] { display:none; }
+.fc-results-hscroll > div { height:1px; }
+/* На сенсорном экране полоса прокрутки не видна и за неё не взяться — вторая полоса только отнимала бы высоту. */
+@media (pointer:coarse) { .fc-results-hscroll { display:none; } }
+/* Телефон: закреплены только место и короткое имя (~150 px вместо ~250), остальная ширина — задачам.
+   Σ переезжает в ячейку имени, группа — в фильтр над таблицей, ячейки задач уже. Блок стоит после всех правил
+   таблицы (в том числе «ведомости»), иначе они его перебьют. */
+@media (max-width:600px) {
+    .fc-results-grid { --fc-results-name:122px; --fc-results-height:max(360px, calc(100dvh - 150px)); }
+    .fc-results-grid.fc-results-ranked { --fc-results-rank:30px; }
+    .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-total-column,
+    .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-group-column { display:none; }
+    .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-name-column { padding-inline:6px; border-right:1px solid var(--mud-palette-lines-default); }
+    .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-rank-column { padding-inline:2px; }
+    .fc-results-grid .fc-rank { min-width:22px; height:22px; padding:0 3px; font-size:11px; }
+    .fc-results-grid .fc-name-full, .fc-results-grid .fc-results-you, .fc-results-grid .fc-active-achievement-badge { display:none; }
+    .fc-results-grid .fc-name-short { display:inline; }
+    .fc-results-grid .fc-results-name .fc-result-name { padding-inline:3px; }
+    .fc-results-grid .fc-results-sum { display:inline; margin-left:auto; flex-shrink:0; font-weight:700; font-variant-numeric:tabular-nums; }
+    .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-task-header,
+    .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-task-column,
+    .fc-results-grid .mud-table-root .mud-table-row > td.mud-table-cell.fc-results-number { padding-inline:3px; }
+    .fc-results-panel .fc-results-grid .fc-result-cell { width:26px; height:26px; font-size:13px; }
+    /* Вертикальные названия задач короче: шапка не съедает четверть экрана. */
+    .fc-results-many-tasks .fc-results-task-title { max-height:96px; }
+    .fc-results-tools { padding:10px 12px; }
+    .fc-results-tools .fc-results-search, .fc-results-tools .fc-results-group-filter { flex:1 1 140px; }
+}
 
-/* Halloween event — тыквенная кнопка записи в очередь.
-   Показывается только при включённом флаге FeatureFlags:HalloweenEvent
-   и выбранном пользователем сезонном режиме. */
+/* Halloween — тыквенная кнопка записи в очередь и тыква вместо значка.
+   Показываются, пока сезонная тема HalloweenTheme активна и не выключена пользователем. */
 :root {
     --fc-halloween-pumpkin-top:#ff7a00; --fc-halloween-pumpkin-mid:#cc5d00;
     --fc-halloween-pumpkin-bottom:#ff9d3a; --fc-halloween-pumpkin-edge:rgba(255,170,0,.65);
@@ -237,30 +376,41 @@
 }
 
 /* ==========================================================================
-   Halloween Animations — ghosts & spider
-   Shown when Flags.HalloweenEvent && Appearance.IsHalloweenMode
+   Halloween Animations — паутина, призраки, паук на нити, летучие мыши, туман и тыква-фонарь.
+   Рисуется компонентом HalloweenAnimations, пока сезонная тема HalloweenTheme активна.
+   Декор держится краёв экрана; кликабельны только паук и фонарь.
    ========================================================================== */
 
-/* Container: fixed viewport overlay, non-interactive */
+/* Оверлей поверх страницы, но ниже диалогов MudBlazor; клики проходят насквозь. */
 .fc-halloween-animations {
     position: fixed;
     inset: 0;
     pointer-events: none;
-    z-index: 1000; /* above content, below modals/dialogs */
+    z-index: 1000;
     overflow: hidden;
 }
 
-/* Скрытые определения символов ( ghost / spider ) — переиспользуются через <use>. */
+/* Скрытые определения символов (ghost / web) — переиспользуются через <use>. */
 .fc-halloween-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-/* Respect reduced motion */
-@media (prefers-reduced-motion: reduce) {
-    .fc-halloween-animations {
-        display: none !important;
-    }
+/* --- Паутина в верхних углах: статична --- */
+.fc-hw-web {
+    position: fixed;
+    top: 0;
+    width: 140px;
+    height: 140px;
+    color: var(--fc-halloween-web-color);
+    pointer-events: none;
+}
+.fc-hw-web-left { left: 0; }
+.fc-hw-web-right { right: 0; transform: scaleX(-1); }
+.fc-hw-dew { fill: var(--fc-halloween-dew-color); }
+/* В кабинете с боковой панелью левая паутина висит у края контента, а не поверх меню. */
+@media (min-width: 960px) {
+    .fc-shell:not(.fc-shell-public) .fc-hw-web-left { left: var(--fc-sidebar-width, 216px); }
 }
 
-/* --- Ghosts: пять «теневых» призраков, каждый со своей траекторией через весь экран --- */
+/* --- Призраки: пять траекторий через весь экран --- */
 .fc-halloween-ghost {
     position: fixed;
     left: 0;
@@ -271,8 +421,6 @@
     pointer-events: none;
     will-change: transform, opacity;
     filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .35));
-    animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
 }
 
 /* Ghost 1 — верхняя волна, слева направо */
@@ -286,184 +434,707 @@
 /* Ghost 5 — диагональ из правого нижнего угла в левый верхний */
 .fc-halloween-ghost-5 { z-index: 1005; animation: ghost-path-5 29s ease-in-out infinite; }
 
-/* Мобильные — призраки мельче и прозрачнее, чтобы не спорить с контентом */
-@media (max-width: 760px) {
-    .fc-halloween-ghost { width: 56px; height: 56px; }
-}
-@media (max-width: 480px) {
-    .fc-halloween-ghost { width: 44px; height: 44px; }
-}
-
-/* Траектория 1: слева направо через верхнюю треть экрана */
 @keyframes ghost-path-1 {
     0%   { transform: translate3d(-100px, 6vh, 0) rotate(-8deg) scale(.9); opacity: 0; }
-    8%   { opacity: .18; }
+    8%   { opacity: .26; }
     25%  { transform: translate3d(20vw, 18vh, 0) rotate(6deg) scale(1.05); }
     50%  { transform: translate3d(48vw, 8vh, 0) rotate(-4deg) scale(1); }
     75%  { transform: translate3d(78vw, 22vh, 0) rotate(7deg) scale(1.03); }
-    92%  { opacity: .18; }
+    92%  { opacity: .26; }
     100% { transform: translate3d(calc(100vw + 20px), 12vh, 0) rotate(-6deg) scale(.9); opacity: 0; }
 }
-
-/* Траектория 2: справа налево через середину экрана */
 @keyframes ghost-path-2 {
     0%   { transform: translate3d(calc(100vw + 20px), 58vh, 0) rotate(7deg) scale(.95); opacity: 0; }
-    8%   { opacity: .16; }
+    8%   { opacity: .24; }
     30%  { transform: translate3d(72vw, 44vh, 0) rotate(-6deg) scale(1.05); }
     55%  { transform: translate3d(45vw, 62vh, 0) rotate(5deg) scale(1); }
     80%  { transform: translate3d(18vw, 48vh, 0) rotate(-7deg) scale(1.02); }
-    92%  { opacity: .16; }
+    92%  { opacity: .24; }
     100% { transform: translate3d(-100px, 54vh, 0) rotate(6deg) scale(.95); opacity: 0; }
 }
-
-/* Траектория 3: слева направо через нижнюю треть экрана */
 @keyframes ghost-path-3 {
     0%   { transform: translate3d(-100px, 82vh, 0) rotate(-5deg) scale(.9); opacity: 0; }
-    10%  { opacity: .15; }
+    10%  { opacity: .22; }
     35%  { transform: translate3d(25vw, 68vh, 0) rotate(6deg) scale(1.04); }
     60%  { transform: translate3d(55vw, 88vh, 0) rotate(-5deg) scale(1); }
     85%  { transform: translate3d(85vw, 70vh, 0) rotate(6deg) scale(1.02); }
-    94%  { opacity: .15; }
+    94%  { opacity: .22; }
     100% { transform: translate3d(calc(100vw + 20px), 80vh, 0) rotate(-6deg) scale(.9); opacity: 0; }
 }
-
-/* Траектория 4: диагональ сверху-слева вниз-вправо */
 @keyframes ghost-path-4 {
     0%   { transform: translate3d(-100px, -60px, 0) rotate(-10deg) scale(.9); opacity: 0; }
-    8%   { opacity: .17; }
+    8%   { opacity: .24; }
     30%  { transform: translate3d(25vw, 22vh, 0) rotate(7deg) scale(1.05); }
     55%  { transform: translate3d(52vw, 45vh, 0) rotate(-6deg) scale(1); }
     80%  { transform: translate3d(80vw, 68vh, 0) rotate(8deg) scale(1.03); }
-    92%  { opacity: .17; }
+    92%  { opacity: .24; }
     100% { transform: translate3d(calc(100vw + 20px), calc(100vh + 40px), 0) rotate(-8deg) scale(.9); opacity: 0; }
 }
-
-/* Траектория 5: диагональ снизу-справа вверх-влево */
 @keyframes ghost-path-5 {
     0%   { transform: translate3d(calc(100vw + 20px), calc(100vh + 40px), 0) rotate(9deg) scale(.9); opacity: 0; }
-    8%   { opacity: .16; }
+    8%   { opacity: .24; }
     30%  { transform: translate3d(74vw, 70vh, 0) rotate(-7deg) scale(1.04); }
     55%  { transform: translate3d(46vw, 42vh, 0) rotate(6deg) scale(1); }
     80%  { transform: translate3d(16vw, 16vh, 0) rotate(-8deg) scale(1.02); }
-    92%  { opacity: .16; }
+    92%  { opacity: .24; }
     100% { transform: translate3d(-100px, -60px, 0) rotate(7deg) scale(.9); opacity: 0; }
 }
 
-/* Ghost SVG color adapts to theme via currentColor */
 .fc-ghost-svg {
     width: 100%;
     height: 100%;
-    color: var(--fc-halloween-ghost-color, #f5f0e8);
+    color: var(--fc-halloween-ghost-color);
 }
 
-/* --- Spider (top) — descends, pauses, ascends --- */
-.fc-halloween-spider {
+/* --- Паук: точка крепления у края, отдельная нить и паук на её конце ---
+   Растёт только нить (height); паук не вращается, вся конструкция качается маятником.
+   Цикл спуска 14 с короче интервала таймера (20 с), который перезапускает элемент через @key. */
+.fc-hw-spider-drop {
     position: fixed;
-    top: -80px;
+    top: -48px;
     left: var(--spider-x, 50%);
-    transform: translateX(-50%);
-    width: 56px;
-    height: 56px;
-    opacity: 0;
-    pointer-events: none;
-    will-change: transform, opacity;
-    z-index: 1010; /* поверх призраков */
-    /* Single infinite animation: wait off-screen → descend → pause → ascend → wait */
-    animation: spider-up-down 25s ease-in-out infinite;
-    /* --spider-x set via inline style for random horizontal position */
+    width: 0;
+    height: 0;
+    z-index: 1010;
+    transform-origin: 0 0;
+    animation: fc-hw-spider-sway 3.2s ease-in-out infinite;
+}
+.fc-hw-thread {
+    position: absolute;
+    top: 0;
+    left: -.5px;
+    width: 1px;
+    height: 0;
+    background: var(--fc-halloween-spider-thread);
+    animation: fc-hw-spider-drop 14s ease-in-out forwards;
+}
+.fc-hw-spider {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 48px;
+    height: 48px;
+    margin: -14px 0 0 -24px; /* нить крепится к спинке паука */
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fc-halloween-spider-color);
+    cursor: pointer;
+    pointer-events: auto;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .3));
+    -webkit-tap-highlight-color: transparent;
+}
+.fc-hw-spider svg { width: 100%; height: 100%; display: block; }
+.fc-hw-spider:focus-visible { outline: 2px solid var(--fc-halloween-pumpkin-light); outline-offset: 2px; border-radius: 50%; }
+.fc-hw-legs { transform-box: fill-box; animation: fc-hw-legs .45s ease-in-out infinite alternate; }
+.fc-hw-legs-left { transform-origin: 100% 50%; }
+.fc-hw-legs-right { transform-origin: 0 50%; animation-delay: -.22s; }
+/* Пасхалка: ткнули — паук убегает вверх вместе с нитью. */
+.fc-hw-spider-flee { animation: fc-hw-spider-flee .7s cubic-bezier(.5, 0, .9, .4) forwards; }
+
+@keyframes fc-hw-spider-drop {
+    0%   { height: 0; }
+    28%  { height: calc(30vh + 48px); }
+    62%  { height: calc(30vh + 48px); }
+    90%  { height: 0; }
+    100% { height: 0; }
+}
+@keyframes fc-hw-spider-sway {
+    0%, 100% { transform: rotate(-4deg); }
+    50%      { transform: rotate(4deg); }
+}
+@keyframes fc-hw-legs {
+    from { transform: rotate(-5deg); }
+    to   { transform: rotate(5deg); }
+}
+@keyframes fc-hw-spider-flee {
+    to { transform: translateY(-110vh); }
 }
 
-/* Web thread drawn via pseudo-element on the spider container */
-.fc-halloween-spider::before {
+/* --- Летучие мыши: стая через верхнюю половину экрана или из тыквы-фонаря --- */
+.fc-hw-bats { position: fixed; inset: 0; z-index: 1012; color: var(--fc-halloween-bat-color); }
+.fc-hw-bats-rtl { transform: scaleX(-1); }
+.fc-hw-bat {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 56px;
+    height: 28px;
+    opacity: 0;
+    will-change: transform, opacity;
+    filter: drop-shadow(0 0 4px var(--fc-halloween-bat-glow));
+    animation: fc-hw-bat-fly 7s cubic-bezier(.4, 0, .6, 1) var(--bat-delay, 0s) forwards;
+}
+.fc-hw-bats-burst .fc-hw-bat { animation: fc-hw-bat-burst 3.6s cubic-bezier(.2, .6, .4, 1) calc(var(--bat-delay, 0s) / 3) forwards; }
+.fc-hw-bat svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.fc-hw-wing { transform-box: fill-box; animation: fc-hw-wings .3s ease-in-out infinite; }
+.fc-hw-wing-left { transform-origin: 100% 40%; }
+.fc-hw-wing-right { transform-origin: 0 40%; }
+
+@keyframes fc-hw-bat-fly {
+    0%   { transform: translate3d(-80px, var(--bat-y), 0) scale(var(--bat-scale, 1)); opacity: 0; }
+    8%   { opacity: .9; }
+    35%  { transform: translate3d(32vw, calc(var(--bat-y) - 8vh), 0) scale(var(--bat-scale, 1)); }
+    65%  { transform: translate3d(64vw, calc(var(--bat-y) + 5vh), 0) scale(var(--bat-scale, 1)); }
+    92%  { opacity: .9; }
+    100% { transform: translate3d(calc(100vw + 80px), calc(var(--bat-y) - 12vh), 0) scale(var(--bat-scale, 1)); opacity: 0; }
+}
+@keyframes fc-hw-bat-burst {
+    0%   { transform: translate3d(calc(100vw - 64px), calc(100vh - 64px), 0) scale(.3); opacity: 0; }
+    10%  { opacity: .95; }
+    85%  { opacity: .9; }
+    100% { transform: translate3d(var(--bat-x), -60px, 0) scale(var(--bat-scale, 1)); opacity: 0; }
+}
+/* Крылья складываются, но не в линию — силуэт мыши читается в любой момент взмаха. */
+@keyframes fc-hw-wings {
+    0%, 100% { transform: scaleY(1) rotate(0deg); }
+    50%      { transform: scaleY(.35) rotate(0deg); }
+}
+
+/* --- Туман у нижнего края: поверх контента, но прозрачный и сходит на нет кверху (маска),
+   поэтому текст у края читается. За контентом его закрыл бы фон body. --- */
+.fc-hw-fog {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 15vh;
+    z-index: 999;
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .55) 45%, transparent 100%);
+    mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .55) 45%, transparent 100%);
+}
+.fc-hw-fog::before, .fc-hw-fog::after {
     content: "";
     position: absolute;
-    top: -100vh; /* extends from top of viewport */
-    left: 50%;
-    width: 2px;
-    height: 100vh; /* full viewport height */
-    background: linear-gradient(180deg,
-        transparent 0%,
-        var(--fc-halloween-spider-thread, rgba(45, 26, 14, 0.3)) 10%,
-        var(--fc-halloween-spider-thread, rgba(45, 26, 14, 0.4)) 90%,
-        transparent 100%);
-    transform: translateX(-50%);
-    pointer-events: none;
-    z-index: -1; /* behind spider */
+    left: 0;
+    bottom: -20%;
+    width: 200%;
+    height: 140%;
+    background:
+        radial-gradient(ellipse 22% 55% at 12% 70%, var(--fc-halloween-fog) 0%, transparent 70%),
+        radial-gradient(ellipse 18% 45% at 38% 80%, var(--fc-halloween-fog) 0%, transparent 70%),
+        radial-gradient(ellipse 24% 60% at 62% 72%, var(--fc-halloween-fog) 0%, transparent 70%),
+        radial-gradient(ellipse 20% 50% at 88% 78%, var(--fc-halloween-fog) 0%, transparent 70%);
+    background-size: 50% 100%;
+    background-repeat: repeat-x;
+    animation: fc-hw-fog-drift 52s linear infinite;
+}
+.fc-hw-fog::after { opacity: .7; bottom: -35%; animation-duration: 74s; animation-direction: reverse; }
+
+@keyframes fc-hw-fog-drift {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
 }
 
-/* Desktop spider size */
-@media (min-width: 761px) {
-    .fc-halloween-spider { width: 56px; height: 56px; }
+/* --- Тыква-фонарь в правом нижнем углу: мерцает, по клику выпускает стаю --- */
+.fc-hw-lantern {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+    z-index: 1011;
+    animation: fc-hw-lantern-glow 2.8s ease-in-out infinite;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .15s;
 }
+.fc-hw-lantern:hover { transform: scale(1.08) rotate(-4deg); }
+.fc-hw-lantern:active { transform: scale(.95); }
+.fc-hw-lantern:focus-visible { outline: 2px solid var(--fc-halloween-pumpkin-light); outline-offset: 3px; border-radius: 50%; }
+.fc-hw-lantern svg { width: 100%; height: 100%; display: block; }
+.fc-hw-lantern-face { animation: fc-hw-lantern-flicker 1.7s steps(1, end) infinite; }
+
+@keyframes fc-hw-lantern-glow {
+    0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 150, 40, .45)); }
+    50%      { filter: drop-shadow(0 0 14px rgba(255, 170, 60, .75)); }
+}
+@keyframes fc-hw-lantern-flicker {
+    0%, 100% { opacity: 1; }
+    18%      { opacity: .72; }
+    22%      { opacity: .95; }
+    61%      { opacity: .8; }
+    64%      { opacity: 1; }
+}
+
+/* Значок-тыква в боковой панели «загорается» при наведении. */
+.fc-brand:hover .fc-halloween-logo { box-shadow: inset 0 -1px 3px rgba(90, 30, 0, .35), 0 0 14px rgba(255, 150, 40, .6); }
+
+/* --- Телефон: декор меньше, призраков три, паук спускается ниже шапки, но не далеко --- */
 @media (max-width: 760px) {
-    .fc-halloween-spider { width: 44px; height: 44px; }
-}
-
-/* Spider keyframes:
-   Цикл 25с. Видимая фаза — первые 20% (0-5с): спуск сверху → пауза → подъём.
-   Остальные 80% — ожидание за верхним краем экрана.
-   Важно: видимая фаза должна укладываться в интервал таймера (20с), иначе
-   элемент пересоздаётся (@key) раньше, чем паук доедет до экрана. */
-@keyframes spider-up-down {
-    0% {
-        top: -80px;
-        opacity: 0;
-        transform: translateX(-50%) rotate(0deg);
-    }
-    3% {
-        top: 10vh;
-        opacity: 0.9;
-        transform: translateX(-50%) rotate(90deg);
-    }
-    7% {
-        top: 35vh;
-        opacity: 0.95;
-        transform: translateX(-50%) rotate(200deg);
-    }
-    12% {
-        top: 35vh;
-        opacity: 0.95;
-        transform: translateX(-50%) rotate(320deg);
-    }
-    16% {
-        top: 10vh;
-        opacity: 0.9;
-        transform: translateX(-50%) rotate(440deg);
-    }
-    19% {
-        top: -80px;
-        opacity: 0;
-        transform: translateX(-50%) rotate(540deg);
-    }
-    100% {
-        top: -80px;
-        opacity: 0;
-        transform: translateX(-50%) rotate(540deg);
+    .fc-hw-web { width: 84px; height: 84px; }
+    .fc-halloween-ghost { width: 52px; height: 52px; }
+    /* На телефоне паук висит над кнопками — нажатия проходят сквозь него; пасхалка остаётся у фонаря. */
+    .fc-hw-spider { width: 40px; height: 40px; margin: -12px 0 0 -20px; pointer-events: none; }
+    .fc-hw-lantern { width: 38px; height: 38px; right: 12px; bottom: 12px; }
+    .fc-hw-fog { height: 10vh; }
+    .fc-hw-bat { width: 42px; height: 21px; }
+    @keyframes fc-hw-spider-drop {
+        0%   { height: 0; }
+        28%  { height: calc(22vh + 48px); }
+        62%  { height: calc(22vh + 48px); }
+        90%  { height: 0; }
+        100% { height: 0; }
     }
 }
-
-/* Spider SVG color adapts to theme via currentColor */
-.fc-spider-svg {
-    width: 100%;
-    height: 100%;
-    color: var(--fc-halloween-spider-color, #2d1a0e);
+@media (max-width: 600px) {
+    .fc-halloween-ghost-4, .fc-halloween-ghost-5 { display: none; }
 }
 
-/* Theme-specific ghost/spider colors using existing Halloween palette */
-:root {
+/* «Меньше движения»: убираем всё, что движется; паутина, фонарь и туман остаются неподвижными. */
+@media (prefers-reduced-motion: reduce) {
+    .fc-halloween-ghost, .fc-hw-spider-drop, .fc-hw-bats { display: none !important; }
+    .fc-hw-fog::before, .fc-hw-fog::after, .fc-hw-lantern, .fc-hw-lantern-face { animation: none !important; }
+}
+
+/* Цвета под тёмную и светлую тему. */
+:root, :root[data-theme=dark] {
     --fc-halloween-ghost-color: #f5f0e8;
-    --fc-halloween-spider-color: #2d1a0e;
-    --fc-halloween-spider-thread: rgba(45, 26, 14, 0.35);
+    --fc-halloween-spider-color: #241509;
+    --fc-halloween-spider-thread: rgba(225, 218, 240, .55);
+    --fc-halloween-web-color: rgba(225, 218, 240, .34);
+    --fc-halloween-dew-color: rgba(255, 214, 140, .7);
+    --fc-halloween-bat-color: #5b3f6e;
+    --fc-halloween-bat-glow: rgba(255, 170, 90, .45);
+    --fc-halloween-fog: rgba(190, 182, 225, .16);
 }
 :root[data-theme=light] {
-    --fc-halloween-ghost-color: #fff8f0;
+    --fc-halloween-ghost-color: #d6cfe6;
     --fc-halloween-spider-color: #1a0d05;
-    --fc-halloween-spider-thread: rgba(26, 13, 5, 0.3);
+    --fc-halloween-spider-thread: rgba(40, 30, 60, .45);
+    --fc-halloween-web-color: rgba(50, 40, 75, .26);
+    --fc-halloween-dew-color: rgba(230, 140, 40, .6);
+    --fc-halloween-bat-color: #2a1d33;
+    --fc-halloween-bat-glow: rgba(255, 255, 255, .6);
+    --fc-halloween-fog: rgba(120, 108, 160, .13);
 }
-:root[data-theme=dark] {
-    --fc-halloween-ghost-color: #f5f0e8;
-    --fc-halloween-spider-color: #2d1a0e;
-    --fc-halloween-spider-thread: rgba(45, 26, 14, 0.4);
+
+/* ==========================================================================
+   Winter Animations — снегопад, гирлянда, иней, сугробы и снеговик; снежинка вместо значка.
+   Рисуется компонентом WinterAnimations, пока сезонная тема WinterTheme активна.
+   Декор держится краёв экрана; кликабельны только лампочки гирлянды и снеговик.
+   ========================================================================== */
+
+/* Оверлей поверх страницы, но ниже диалогов MudBlazor; клики проходят насквозь. */
+.fc-winter-animations {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1000;
+    overflow: hidden;
+}
+.fc-winter-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* --- Снежинка вместо значка: медленно вращается, при наведении крутится быстрее; в Новый год — с колпаком --- */
+.fc-winter-logo {
+    position: relative;
+    overflow: visible;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    color: #fff;
+    background: linear-gradient(135deg, var(--fc-winter-logo-top), var(--fc-winter-logo-bottom));
+    box-shadow: inset 0 -1px 3px rgba(10, 40, 90, .35), 0 0 0 1px var(--fc-winter-logo-edge);
+}
+.fc-winter-flake { width: 22px; height: 22px; display: block; animation: fc-wt-logo-spin 24s linear infinite; }
+.fc-wt-santa-hat {
+    position: absolute;
+    top: -10px;
+    right: -8px;
+    width: 24px;
+    height: 20px;
+    transform: rotate(14deg);
+    pointer-events: none;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35));
+}
+.fc-brand:hover .fc-winter-logo { box-shadow: inset 0 -1px 3px rgba(10, 40, 90, .35), 0 0 14px var(--fc-winter-glow); }
+.fc-brand:hover .fc-winter-flake { animation-duration: 1.6s; }
+
+@keyframes fc-wt-logo-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* --- Иней в верхних углах: статичен --- */
+.fc-wt-frost {
+    position: fixed;
+    top: 0;
+    width: 150px;
+    height: 150px;
+    color: var(--fc-winter-frost);
+    pointer-events: none;
+}
+.fc-wt-frost-left { left: 0; }
+.fc-wt-frost-right { right: 0; transform: scaleX(-1); }
+.fc-wt-sparkle { stroke: var(--fc-winter-sparkle); }
+/* В кабинете с боковой панелью левый иней, сугроб, ёлка и гирлянда начинаются у края контента, а не поверх меню. */
+@media (min-width: 960px) {
+    .fc-shell:not(.fc-shell-public) .fc-wt-frost-left,
+    .fc-shell:not(.fc-shell-public) .fc-wt-drift-left { left: var(--fc-sidebar-width, 216px); }
+    .fc-shell:not(.fc-shell-public) .fc-wt-tree { left: calc(var(--fc-sidebar-width, 216px) + 18px); }
+    .fc-shell:not(.fc-shell-public) .fc-wt-garland { left: var(--fc-sidebar-width, 216px); }
+}
+
+/* --- Снегопад: внешний слой падает, внутренний покачивается --- */
+.fc-wt-snow, .fc-wt-blizzard { position: absolute; inset: 0; color: var(--fc-winter-snow); }
+.fc-wt-flake {
+    position: absolute;
+    left: var(--x);
+    top: 0;
+    width: var(--size);
+    height: var(--size);
+    opacity: var(--o);
+    will-change: transform;
+    animation: fc-wt-fall var(--fall) linear var(--delay) infinite;
+}
+.fc-wt-flake-sway {
+    width: 100%;
+    height: 100%;
+    animation: fc-wt-sway calc(var(--fall) / 3) ease-in-out var(--delay) infinite alternate;
+}
+.fc-wt-flake svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 0 2px var(--fc-winter-snow-glow)); }
+.fc-wt-dot {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 4px var(--fc-winter-snow-glow);
+}
+/* Метель: разово, быстрее и наискосок; белёсая пелена держится, пока она идёт (6 с). */
+.fc-wt-gust { opacity: 0; animation: fc-wt-gust var(--fall) linear var(--delay) 1 forwards; }
+.fc-wt-blizzard::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(200deg, var(--fc-winter-veil), transparent 75%);
+    opacity: 0;
+    animation: fc-wt-veil 6s ease-in-out forwards;
+}
+
+@keyframes fc-wt-fall {
+    from { transform: translate3d(0, -6vh, 0); }
+    to   { transform: translate3d(0, 104vh, 0); }
+}
+@keyframes fc-wt-sway {
+    from { transform: translateX(calc(var(--sway) * -1)) rotate(-25deg); }
+    to   { transform: translateX(var(--sway)) rotate(25deg); }
+}
+@keyframes fc-wt-veil {
+    0%, 100% { opacity: 0; }
+    20%, 70% { opacity: 1; }
+}
+@keyframes fc-wt-gust {
+    0%   { transform: translate3d(0, -6vh, 0); opacity: 0; }
+    10%  { opacity: var(--o); }
+    85%  { opacity: var(--o); }
+    100% { transform: translate3d(var(--drift), 104vh, 0); opacity: 0; }
+}
+
+/* --- Гирлянда вдоль верхнего края: сама кнопка клики не ловит, ловят только лампочки --- */
+.fc-wt-garland {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fc-winter-wire);
+    pointer-events: none;
+    z-index: 1011;
+    -webkit-tap-highlight-color: transparent;
+}
+.fc-wt-garland:focus-visible { outline: 2px solid var(--fc-winter-glow); outline-offset: -2px; }
+.fc-wt-wire { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.fc-wt-bulbs { position: absolute; inset: 0; }
+.fc-wt-bulb {
+    --bulb: #ff4d5e;
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: 8px;
+    height: 11px;
+    margin-left: -4px;
+    border-radius: 50% 50% 48% 48% / 40% 40% 60% 60%;
+    background: radial-gradient(circle at 40% 35%, #fff 0 12%, var(--bulb) 45%);
+    box-shadow: 0 0 6px 1px var(--bulb), 0 0 14px var(--bulb);
+    cursor: pointer;
+    pointer-events: auto;
+}
+/* Цоколь лампочки на проводе. */
+.fc-wt-bulb::before {
+    content: "";
+    position: absolute;
+    top: -3px;
+    left: 2px;
+    width: 4px;
+    height: 4px;
+    border-radius: 1px;
+    background: var(--fc-winter-wire);
+}
+.fc-wt-bulb:nth-child(4n+2) { --bulb: #ffd34d; }
+.fc-wt-bulb:nth-child(4n+3) { --bulb: #4ddb7a; }
+.fc-wt-bulb:nth-child(4n+4) { --bulb: #4da6ff; }
+
+/* Режимы: бегущий огонь, мерцание, радуга, ровный свет (класс fc-wt-garland-{режим}). */
+.fc-wt-garland-chase .fc-wt-bulb { animation: fc-wt-bulb-pulse 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * .075s); }
+.fc-wt-garland-twinkle .fc-wt-bulb { animation: fc-wt-bulb-pulse 1.3s ease-in-out infinite alternate; animation-delay: calc(var(--tw) * -1); }
+.fc-wt-garland-rainbow .fc-wt-bulb { animation: fc-wt-bulb-rainbow 4s linear infinite; animation-delay: calc(var(--i) * -.16s); }
+
+@keyframes fc-wt-bulb-pulse {
+    0%, 100% { opacity: .35; box-shadow: 0 0 2px var(--bulb); }
+    50%      { opacity: 1; box-shadow: 0 0 6px 1px var(--bulb), 0 0 16px var(--bulb); }
+}
+@keyframes fc-wt-bulb-rainbow {
+    from { filter: hue-rotate(0deg); }
+    to   { filter: hue-rotate(360deg); }
+}
+
+/* --- Сугробы в нижних углах --- */
+.fc-wt-drift {
+    position: fixed;
+    bottom: 0;
+    width: 260px;
+    height: 44px;
+    pointer-events: none;
+    filter: drop-shadow(0 -2px 6px var(--fc-winter-snow-glow));
+}
+.fc-wt-drift-left { left: 0; }
+.fc-wt-drift-right { right: 0; transform: scaleX(-1); }
+
+/* --- Снеговик в правом нижнем углу: изредка покачивается, по клику — метель --- */
+.fc-wt-snowman {
+    position: fixed;
+    right: 22px;
+    bottom: 10px;
+    width: 54px;
+    height: 61px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+    z-index: 1012;
+    -webkit-tap-highlight-color: transparent;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+}
+.fc-wt-snowman:focus-visible { outline: 2px solid var(--fc-winter-glow); outline-offset: 3px; border-radius: 12px; }
+.fc-wt-snowman svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+    transform-origin: 50% 100%;
+    animation: fc-wt-snowman-sway 7s ease-in-out infinite;
+}
+.fc-wt-snowman svg.fc-wt-snowman-shake { animation: fc-wt-snowman-shake .6s ease-in-out 1; }
+.fc-wt-scarf-tail { transform-box: fill-box; transform-origin: 50% 0; animation: fc-wt-scarf 1.4s ease-in-out infinite alternate; }
+
+@keyframes fc-wt-snowman-sway {
+    0%, 78%, 100% { transform: rotate(0deg); }
+    84%           { transform: rotate(-4deg); }
+    90%           { transform: rotate(3deg); }
+    95%           { transform: rotate(-1.5deg); }
+}
+@keyframes fc-wt-snowman-shake {
+    0%, 100% { transform: rotate(0deg) scale(1); }
+    20%      { transform: rotate(-8deg) scale(1.05); }
+    45%      { transform: rotate(7deg) scale(1.05); }
+    70%      { transform: rotate(-4deg); }
+}
+@keyframes fc-wt-scarf {
+    from { transform: rotate(-6deg); }
+    to   { transform: rotate(10deg); }
+}
+
+/* --- Новогодняя ёлка в левом сугробе, редкие падающие сюрпризы, салют конфетти и кнопка очереди --- */
+.fc-wt-tree {
+    position: fixed;
+    left: 18px;
+    bottom: 8px;
+    width: 62px;
+    height: 78px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+    z-index: 1012;
+    -webkit-tap-highlight-color: transparent;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .28));
+    transition: transform .18s ease, filter .18s ease;
+}
+.fc-wt-tree:hover { transform: translateY(-2px) scale(1.03); }
+.fc-wt-tree:focus-visible { outline: 2px solid var(--fc-winter-glow); outline-offset: 3px; border-radius: 12px; }
+.fc-wt-tree svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.fc-wt-tree-bright .fc-wt-tree-star { filter: drop-shadow(0 0 6px rgba(255, 217, 90, .9)); }
+.fc-wt-tree-bright .fc-wt-ornament { animation: fc-wt-ornament-glow 1.8s ease-in-out infinite alternate; }
+.fc-wt-orn-2 { animation-delay: .55s; }
+.fc-wt-orn-3 { animation-delay: 1.1s; }
+.fc-wt-tree svg.fc-wt-tree-pulse { animation: fc-wt-tree-pulse .55s ease-out 1; }
+
+@keyframes fc-wt-ornament-glow {
+    from { opacity: .65; filter: none; }
+    to   { opacity: 1; filter: drop-shadow(0 0 4px rgba(255, 255, 255, .85)); }
+}
+@keyframes fc-wt-tree-pulse {
+    0%, 100% { transform: scale(1); }
+    40%      { transform: scale(1.1) rotate(-2deg); }
+    75%      { transform: scale(.98) rotate(2deg); }
+}
+
+.fc-wt-surprises { position: absolute; inset: 0; pointer-events: none; }
+.fc-wt-surprise-drop { opacity: .92; }
+.fc-wt-surprise {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+    transition: transform .15s ease;
+}
+.fc-wt-surprise:hover { transform: scale(1.25); }
+.fc-wt-surprise svg { width: 100%; height: 100%; display: block; }
+
+.fc-wt-celebration {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1500;
+}
+.fc-wt-confetti {
+    position: absolute;
+    left: var(--cx);
+    top: var(--cy);
+    width: var(--csize);
+    height: calc(var(--csize) * .62);
+    border-radius: 2px;
+    background: var(--cc);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--cc) 55%, transparent);
+    opacity: 0;
+    animation: fc-wt-confetti-burst 2.2s cubic-bezier(.14, .78, .28, 1) var(--cdelay) 1 forwards;
+}
+.fc-wt-confetti-star {
+    width: var(--csize);
+    height: var(--csize);
+    border-radius: 0;
+    clip-path: polygon(50% 0%, 63% 35%, 100% 38%, 72% 62%, 81% 100%, 50% 79%, 19% 100%, 28% 62%, 0% 38%, 37% 35%);
+}
+@keyframes fc-wt-confetti-burst {
+    0%   { opacity: 0; transform: translate3d(0, 0, 0) scale(.4) rotate(0deg); }
+    12%  { opacity: 1; }
+    65%  { opacity: 1; }
+    100% { opacity: 0; transform: translate3d(var(--dx), calc(var(--dy) + 18vh), 0) scale(1) rotate(var(--rot)); }
+}
+
+/* Зимняя и новогодняя кнопка записи в очередь (WinterTheme.GetPrimaryButton). */
+.fc-wt-btn-icon { width: 16px; height: 16px; margin-inline-end: 8px; flex: none; }
+.mud-button-root.fc-winter-btn {
+    background-image: linear-gradient(135deg, var(--fc-winter-btn-top), var(--fc-winter-btn-bottom));
+    color: var(--fc-winter-btn-text);
+    border: 1px solid var(--fc-winter-btn-edge);
+    box-shadow: 0 2px 0 var(--fc-winter-btn-shadow);
+    transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+.mud-button-root.fc-winter-btn:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+    box-shadow: 0 4px 12px var(--fc-winter-btn-shadow);
+}
+.mud-button-root.fc-winter-btn:active { transform: translateY(1px) scale(.98); }
+
+/* Мягкие акценты оболочки в зимнюю / новогоднюю тему (работает через data-season и data-season-phase). */
+[data-season="winter"] .fc-workspace {
+    border-color: color-mix(in srgb, var(--fc-winter-logo-top) 38%, var(--fc-line));
+}
+[data-season="winter"][data-season-phase="new-year"] .fc-queue-board {
+    box-shadow: inset 0 1px 0 rgba(255, 226, 130, .2);
+}
+
+/* --- Телефон: всё меньше, снежинок вдвое меньше, лампочки не перехватывают нажатия --- */
+@media (max-width: 760px) {
+    .fc-wt-frost { width: 90px; height: 90px; }
+    .fc-wt-drift { width: 150px; height: 28px; }
+    .fc-wt-tree { width: 44px; height: 56px; left: 10px; bottom: 5px; }
+    .fc-wt-snowman { width: 40px; height: 45px; right: 14px; bottom: 6px; }
+    .fc-wt-bulb { pointer-events: none; }
+    .fc-wt-bulb:nth-child(even) { display: none; }
+}
+@media (max-width: 600px) {
+    .fc-wt-snow .fc-wt-flake:nth-child(n+15), .fc-wt-blizzard .fc-wt-flake:nth-child(n+33) { display: none; }
+    .fc-wt-surprises .fc-wt-surprise-drop:nth-child(n+2) { display: none; }
+}
+
+/* «Меньше движения»: снег, сюрпризы и салют скрыты; гирлянда, иней, сугробы, ёлка и снеговик остаются неподвижными. */
+@media (prefers-reduced-motion: reduce) {
+    .fc-wt-snow, .fc-wt-blizzard, .fc-wt-surprises, .fc-wt-celebration { display: none !important; }
+    .fc-wt-bulb, .fc-wt-snowman svg, .fc-wt-scarf-tail, .fc-winter-flake, .fc-wt-ornament, .fc-wt-tree svg { animation: none !important; }
+}
+
+/* Цвета под тёмную и светлую тему. */
+:root, :root[data-theme=dark] {
+    --fc-winter-snow: #f4f8ff;
+    --fc-winter-veil: rgba(220, 235, 255, .16);
+    --fc-winter-snow-glow: rgba(200, 225, 255, .55);
+    --fc-winter-frost: rgba(205, 228, 255, .55);
+    --fc-winter-sparkle: rgba(255, 255, 255, .85);
+    --fc-winter-wire: #2d3a2f;
+    --fc-winter-drift: rgba(236, 243, 252, .92);
+    --fc-winter-drift-edge: rgba(255, 255, 255, .95);
+    --fc-winter-snowman-edge: rgba(150, 175, 210, .9);
+    --fc-winter-glow: rgba(140, 200, 255, .7);
+    --fc-winter-logo-top: #6fb6ff;
+    --fc-winter-logo-bottom: #2f6fd6;
+    --fc-winter-logo-edge: rgba(170, 215, 255, .7);
+    --fc-winter-btn-top: #3888d8;
+    --fc-winter-btn-bottom: #225ca8;
+    --fc-winter-btn-edge: rgba(155, 210, 255, .6);
+    --fc-winter-btn-shadow: rgba(20, 60, 120, .45);
+    --fc-winter-btn-text: #f4f8ff;
+}
+:root[data-theme=light] {
+    --fc-winter-snow: #9fb8d8;
+    --fc-winter-veil: rgba(110, 145, 200, .14);
+    --fc-winter-snow-glow: rgba(70, 100, 150, .35);
+    --fc-winter-frost: rgba(90, 135, 190, .45);
+    --fc-winter-sparkle: rgba(60, 120, 200, .8);
+    --fc-winter-wire: #3b4a3d;
+    --fc-winter-drift: rgba(255, 255, 255, .96);
+    --fc-winter-drift-edge: rgba(150, 180, 220, .9);
+    --fc-winter-snowman-edge: rgba(120, 150, 195, .95);
+    --fc-winter-glow: rgba(60, 140, 230, .6);
+    --fc-winter-logo-top: #79bdff;
+    --fc-winter-logo-bottom: #2f6fd6;
+    --fc-winter-logo-edge: rgba(90, 150, 230, .7);
+    --fc-winter-btn-top: #3b82d6;
+    --fc-winter-btn-bottom: #245ca8;
+    --fc-winter-btn-edge: rgba(40, 100, 180, .55);
+    --fc-winter-btn-shadow: rgba(30, 75, 140, .28);
+    --fc-winter-btn-text: #ffffff;
+}
+[data-season-phase="new-year"] {
+    --fc-winter-btn-top: #268f5c;
+    --fc-winter-btn-bottom: #186440;
+    --fc-winter-btn-edge: rgba(255, 217, 102, .7);
+    --fc-winter-btn-shadow: rgba(16, 70, 44, .38);
+    --fc-winter-btn-text: #fffdf5;
 }
 
 /* Уведомления смахиваются в сторону (js/snackbar-swipe.js): горизонтальный жест не прокручивает страницу. */
@@ -472,3 +1143,375 @@
 /* Ссылка на репозиторий в подвале кабинетов. */
 .fc-footer-github { display:inline-flex; align-items:center; gap:6px; color:inherit; text-decoration:none; }
 .fc-footer-github:hover, .fc-footer-github:focus-visible { color:var(--mud-palette-primary); text-decoration:underline; }
+
+/* Варианты: наборы у преподавателя (/admin/variants) и выбор у студента (/student/variants). */
+.fc-variant-set { margin-bottom:18px; }
+.fc-variant-set-header { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:18px 22px 6px; }
+.fc-variant-set-title { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.fc-variant-set-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.fc-variant-set-chips .mud-chip { margin:0; }
+.fc-variant-set-actions { display:flex; align-items:center; gap:4px; }
+.fc-variant-tabs .mud-tabs-panels { padding:12px 22px 20px; }
+.fc-variant-students td, .fc-variant-pool td { vertical-align:middle; }
+.fc-variant-assign { min-width:180px; max-width:280px; }
+.fc-variant-assign .mud-input-control { margin:0; }
+.fc-variant-pool-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:12px; }
+.fc-variant-pool-toolbar .mud-input-control { width:110px; flex:0 0 auto; margin:0; }
+.fc-variant-number { font-weight:650; font-variant-numeric:tabular-nums; width:1%; white-space:nowrap; }
+.fc-variant-description { max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fc-muted); }
+.fc-variant-description-full { white-space:pre-line; }
+.fc-variant-row-actions { width:1%; white-space:nowrap; text-align:right; }
+.fc-variant-deadline, .fc-variant-range { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.fc-variants-empty { gap:8px; }
+.fc-student-variants { display:flex; flex-direction:column; gap:10px; }
+.fc-results-variant { text-align:center; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fc-variant-mine { display:flex; align-items:center; gap:18px; }
+.fc-variant-mine-number { display:inline-flex; align-items:center; justify-content:center; min-width:64px; height:64px; padding:0 12px; border-radius:14px;
+    font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--fc-accent, var(--mud-palette-primary));
+    border:1px solid var(--fc-accent, var(--mud-palette-primary)); background:color-mix(in srgb, var(--fc-accent, var(--mud-palette-primary)) 10%, transparent); }
+.fc-variant-mine .fc-eyebrow { margin-bottom:4px; }
+.fc-variant-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:10px; }
+.fc-variant-option { display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 8px; border-radius:10px; cursor:pointer; font:inherit;
+    color:inherit; background:var(--fc-surface-2, var(--mud-palette-surface)); border:1px solid var(--fc-line, var(--mud-palette-lines-default)); transition:border-color .15s, background .15s; }
+.fc-variant-option:hover:not(:disabled), .fc-variant-option:focus-visible { border-color:var(--fc-accent, var(--mud-palette-primary)); background:color-mix(in srgb, var(--fc-accent, var(--mud-palette-primary)) 8%, transparent); outline:none; }
+.fc-variant-option-number { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+.fc-variant-option-title { font-size:12px; text-align:center; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.fc-variant-option-state { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--fc-accent, var(--mud-palette-primary)); }
+.fc-variant-option.fc-variant-taken { cursor:not-allowed; opacity:.5; }
+.fc-variant-option.fc-variant-taken .fc-variant-option-state { color:var(--fc-muted); }
+@media (max-width: 600px) {
+    .fc-variant-set-header { padding:14px 16px 4px; }
+    .fc-variant-tabs .mud-tabs-panels { padding:10px 12px 14px; }
+    .fc-variant-assign { min-width:140px; }
+    .fc-variant-description { max-width:140px; }
+    .fc-variant-grid { grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:8px; }
+}
+
+/* Очередь: повторные круги. Бейдж «повторно» у нового круга, прошлые круги — приглушённая история. */
+.fc-queue-person-status { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.fc-queue-person-status .mud-chip, .fc-queue-status .mud-chip { margin:0; }
+.fc-queue-status { white-space:nowrap; }
+.fc-queue-status .fc-queue-rejoin { margin-left:6px; }
+.fc-queue-rejoin { font-weight:600; }
+.fc-queue-round { display:block; margin-top:2px; }
+.fc-queue-past-round { opacity:.62; }
+.fc-queue-past-round:hover { opacity:.85; }
+.fc-queue-selfjoin { margin-top:6px; }
+/* Очереди: табло сдачи. Вкладки «Текущие / Архив»; карточка события — крупно дата и время, рядом название
+   и состояние записи; в открытой очереди — табло личной позиции. */
+.fc-queue-tabs { margin-bottom:8px; }
+.fc-queue-tabs > .mud-tabs-tabbar { background:transparent; border-bottom:1px solid var(--mud-palette-lines-default); }
+.fc-queue-tabs .mud-tabs-panels > div > .fc-subsection-title:first-child { margin-top:18px; }
+.fc-queue-tabs .mud-tabs-panels > div > .fc-queue-cards:first-child,
+.fc-queue-tabs .mud-tabs-panels > div > .fc-empty:first-child,
+.fc-queue-tabs .mud-tabs-panels > div > .fc-core-empty:first-child { margin-top:18px; }
+.fc-queue-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
+.fc-queue-card { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:14px 16px; padding:16px 18px; }
+.fc-queue-card-date { display:flex; flex-direction:column; align-items:center; justify-content:center; width:60px; height:64px; border:1px solid var(--mud-palette-lines-default); border-radius:10px; background:var(--fc-surface-2); line-height:1; }
+.fc-queue-card-day { font-size:25px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--mud-palette-text-primary); }
+.fc-queue-card-month { margin-top:5px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--mud-palette-text-secondary); }
+.fc-queue-card-body { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.fc-queue-card-name { font-size:15px; font-weight:650; overflow-wrap:anywhere; }
+.fc-queue-card-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; font-size:12px; color:var(--mud-palette-text-secondary); }
+.fc-queue-card-time { font-size:19px; font-weight:700; color:var(--mud-palette-text-primary); font-variant-numeric:tabular-nums; }
+.fc-queue-state { width:fit-content; margin-top:2px; padding:2px 9px; border:1px solid var(--mud-palette-lines-default); border-radius:10px; font-size:11px; font-weight:600; color:var(--mud-palette-text-secondary); }
+.fc-queue-card-mine .fc-queue-state { border-color:transparent; background:rgba(var(--mud-palette-primary-rgb),.12); color:var(--mud-palette-primary); }
+.fc-queue-card-open .fc-queue-state { border-color:rgba(var(--mud-palette-success-rgb),.45); color:var(--mud-palette-success); }
+.fc-queue-card-archived .fc-queue-card-date, .fc-queue-card-past .fc-queue-card-date { opacity:.7; }
+.fc-queue-card-actions { grid-column:1 / -1; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.fc-queue-archived-chip { margin:8px 0 0 !important; }
+.fc-queue-board { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px 20px; padding:18px 22px; margin-bottom:14px; border-left:4px solid var(--mud-palette-primary); }
+.fc-queue-board-checking { border-left-color:var(--mud-palette-info); }
+.fc-queue-board-finished { border-left-color:var(--mud-palette-success); }
+.fc-queue-board-skipped { border-left-color:var(--mud-palette-error); }
+.fc-queue-board-main { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.fc-queue-board-headline { font-size:26px; font-weight:700; line-height:1.2; letter-spacing:-.4px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.fc-queue-board-sub { font-size:14px; font-weight:600; color:var(--mud-palette-text-secondary); font-variant-numeric:tabular-nums; }
+.fc-queue-board small { font-size:12px; }
+.fc-queue-board-actions { display:flex; flex-wrap:wrap; gap:10px; }
+@media (max-width:600px) {
+    .fc-queue-cards { grid-template-columns:1fr; }
+    .fc-queue-card { padding:14px; }
+    .fc-queue-card-actions .mud-button-root { flex:1 1 auto; min-height:42px; }
+    .fc-queue-board { padding:16px; }
+    .fc-queue-board-headline { font-size:22px; }
+    .fc-queue-board-actions, .fc-queue-board-actions .mud-button-root { width:100%; min-height:42px; }
+}
+
+/* ── Оформление активного достижения ─────────────────────────────────────────────────────────────
+   Сами эффекты приходят отдельной таблицей стилей /api/achievements/effects.css: её правила привязаны
+   к [data-fx="id достижения"]. Здесь только каркас поверхностей — он работает и при выключенных эффектах.
+   Поверхности: .fc-fx-avatar (обёртка аватара), .fc-fx-name, .fc-fx-row, .fc-fx-profile, .fc-fx-site. */
+.fc-fx-avatar { display:contents; }
+/* Картинка аватара обрезает содержимое, поэтому рамка и слои рисуются на обёртке. */
+.fc-fx-avatar[data-fx] { display:inline-grid; position:relative; flex:none; vertical-align:middle; isolation:isolate; }
+.fc-fx-avatar[data-fx]::before, .fc-fx-avatar[data-fx]::after { pointer-events:none; z-index:1; }
+.fc-fx-name[data-fx] { position:relative; }
+.fc-fx-row[data-fx]:not(tr) { position:relative; isolation:isolate; }
+tr.fc-fx-row[data-fx] > td { isolation:isolate; }
+tr.fc-fx-row[data-fx] > td:not(.fc-results-rank-column):not(.fc-results-name-column):not(.fc-results-total-column) { position:relative; }
+.fc-fx-profile[data-fx] { position:relative; overflow:clip; }
+.fc-fx-profile[data-fx] .fc-profile-hero { position:relative; isolation:isolate; }
+.fc-fx-profile[data-fx]::before, .fc-fx-profile[data-fx]::after,
+.fc-fx-profile[data-fx] .fc-profile-hero::before, .fc-fx-profile[data-fx] .fc-profile-hero::after { pointer-events:none; }
+/* Декор сайта у владельца: поверх страницы, но клики проходят насквозь; частицы включает таблица стилей эффектов. */
+.fc-fx-site { position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:999; contain:strict; }
+.fc-fx-site > i { display:none; position:absolute; }
+html[data-fx-off] .fc-fx-site { display:none; }
+/* Строки таблицы результатов виртуализированы: что бы ни нарисовал эффект имени, строка остаётся своей высоты. */
+.fc-results-grid td.fc-results-name-column > .fc-results-name { max-height:var(--fc-results-row); }
+@media (prefers-reduced-motion: reduce) {
+    [data-fx], [data-fx]::before, [data-fx]::after, .fc-fx-avatar[data-fx] > .fc-profile-media,
+    tr.fc-fx-row[data-fx] > td, .fc-fx-profile[data-fx] .fc-profile-hero { animation:none !important; transition:none !important; }
+    .fc-fx-site { display:none; }
+}
+/* Действие, на которое не хватает прав (UI/PermissionGate): видно, но неактивно, курсор — запрещающий. */
+.fc-no-permission { display:inline-flex; cursor:not-allowed; border-radius:8px; }
+.fc-no-permission > * { pointer-events:none; }
+.fc-no-permission:focus-visible { outline:2px solid var(--mud-palette-primary); outline-offset:2px; }
+
+/* ==========================================================================
+   Сезонные и праздничные темы (Весна, Лето, Осень, 8 Марта, Майские каникулы).
+   Общие формы всплесков + логотипы, кнопки и интерактивные украшения.
+   ========================================================================== */
+
+.fc-season-petal-burst { border-radius: 75% 0 75% 0; }
+.fc-season-bubble-burst {
+    width: var(--csize);
+    height: var(--csize);
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #fff, color-mix(in srgb, var(--cc) 55%, transparent));
+    border: 1px solid var(--cc);
+}
+.fc-season-leaf-burst { border-radius: 0 75% 20% 75%; }
+
+.fc-spring-animations, .fc-summer-animations, .fc-autumn-animations, .fc-march8-animations, .fc-may-animations {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1000;
+    overflow: hidden;
+}
+
+/* --- Логотипы в шапке --- */
+.fc-spring-logo, .fc-summer-logo, .fc-autumn-logo, .fc-march8-logo, .fc-may-logo {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 34px; height: 34px; border-radius: 9px; color: #fff;
+}
+.fc-spring-logo { background: linear-gradient(135deg, #52b788, #2d8a5e); border-color: rgba(255, 190, 215, .7); color: #ffd6e5; }
+.fc-summer-logo { background: linear-gradient(135deg, #ffb703, #fb8500); border-color: rgba(255, 240, 170, .75); color: #fff7cf; }
+.fc-autumn-logo { background: linear-gradient(135deg, #e76f51, #b8441e); border-color: rgba(255, 200, 130, .7); color: #ffe3b8; }
+.fc-march8-logo { background: linear-gradient(135deg, #f472b6, #db2777); border-color: rgba(255, 215, 232, .8); color: #fff0f6; }
+.fc-may-logo { background: linear-gradient(135deg, #38bdf8, #10b981); border-color: rgba(180, 245, 220, .75); color: #ffffff; }
+.fc-spring-logo svg, .fc-summer-logo svg, .fc-autumn-logo svg, .fc-march8-logo svg, .fc-may-logo svg {
+    width: 22px; height: 22px; display: block; transition: transform .35s ease;
+}
+.fc-brand:hover .fc-spring-blossom, .fc-brand:hover .fc-summer-sun-mark { transform: rotate(45deg) scale(1.08); }
+.fc-brand:hover .fc-autumn-leaf-mark, .fc-brand:hover .fc-march8-tulip-mark, .fc-brand:hover .fc-may-kite-mark { transform: rotate(-10deg) scale(1.08); }
+
+/* --- Сезонные кнопки записи в очередь --- */
+.mud-button-root.fc-spring-btn,
+.mud-button-root.fc-summer-btn,
+.mud-button-root.fc-autumn-btn,
+.mud-button-root.fc-march8-btn,
+.mud-button-root.fc-may-btn {
+    color: #fff;
+    transition: transform .16s ease, filter .16s ease, box-shadow .16s ease;
+}
+.mud-button-root.fc-spring-btn { background-image: linear-gradient(135deg, #3fb97a, #248a57); border: 1px solid rgba(255, 195, 220, .65); box-shadow: 0 2px 0 rgba(20, 80, 48, .38); }
+.mud-button-root.fc-summer-btn { background-image: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid rgba(255, 235, 160, .75); box-shadow: 0 2px 0 rgba(120, 62, 6, .35); color: #fffdf4; }
+.mud-button-root.fc-autumn-btn { background-image: linear-gradient(135deg, #e06d3b, #b2401a); border: 1px solid rgba(255, 200, 140, .65); box-shadow: 0 2px 0 rgba(95, 34, 14, .4); }
+.mud-button-root.fc-march8-btn { background-image: linear-gradient(135deg, #ec4899, #be185d); border: 1px solid rgba(255, 215, 230, .75); box-shadow: 0 2px 0 rgba(110, 18, 58, .4); }
+.mud-button-root.fc-may-btn { background-image: linear-gradient(135deg, #0ea5e9, #10b981); border: 1px solid rgba(190, 245, 225, .75); box-shadow: 0 2px 0 rgba(10, 80, 65, .36); }
+.mud-button-root.fc-spring-btn:hover,
+.mud-button-root.fc-summer-btn:hover,
+.mud-button-root.fc-autumn-btn:hover,
+.mud-button-root.fc-march8-btn:hover,
+.mud-button-root.fc-may-btn:hover { transform: translateY(-2px); filter: brightness(1.06); }
+
+/* Мягкие акценты .fc-workspace под текущий сезон */
+[data-season="spring"] .fc-workspace { border-color: color-mix(in srgb, #52b788 40%, var(--fc-line)); }
+[data-season="summer"] .fc-workspace { border-color: color-mix(in srgb, #f59e0b 40%, var(--fc-line)); }
+[data-season="autumn"] .fc-workspace { border-color: color-mix(in srgb, #e06d3b 42%, var(--fc-line)); }
+[data-season="march8"] .fc-workspace { border-color: color-mix(in srgb, #ec4899 42%, var(--fc-line)); }
+[data-season="may-holidays"] .fc-workspace { border-color: color-mix(in srgb, #10b981 42%, var(--fc-line)); }
+
+/* --- Угловые ветки (Весна, Осень, 8 Марта) --- */
+.fc-sp-corner, .fc-au-corner, .fc-m8-corner {
+    position: fixed; top: 0; width: 150px; height: 112px; pointer-events: none; opacity: .9;
+}
+.fc-sp-corner-left, .fc-au-corner-left, .fc-m8-corner-left { left: 0; }
+.fc-sp-corner-right, .fc-au-corner-right, .fc-m8-corner-right { right: 0; transform: scaleX(-1); }
+@media (min-width: 960px) {
+    .fc-shell:not(.fc-shell-public) .fc-sp-corner-left,
+    .fc-shell:not(.fc-shell-public) .fc-au-corner-left,
+    .fc-shell:not(.fc-shell-public) .fc-m8-corner-left,
+    .fc-shell:not(.fc-shell-public) .fc-may-bunting { left: var(--fc-sidebar-width, 216px); }
+    .fc-shell:not(.fc-shell-public) .fc-sp-butterfly,
+    .fc-shell:not(.fc-shell-public) .fc-au-tea,
+    .fc-shell:not(.fc-shell-public) .fc-m8-heart { left: calc(var(--fc-sidebar-width, 216px) + 18px); }
+}
+
+/* --- Весна: лепестки, бабочка, цветок --- */
+.fc-sp-petal-0 { color: #ffadc8; }
+.fc-sp-petal-1 { color: #ffd4e3; }
+.fc-sp-petal-2 { color: #ffb8d0; }
+.fc-sp-butterfly {
+    position: fixed; left: 18px; bottom: 14px; width: 48px; height: 42px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .22));
+    animation: fc-sp-hover 4s ease-in-out infinite;
+}
+.fc-sp-butterfly-fly { animation: fc-sp-fly 2.3s ease-in-out 1 !important; }
+.fc-sp-flower {
+    position: fixed; right: 20px; bottom: 8px; width: 58px; height: 68px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+    transition: transform .2s ease;
+}
+.fc-sp-flower:hover { transform: scale(1.06); }
+.fc-sp-bloom-head { transform-box: fill-box; transform-origin: center; transition: transform .35s ease; }
+.fc-sp-flower-full .fc-sp-bloom-head { transform: scale(1.16) rotate(12deg); }
+@keyframes fc-sp-hover { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-6px) rotate(4deg); } }
+@keyframes fc-sp-fly {
+    0% { transform: translate(0, 0) scale(1); }
+    40% { transform: translate(110px, -130px) rotate(14deg) scale(1.12); }
+    100% { transform: translate(0, 0) scale(1); }
+}
+
+/* --- Лето: солнце, пыльца, мыльные пузыри, кораблик --- */
+.fc-sm-sun {
+    position: fixed; top: 0; right: 0; width: 96px; height: 96px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1011;
+    filter: drop-shadow(0 0 18px rgba(255, 200, 60, .55));
+}
+.fc-sm-sun-rays { transform-box: fill-box; transform-origin: center; animation: fc-wt-logo-spin 36s linear infinite; }
+.fc-sm-sun-pulse { filter: drop-shadow(0 0 28px rgba(255, 215, 80, .9)); transform: scale(1.08); transition: transform .25s ease; }
+.fc-sm-mote {
+    position: absolute; left: var(--x); top: 0; width: var(--size); height: var(--size); border-radius: 50%;
+    background: radial-gradient(circle, #fff4b8, #ffd24c 60%, transparent);
+    opacity: var(--o);
+    animation: fc-wt-fall var(--fall) linear var(--delay) infinite;
+}
+.fc-sm-bubbles { position: absolute; inset: 0; pointer-events: none; }
+.fc-sm-bubble {
+    position: fixed; left: var(--bx); bottom: -30px; width: var(--bsize); height: var(--bsize);
+    border-radius: 50%; padding: 0; cursor: pointer; pointer-events: auto; z-index: 1011;
+    border: 1.4px solid rgba(155, 228, 255, .8);
+    background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, .75), rgba(110, 210, 255, .15) 65%, rgba(255, 180, 235, .2));
+    animation: fc-sm-bubble-rise var(--bfall) linear var(--bdelay) infinite;
+}
+.fc-sm-bubble-pop { transform: scale(1.6) !important; opacity: 0 !important; transition: transform .2s ease, opacity .2s ease; }
+.fc-sm-boat {
+    position: fixed; right: 18px; bottom: 8px; width: 68px; height: 52px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+    animation: fc-sm-bob 4.5s ease-in-out infinite;
+}
+.fc-sm-boat-splash { animation: fc-sm-sail .85s ease-in-out 1 !important; }
+@keyframes fc-sm-bubble-rise {
+    from { transform: translateY(0) translateX(0); opacity: 0; }
+    15%  { opacity: .85; }
+    85%  { opacity: .75; }
+    to   { transform: translateY(-95vh) translateX(18px); opacity: 0; }
+}
+@keyframes fc-sm-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
+@keyframes fc-sm-sail { 0%, 100% { transform: translateX(0); } 45% { transform: translateX(-18px) rotate(-7deg); } }
+
+/* --- Осень: листья, чай, ёжик --- */
+.fc-au-leaf-0 { color: #f39c12; }
+.fc-au-leaf-1 { color: #e0533c; }
+.fc-au-leaf-2 { color: #d35400; }
+.fc-au-tea {
+    position: fixed; left: 18px; bottom: 10px; width: 52px; height: 56px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+}
+.fc-au-steam { animation: fc-au-steam-rise 2.4s ease-in-out infinite; }
+.fc-au-tea-warm { transform: scale(1.08); transition: transform .2s ease; }
+.fc-au-hedgehog {
+    position: fixed; right: 18px; bottom: 8px; width: 68px; height: 56px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .28));
+}
+@keyframes fc-au-steam-rise { 0%, 100% { opacity: .45; transform: translateY(0); } 50% { opacity: .95; transform: translateY(-3px); } }
+:root, :root[data-theme=dark] { --fc-autumn-steam: rgba(255, 232, 200, .75); }
+:root[data-theme=light] { --fc-autumn-steam: rgba(140, 85, 45, .55); }
+
+/* --- 8 Марта: лепестки, сердечко, букет --- */
+.fc-m8-petal-0 { color: #ff7aa8; }
+.fc-m8-petal-1 { color: #ffc2d9; }
+.fc-m8-petal-2 { color: #ffe066; }
+.fc-m8-heart {
+    position: fixed; left: 18px; bottom: 12px; width: 46px; height: 42px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 5px rgba(190, 30, 90, .35));
+    animation: fc-sm-bob 3.8s ease-in-out infinite;
+}
+.fc-m8-heart-pulse { transform: scale(1.14); transition: transform .2s ease; }
+.fc-m8-bouquet {
+    position: fixed; right: 20px; bottom: 8px; width: 60px; height: 70px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .25));
+    transition: transform .25s ease;
+}
+.fc-m8-bouquet:hover, .fc-m8-bouquet-bloom { transform: translateY(-3px) scale(1.07); }
+
+/* --- Майские: флажки, пушинки, змей, костёр --- */
+.fc-may-bunting {
+    position: fixed; top: 0; left: 0; right: 0; height: 32px;
+    padding: 0; border: 0; background: none; color: rgba(90, 120, 100, .6);
+    pointer-events: none; z-index: 1011;
+}
+.fc-may-flags { position: absolute; inset: 0; }
+.fc-may-flag {
+    --flag: #ff6b6b;
+    position: absolute; left: var(--x); top: var(--y); width: 12px; height: 14px; margin-left: -6px;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    background: var(--flag);
+    cursor: pointer; pointer-events: auto;
+    transform-origin: 50% 0;
+}
+.fc-may-flag:nth-child(4n+2) { --flag: #ffd24c; }
+.fc-may-flag:nth-child(4n+3) { --flag: #4cc9f0; }
+.fc-may-flag:nth-child(4n+4) { --flag: #4ddb7a; }
+.fc-may-bunting-breeze .fc-may-flag { animation: fc-may-sway 2.4s ease-in-out infinite alternate; animation-delay: calc(var(--i) * .12s); }
+.fc-may-bunting-festive .fc-may-flag { animation: fc-wt-bulb-pulse 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * .09s); }
+@keyframes fc-may-sway { from { transform: rotate(-6deg); } to { transform: rotate(8deg); } }
+
+.fc-may-fluff {
+    display: block; width: 100%; height: 100%; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, .95) 0 35%, rgba(255, 255, 255, .25) 70%, transparent);
+    box-shadow: 0 0 6px rgba(255, 255, 255, .55);
+}
+.fc-may-kite {
+    position: fixed; right: 20px; top: 68px; width: 54px; height: 64px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1011;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .25));
+    animation: fc-sm-bob 4.2s ease-in-out infinite;
+}
+.fc-may-kite-soar { animation: fc-may-soar 1.8s ease-in-out 1 !important; }
+@keyframes fc-may-soar { 0%, 100% { transform: translate(0, 0) rotate(0); } 45% { transform: translate(-26px, -22px) rotate(-14deg) scale(1.1); } }
+.fc-may-campfire {
+    position: fixed; right: 20px; bottom: 8px; width: 58px; height: 62px;
+    padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; z-index: 1012;
+    filter: drop-shadow(0 2px 6px rgba(255, 110, 30, .4));
+}
+.fc-may-flame-outer, .fc-may-flame-inner { transform-box: fill-box; transform-origin: 50% 100%; animation: fc-may-flicker 1.2s ease-in-out infinite alternate; }
+.fc-may-campfire-stoked .fc-may-flame-outer { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(255, 190, 60, .9)); }
+@keyframes fc-may-flicker { from { transform: scaleY(.95) skewX(-2deg); } to { transform: scaleY(1.06) skewX(2deg); } }
+
+@media (max-width: 760px) {
+    .fc-sp-corner, .fc-au-corner, .fc-m8-corner { width: 92px; height: 70px; }
+    .fc-sp-flower, .fc-m8-bouquet, .fc-may-campfire { width: 44px; height: 50px; right: 12px; bottom: 6px; }
+    .fc-sp-butterfly, .fc-au-tea, .fc-m8-heart { width: 38px; height: 38px; left: 12px; bottom: 8px; }
+    .fc-sm-boat, .fc-au-hedgehog { width: 50px; height: 42px; right: 12px; bottom: 6px; }
+    .fc-sm-sun { width: 68px; height: 68px; }
+    .fc-may-kite { width: 40px; height: 48px; right: 12px; top: 56px; }
+    .fc-may-flag { pointer-events: none; }
+    .fc-may-flag:nth-child(even) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fc-sp-petals, .fc-sm-motes, .fc-sm-bubbles, .fc-au-leaves, .fc-au-gust, .fc-m8-petals, .fc-may-seeds { display: none !important; }
+    .fc-sp-butterfly, .fc-sm-sun-rays, .fc-sm-boat, .fc-au-steam, .fc-m8-heart, .fc-may-flag, .fc-may-kite, .fc-may-flame-outer, .fc-may-flame-inner { animation: none !important; }
+}

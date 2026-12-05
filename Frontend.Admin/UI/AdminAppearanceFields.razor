@@ -1,0 +1,39 @@
+@namespace Frontend.Admin.UI
+@inject IStringLocalizer<AppStrings> Loc
+
+@* Буква-метка и цвет админа с живым предпросмотром; общий для создания и редактирования. *@
+<div class="fc-admin-appearance">
+    <div class="fc-admin-appearance-fields">
+        <MudTextField T="string" Value="Letter" ValueChanged="SetLetterAsync" Immediate="true" MaxLength="8" Counter="8"
+                      Label="@Loc["AdminMgmt_LetterLabel"]" HelperText="@Loc["AdminMgmt_LetterHint"]"
+                      Variant="Variant.Outlined" Disabled="Disabled" />
+        <div class="fc-admin-preview" aria-live="polite">
+            <span class="fc-muted">@Loc["AdminMgmt_Preview"]</span>
+            <span class="fc-admin-letter" style="@AdminStyles.Letter(Color)">@(string.IsNullOrWhiteSpace(Letter) ? "?" : Letter.Trim())</span>
+            <span class="fc-admin-preview-name">@PreviewName</span>
+        </div>
+    </div>
+    <div class="fc-admin-color">
+        <div class="fc-admin-color-head">
+            <span>@Loc["AdminMgmt_ColorLabel"]</span>
+            <code>@(Color ?? "—")</code>
+            <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FormatColorReset"
+                       Disabled="@(Disabled || Color is null)" OnClick="@(() => SetColorAsync(null))">@Loc["AdminMgmt_ColorReset"]</MudButton>
+        </div>
+        <ColorWheelPicker Value="@Color" ValueChanged="SetColorAsync" Disabled="Disabled"
+                          WheelLabel="@Loc["AdminMgmt_WheelLabel"]" ValueLabel="@Loc["AdminMgmt_BrightnessLabel"]" PresetsLabel="@Loc["AdminMgmt_QuickColors"]" />
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Letter { get; set; }
+    [Parameter] public EventCallback<string?> LetterChanged { get; set; }
+    [Parameter] public string? Color { get; set; }
+    [Parameter] public EventCallback<string?> ColorChanged { get; set; }
+    [Parameter] public string? PreviewName { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private Task SetLetterAsync(string? value) => LetterChanged.InvokeAsync(value);
+
+    private Task SetColorAsync(string? hex) => ColorChanged.InvokeAsync(hex);
+}

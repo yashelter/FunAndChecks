@@ -1,3 +1,4 @@
+using FunAndChecks.Application.Queues;
 using FluentValidation;
 using FunAndChecks.Application.Common;
 using FunAndChecks.Application.Common.Exceptions;
@@ -21,7 +22,12 @@ public class AuthService(
     IResultsCacheService resultsCacheService,
     IValidator<RegisterStudentRequest> registerValidator,
     IValidator<ResetPasswordRequest> resetPasswordValidator,
-    ILogger<AuthService> logger)
+    ILogger<AuthService> logger,
+    IQueueAutoFillService? queueAutoFill = null,
+    IValidator<DerivePasswordVerifierRequest>? deriveVerifierValidator = null,
+    IValidator<LoginRequest>? loginValidator = null,
+    IValidator<LoginSchemeRequest>? loginSchemeValidator = null,
+    IValidator<ConfirmEmailRequest>? confirmEmailValidator = null)
     : IAuthService
 {
     public async Task<Guid> RegisterStudentAsync(RegisterStudentRequest request, CancellationToken cancellationToken = default)
@@ -53,13 +59,22 @@ public class AuthService(
         }
 
         var studentId = Guid.NewGuid();
-        var accountResult = await identityService.CreateAccountAsync(
-            studentId,
-            request.Email,
-            request.Password,
-            [Roles.Student],
-            emailConfirmed: false,
-            cancellationToken);
+        var accountResult = request.ClientSalt is { } clientSalt
+            ? await identityService.CreateAccountAsync(
+                studentId,
+                request.Email,
+                request.Password,
+                clientSalt,
+                [Roles.Student],
+                emailConfirmed: false,
+                cancellationToken)
+            : await identityService.CreateAccountAsync(
+                studentId,
+                request.Email,
+                request.Password,
+                [Roles.Student],
+                emailConfirmed: false,
+                cancellationToken);
 
         if (!accountResult.Succeeded)
         {
@@ -106,36 +121,48 @@ public class AuthService(
 
     public async Task ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken = default)
     {
+        await (confirmEmailValidator ?? new ConfirmEmailRequestValidator()).ValidateAndThrowAsync(request, cancellationToken);
         if (!await identityService.ConfirmEmailAsync(request.Email, request.Code))
             throw new ForbiddenException("Invalid or expired confirmation code.", "auth.invalid_confirmation_code");
 
         // Активируем профиль студента — теперь он виден в рейтинге и не подлежит очистке.
         var account = await identityService.FindByEmailAsync(request.Email);
         if (account is not null)
-        {
-            var student = await db.Students.FindAsync([account.Id], cancellationToken);
-            if (student is { IsActive: false })
-            {
-                student.IsActive = true;
-                await db.SaveChangesAsync(cancellationToken);
-                try
-                {
-                    var subjectIds = await db.GroupSubjects
-                        .Where(gs => gs.GroupId == student.GroupId)
-                        .Select(gs => gs.SubjectId)
-                        .ToListAsync(cancellationToken);
+            await ActivateStudentAsync(account.Id, cancellationToken);
+    }
 
-                    foreach (var subjectId in subjectIds)
-                    {
-                        resultsCacheService.Invalidate(subjectId);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Failed to invalidate cache");
-                }
+    /// <summary>
+    /// Первая активация студента после подтверждения почты (кодом или сбросом пароля): профиль попадает
+    /// в таблицы результатов, а сам студент — в уже созданные авто-очереди своей группы.
+    /// </summary>
+    private async Task ActivateStudentAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var student = await db.Students.FindAsync([accountId], cancellationToken);
+        if (student is not { IsActive: false })
+            return;
+
+        student.IsActive = true;
+        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            var subjectIds = await db.GroupSubjects
+                .Where(gs => gs.GroupId == student.GroupId)
+                .Select(gs => gs.SubjectId)
+                .ToListAsync(cancellationToken);
+
+            foreach (var subjectId in subjectIds)
+            {
+                resultsCacheService.Invalidate(subjectId);
             }
         }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to invalidate cache");
+        }
+
+        // Подтвердился после создания авто-очереди своей группы — встаёт в неё сам.
+        if (queueAutoFill is not null)
+            await queueAutoFill.EnrollAsync(student.Id, cancellationToken);
     }
 
     public async Task ResendConfirmationAsync(ResendConfirmationRequest request, CancellationToken cancellationToken = default)
@@ -150,13 +177,36 @@ public class AuthService(
 
         var account = await identityService.FindByEmailAsync(request.Email);
         var template = emailTemplates.Render(EmailTemplateKind.Confirmation,
-            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code);
+            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code, request.Email);
         await emailSender.SendAsync(request.Email, template.Subject, template.HtmlBody, cancellationToken);
+    }
+
+    public async Task<LoginSchemeResponse> GetLoginSchemeAsync(LoginSchemeRequest request, CancellationToken cancellationToken = default)
+    {
+        await (loginSchemeValidator ?? new LoginSchemeRequestValidator()).ValidateAndThrowAsync(request, cancellationToken);
+        return await identityService.GetLoginSchemeAsync(request.Email.Trim(), cancellationToken);
+    }
+
+    public DerivePasswordVerifierResponse DeriveVerifier(DerivePasswordVerifierRequest request)
+    {
+        (deriveVerifierValidator ?? new DerivePasswordVerifierRequestValidator()).ValidateAndThrow(request);
+        var salt = string.IsNullOrWhiteSpace(request.Salt) ? PasswordPreHash.GenerateSalt() : request.Salt.Trim();
+        var verifier = PasswordPreHash.DeriveVerifier(request.Password, salt);
+        return new DerivePasswordVerifierResponse(
+            verifier,
+            salt,
+            PasswordPreHash.AlgorithmName,
+            PasswordPreHash.DomainPrefix,
+            PasswordPreHash.Iterations,
+            PasswordPreHash.KeyBytes);
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
-        var result = await identityService.ValidateCredentialsAsync(request.Email, request.Password);
+        await (loginValidator ?? new LoginRequestValidator()).ValidateAndThrowAsync(request, cancellationToken);
+        var result = request.MigratedPassword is not null && request.MigratedSalt is not null
+            ? await identityService.ValidateCredentialsAsync(request.Email, request.Password, request.MigratedPassword, request.MigratedSalt)
+            : await identityService.ValidateCredentialsAsync(request.Email, request.Password);
 
         return result.Status switch
         {
@@ -252,7 +302,7 @@ public class AuthService(
 
         var account = await identityService.FindByEmailAsync(request.Email);
         var template = emailTemplates.Render(EmailTemplateKind.PasswordReset,
-            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code);
+            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code, request.Email);
         await emailSender.SendAsync(request.Email, template.Subject, template.HtmlBody, cancellationToken);
     }
 
@@ -260,14 +310,23 @@ public class AuthService(
     {
         await resetPasswordValidator.ValidateAndThrowAsync(request, cancellationToken);
 
-        var result = await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword);
+        // Сброс по коду из письма подтверждает почту. Запоминаем, была ли она подтверждена до него:
+        // только тогда студента нужно активировать (деактивированного преподавателем сброс не возвращает).
+        var before = await identityService.FindByEmailAsync(request.Email);
+        var result = request.ClientSalt is { } clientSalt
+            ? await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword, clientSalt)
+            : await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword);
         if (!result.Succeeded)
             throw new ForbiddenException("Invalid or expired reset code, or the password does not meet requirements.", "auth.invalid_reset_code");
 
         // Смена пароля обесценивает все ранее выданные refresh-токены (защита при компрометации).
         var account = await identityService.FindByEmailAsync(request.Email);
         if (account is not null)
+        {
             await refreshTokenService.RevokeAllAsync(account.Id, cancellationToken);
+            if (before is { EmailConfirmed: false })
+                await ActivateStudentAsync(account.Id, cancellationToken);
+        }
     }
 
     private async Task SendConfirmationCodeAsync(string email, CancellationToken cancellationToken)
@@ -278,7 +337,7 @@ public class AuthService(
 
         var account = await identityService.FindByEmailAsync(email);
         var template = emailTemplates.Render(EmailTemplateKind.Confirmation,
-            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code);
+            account is null ? CurrentSupportedCulture() : await GetRecipientCultureAsync(account.Id), code, email);
         await emailSender.SendAsync(email, template.Subject, template.HtmlBody, cancellationToken);
     }
 

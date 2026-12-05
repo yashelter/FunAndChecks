@@ -111,6 +111,9 @@
   <data name="ResetPassword_SubmitButton" xml:space="preserve"><value>Сбросить пароль</value></data>
   <data name="ResetPassword_BackToLogin" xml:space="preserve"><value>Ко входу</value></data>
   <data name="ResetPassword_Subtitle" xml:space="preserve"><value>Введите код из письма и новый пароль.</value></data>
+  <data name="ResetPassword_ResendButton" xml:space="preserve"><value>Отправить код повторно</value></data>
+  <data name="ResetPassword_ResendNoEmail" xml:space="preserve"><value>Укажите email, чтобы отправить код повторно</value></data>
+  <data name="ResetPassword_ResendSuccess" xml:space="preserve"><value>Если аккаунт существует, новый код сброса отправлен.</value></data>
 
   <!-- ==================== Errors / API ==================== -->
   <data name="Error_TooManyRequests" xml:space="preserve"><value>Слишком много запросов. Попробуйте позже.</value></data>
@@ -329,9 +332,14 @@
   <data name="QueueDetails_LoadError" xml:space="preserve"><value>Не удалось загрузить данные очереди.</value></data>
   <data name="QueueDetails_LoadErrorPrefix" xml:space="preserve"><value>Ошибка загрузки очереди: {0}</value></data>
   <data name="QueueDetails_WorkTitle" xml:space="preserve"><value>Работа со студентом</value></data>
+  <data name="QueueDetails_SettingsChangedBy" xml:space="preserve"><value>Настройки очереди изменены: {0}</value></data>
+  <data name="QueueDetails_RegistrationNowOpen" xml:space="preserve"><value>Запись открыта — студенты могут встать в очередь.</value></data>
+  <data name="QueueDetails_RegistrationNowClosed" xml:space="preserve"><value>Запись закрыта — студенты больше не могут встать в очередь.</value></data>
+  <data name="StudentQueues_RegistrationNowOpen" xml:space="preserve"><value>Запись в {0} открыта — вы можете встать в очередь.</value></data>
+  <data name="StudentQueues_RegistrationNowClosed" xml:space="preserve"><value>Запись в {0} закрыта — вы больше не можете встать в очередь.</value></data>
 
   <!-- ==================== Student Grading (extra) ==================== -->
-  <data name="Grading_SearchLabel" xml:space="preserve"><value>Поиск студента по фамилии</value></data>
+  <data name="Grading_SearchLabel" xml:space="preserve"><value>Поиск по имени или email</value></data>
   <data name="Grading_SelectSubjectHint" xml:space="preserve"><value>Выберите предмет, чтобы увидеть студентов и выставлять оценки.</value></data>
   <data name="Grading_NoStudents" xml:space="preserve"><value>Студенты не найдены.</value></data>
   <data name="Grading_SelectSubjectFirst" xml:space="preserve"><value>Сначала выберите предмет.</value></data>
@@ -340,19 +348,70 @@
   <data name="StudentGrading_ProfileUpdated" xml:space="preserve"><value>Профиль успешно обновлён.</value></data>
 
   <!-- ==================== Admin Management (extra) ==================== -->
-  <data name="AdminMgmt_CreateTitle" xml:space="preserve"><value>Создать администратора</value></data>
-  <data name="AdminMgmt_ColorLabel" xml:space="preserve"><value>Цвет #RRGGBB</value></data>
+  <data name="AdminMgmt_ColorLabel" xml:space="preserve"><value>Цвет</value></data>
   <data name="AdminMgmt_LetterLabel" xml:space="preserve"><value>Буква-метка</value></data>
-  <data name="AdminMgmt_ListTitle" xml:space="preserve"><value>Список</value></data>
+  <data name="AdminMgmt_ReviewerIcon" xml:space="preserve"><value>Картинка для отметки</value></data>
+  <data name="AdminMgmt_ReviewerIconHint" xml:space="preserve"><value>Заменяет букву в таблице результатов на сайте.</value></data>
+  <data name="AdminMgmt_ReviewerIconUpload" xml:space="preserve"><value>Загрузить картинку</value></data>
+  <data name="AdminMgmt_ReviewerIconReplace" xml:space="preserve"><value>Заменить картинку</value></data>
+  <data name="AdminMgmt_ReviewerIconDeleteName" xml:space="preserve"><value>картинка для отметки</value></data>
   <data name="AdminMgmt_RestrictionsTitle" xml:space="preserve"><value>Ограничения: {0} {1}</value></data>
   <data name="AdminMgmt_SubjectsTitle" xml:space="preserve"><value>Предметы</value></data>
   <data name="AdminMgmt_GroupsTitle" xml:space="preserve"><value>Группы</value></data>
-  <data name="AdminMgmt_Restricted" xml:space="preserve"><value>(запрет)</value></data>
-  <data name="AdminMgmt_EmailPasswordRequired" xml:space="preserve"><value>Укажите email и пароль.</value></data>
   <data name="AdminMgmt_Created" xml:space="preserve"><value>Администратор создан.</value></data>
-  <data name="AdminMgmt_DeleteTitle" xml:space="preserve"><value>Удаление администратора</value></data>
-  <data name="AdminMgmt_DeleteConfirm" xml:space="preserve"><value>Удалить администратора {0} {1}?</value></data>
   <data name="AdminMgmt_Deleted" xml:space="preserve"><value>Администратор удалён.</value></data>
+  <data name="AdminMgmt_Eyebrow" xml:space="preserve"><value>Команда</value></data>
+  <data name="AdminMgmt_ListCount" xml:space="preserve"><value>Администраторы · {0}</value></data>
+  <data name="AdminMgmt_NewAdmin" xml:space="preserve"><value>Новый администратор</value></data>
+  <data name="AdminMgmt_CancelCreateTitle" xml:space="preserve"><value>Не создавать администратора?</value></data>
+  <data name="AdminMgmt_CancelCreateText" xml:space="preserve"><value>Введённые данные не сохранятся.</value></data>
+  <data name="AdminMgmt_CancelCreateConfirm" xml:space="preserve"><value>Не создавать</value></data>
+  <data name="AdminMgmt_CloseDialog" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="AdminMgmt_LoadFailed" xml:space="preserve"><value>Не удалось загрузить администраторов.</value></data>
+  <data name="AdminMgmt_Retry" xml:space="preserve"><value>Повторить</value></data>
+  <data name="AdminMgmt_SearchLabel" xml:space="preserve"><value>Поиск по имени или email</value></data>
+  <data name="AdminMgmt_YouBadge" xml:space="preserve"><value>Вы</value></data>
+  <data name="AdminMgmt_NoMatches" xml:space="preserve"><value>Никого не нашлось.</value></data>
+  <data name="AdminMgmt_SelectHint" xml:space="preserve"><value>Выберите администратора слева, чтобы изменить его данные.</value></data>
+  <data name="AdminMgmt_OpenProfile" xml:space="preserve"><value>Открыть профиль</value></data>
+  <data name="AdminMgmt_ProfileSection" xml:space="preserve"><value>Профиль</value></data>
+  <data name="AdminMgmt_ProfileHint" xml:space="preserve"><value>Имя, буква и цвет видны в таблицах результатов, истории и очередях.</value></data>
+  <data name="AdminMgmt_AccountSection" xml:space="preserve"><value>Вход и роль</value></data>
+  <data name="AdminMgmt_AccountHint" xml:space="preserve"><value>Смена почты, пароля или роли завершает сеансы администратора: ему нужно будет войти заново.</value></data>
+  <data name="AdminMgmt_NewPasswordLabel" xml:space="preserve"><value>Новый пароль</value></data>
+  <data name="AdminMgmt_NewPasswordHint" xml:space="preserve"><value>Оставьте пустым, чтобы не менять</value></data>
+  <data name="AdminMgmt_ShowPassword" xml:space="preserve"><value>Показать пароль</value></data>
+  <data name="AdminMgmt_SuperAdminHint" xml:space="preserve"><value>Полный доступ ко всем предметам и группам, администраторам, бэкапам и статистике.</value></data>
+  <data name="AdminMgmt_SelfSuperAdminHint" xml:space="preserve"><value>Нельзя снять роль суперадмина с самого себя.</value></data>
+  <data name="AdminMgmt_UnsavedHint" xml:space="preserve"><value>Есть несохранённые изменения</value></data>
+  <data name="AdminMgmt_NoChanges" xml:space="preserve"><value>Изменений нет</value></data>
+  <data name="AdminMgmt_Revert" xml:space="preserve"><value>Отменить изменения</value></data>
+  <data name="AdminMgmt_Saving" xml:space="preserve"><value>Сохранение…</value></data>
+  <data name="AdminMgmt_AccessSuperAdmin" xml:space="preserve"><value>У супер-админа есть все разрешения. Личное скрытие и ограничения групп действуют.</value></data>
+  <data name="AdminMgmt_AccessSummary" xml:space="preserve"><value>Разрешено предметов: {0} из {1} · запрещено групп: {2}</value></data>
+  <data name="AdminMgmt_AccessLoadFailed" xml:space="preserve"><value>Не удалось загрузить сводку доступа.</value></data>
+  <data name="AdminMgmt_AccessConfigure" xml:space="preserve"><value>Настроить доступ</value></data>
+  <data name="AdminMgmt_DangerSection" xml:space="preserve"><value>Удаление</value></data>
+  <data name="AdminMgmt_DeleteHint" xml:space="preserve"><value>Удалить можно только администратора, который ещё не отмечал сдачи и оценки.</value></data>
+  <data name="AdminMgmt_DeleteButton" xml:space="preserve"><value>Удалить администратора</value></data>
+  <data name="AdminMgmt_Required" xml:space="preserve"><value>Обязательное поле</value></data>
+  <data name="AdminMgmt_EmailInvalid" xml:space="preserve"><value>Введите корректный email</value></data>
+  <data name="AdminMgmt_PasswordTooShort" xml:space="preserve"><value>Не короче {0} символов</value></data>
+  <data name="AdminMgmt_LetterHint" xml:space="preserve"><value>До 8 символов, видна в ячейках результатов</value></data>
+  <data name="AdminMgmt_Preview" xml:space="preserve"><value>Так это будет выглядеть</value></data>
+  <data name="AdminMgmt_ColorReset" xml:space="preserve"><value>Без цвета</value></data>
+  <data name="AdminMgmt_WheelLabel" xml:space="preserve"><value>Оттенок и насыщенность</value></data>
+  <data name="AdminMgmt_BrightnessLabel" xml:space="preserve"><value>Яркость</value></data>
+  <data name="AdminMgmt_QuickColors" xml:space="preserve"><value>Быстрые цвета</value></data>
+  <data name="AdminMgmt_CreateHint" xml:space="preserve"><value>Учётная запись сразу готова к работе: подтверждать почту не нужно. Передайте пароль администратору сами.</value></data>
+  <data name="AdminMgmt_GeneratePassword" xml:space="preserve"><value>Сгенерировать</value></data>
+  <data name="AdminMgmt_Creating" xml:space="preserve"><value>Создание…</value></data>
+  <data name="AdminMgmt_CreateButton" xml:space="preserve"><value>Создать администратора</value></data>
+  <data name="AdminMgmt_FixErrors" xml:space="preserve"><value>Проверьте выделенные поля.</value></data>
+  <data name="AdminMgmt_UnsavedTitle" xml:space="preserve"><value>Несохранённые изменения</value></data>
+  <data name="AdminMgmt_UnsavedText" xml:space="preserve"><value>Изменения для {0} не сохранены. Отменить их?</value></data>
+  <data name="Error_AdminCannotDemoteSelf" xml:space="preserve"><value>Нельзя снять роль суперадмина с самого себя.</value></data>
+  <data name="Error_AdminLastSuperAdmin" xml:space="preserve"><value>Должен остаться хотя бы один суперадмин.</value></data>
 
   <!-- ==================== Maintenance (extra) ==================== -->
   <data name="Maintenance_Intro" xml:space="preserve"><value>Управление сущностями (создание, изменение, удаление) — на странице «Управление».</value></data>
@@ -433,8 +492,8 @@
   <data name="Error_EmailNotConfirmed" xml:space="preserve"><value>Email не подтверждён. Проверьте почту — там код подтверждения.</value></data>
   <data name="Error_AccountLocked" xml:space="preserve"><value>Аккаунт временно заблокирован из-за слишком частых неудачных попыток. Попробуйте позже.</value></data>
   <data name="Error_InvalidCredentials" xml:space="preserve"><value>Неверный email или пароль.</value></data>
-  <data name="Error_InvalidResetCode" xml:space="preserve"><value>Код сброса неверен или истёк, либо пароль не соответствует требованиям.</value></data>
-  <data name="Error_InvalidConfirmationCode" xml:space="preserve"><value>Код подтверждения неверен или истёк.</value></data>
+  <data name="Error_InvalidResetCode" xml:space="preserve"><value>Код сброса неверен, истёк или исчерпаны попытки, либо пароль не соответствует требованиям.</value></data>
+  <data name="Error_InvalidConfirmationCode" xml:space="preserve"><value>Код подтверждения неверен, истёк или исчерпаны попытки.</value></data>
   <data name="Error_MethodNotAllowed" xml:space="preserve"><value>Этот метод запроса не поддерживается.</value></data>
   <data name="Error_GenericRequestFailed" xml:space="preserve"><value>Не удалось выполнить запрос.</value></data>
   <data name="Error_Internal" xml:space="preserve"><value>Произошла непредвиденная ошибка сервера.</value></data>
@@ -512,7 +571,7 @@
   <data name="Maintenance_BackupNotFound" xml:space="preserve"><value>Этого бэкапа больше нет на сервере. Обновите список.</value></data>
   <data name="Maintenance_BackupInvalidName" xml:space="preserve"><value>Недопустимое имя файла бэкапа.</value></data>
   <data name="ProfileError_ProfileNotFound" xml:space="preserve"><value>Профиль недоступен.</value></data>
-  <data name="ProfileError_PinsInvalid" xml:space="preserve"><value>Выберите до трёх собственных действующих наград.</value></data>
+  <data name="ProfileError_ActiveAwardInvalid" xml:space="preserve"><value>Выберите одну из своих действующих наград.</value></data>
   <data name="ProfileError_UrlInvalid" xml:space="preserve"><value>Укажите HTTPS-ссылку; для GitHub используйте github.com.</value></data>
   <data name="ProfileError_Archived" xml:space="preserve"><value>Это достижение находится в архиве и недоступно для выдачи.</value></data>
   <data name="ProfileError_AlreadyAwarded" xml:space="preserve"><value>У пользователя уже есть это достижение.</value></data>
@@ -538,7 +597,7 @@
   <data name="Dialog_ColorSaturationBrightness" xml:space="preserve"><value>Насыщенность и яркость</value></data>
   <data name="Monitoring_Title" xml:space="preserve"><value>Мониторинг</value></data>
   <data name="Monitoring_Opening" xml:space="preserve"><value>Открываем метрики и логи…</value></data>
-  <data name="Monitoring_SuperAdminOnly" xml:space="preserve"><value>Мониторинг доступен только суперадминистраторам.</value></data>
+  <data name="Monitoring_SuperAdminOnly" xml:space="preserve"><value>Нет права просматривать мониторинг.</value></data>
   <data name="Monitoring_Disabled" xml:space="preserve"><value>Мониторинг не включён на этом сервере.</value></data>
   <data name="Monitoring_Retry" xml:space="preserve"><value>Повторить</value></data>
   <data name="Dialog_Undo" xml:space="preserve"><value>Отменить</value></data>
@@ -565,6 +624,21 @@
   <data name="Dashboard_AttendanceUnmarked" xml:space="preserve"><value>Не отмечено: {0}</value></data>
   <data name="Dashboard_TotalPoints" xml:space="preserve"><value>Σ</value></data>
   <data name="Grading_ManageAccounts" xml:space="preserve"><value>Управление аккаунтами</value></data>
+  <data name="Grading_Accounts" xml:space="preserve"><value>Аккаунты</value></data>
+  <data name="Grading_AcceptedTasks" xml:space="preserve"><value>Принято заданий</value></data>
+  <data name="Grading_Actions" xml:space="preserve"><value>Действия</value></data>
+  <data name="Grading_ReworkFilter" xml:space="preserve"><value>С доработкой · {0}</value></data>
+  <data name="Grading_ReworkCount" xml:space="preserve"><value>{0} на доработке</value></data>
+  <data name="Grading_Found" xml:space="preserve"><value>Найдено: {0}</value></data>
+  <data name="Grading_AccountStatus" xml:space="preserve"><value>Статус аккаунта</value></data>
+  <data name="Grading_AllAccounts" xml:space="preserve"><value>Все аккаунты</value></data>
+  <data name="Grading_AccountActive" xml:space="preserve"><value>Активен</value></data>
+  <data name="Grading_AccountPending" xml:space="preserve"><value>Почта не подтверждена</value></data>
+  <data name="Grading_AccountNoProfile" xml:space="preserve"><value>Без профиля студента</value></data>
+  <data name="Grading_AccountInactive" xml:space="preserve"><value>Неактивен</value></data>
+  <data name="Grading_LoadingAccounts" xml:space="preserve"><value>Загрузка аккаунтов</value></data>
+  <data name="Grading_NoAccounts" xml:space="preserve"><value>Пользователи не найдены</value></data>
+  <data name="Grading_AccountRange" xml:space="preserve"><value>{0}–{1} из {2}</value></data>
   <data name="Grading_Progress" xml:space="preserve"><value>зачтено {0}/{1}</value></data>
   <data name="Grading_ProgressWithRework" xml:space="preserve"><value>зачтено {0}/{1}, на доработке {2}</value></data>
   <data name="Attendance_RollCallTitle" xml:space="preserve"><value>Перекличка · посещаемость</value></data>
@@ -624,7 +698,7 @@
   <data name="Management_TaskSetCreated" xml:space="preserve"><value>Создано задач: {0}, пропущено существующих: {1}</value></data>
   <data name="Management_InvalidDate" xml:space="preserve"><value>Введите дату и время в формате {0}.</value></data>
   <data name="StudentQueues_MyPlace" xml:space="preserve"><value>Ваше место: {0} из {1}</value></data>
-  <data name="StudentQueues_OrderHint" xml:space="preserve"><value>Порядок: больше баллов — раньше, при равенстве — кто раньше записался.</value></data>
+  <data name="StudentQueues_OrderHint" xml:space="preserve"><value>Порядок: больше баллов — раньше, при равенстве — кто раньше записался. Если преподаватель задал порог опоздания, опоздавшие ждут после пришедших вовремя. Вставшие повторно — после всех, кто в первом круге.</value></data>
   <data name="StudentQueues_Leave" xml:space="preserve"><value>Выйти из очереди</value></data>
   <data name="StudentQueues_Left" xml:space="preserve"><value>Вы вышли из очереди</value></data>
   <data name="StudentStatus_Title" xml:space="preserve"><value>Где вы сейчас</value></data>
@@ -700,7 +774,7 @@
   <data name="Login_SharedComputerHint" xml:space="preserve"><value>Вход пропадёт, когда вкладка закроется; в новой вкладке нужно будет войти снова.</value></data>
   <data name="Dialog_GradeNotSaved" xml:space="preserve"><value>Оценка не сохранилась. Исправьте её или очистите поле и повторите.</value></data>
   <data name="StudentQueues_LeaveTitle" xml:space="preserve"><value>Выйти из очереди?</value></data>
-  <data name="StudentQueues_LeaveText" xml:space="preserve"><value>Место будет потеряно: при повторной записи вы встанете по баллам и новому времени записи.</value></data>
+  <data name="StudentQueues_LeaveText" xml:space="preserve"><value>Место будет потеряно: при повторной записи вы встанете по баллам и новому времени записи. Если это повторный круг, прошлый результат останется.</value></data>
   <data name="Dialog_TabAchievements" xml:space="preserve"><value>Достижения</value></data>
   <data name="TaskGroup_None" xml:space="preserve"><value>Без группы</value></data>
   <data name="TaskGroup_Progress" xml:space="preserve"><value>принято {0}/{1} · {2}/{3} б.</value></data>
@@ -750,6 +824,8 @@
   <data name="Maintenance_RestoreErrorTools" xml:space="preserve"><value>На сервере недоступны утилиты PostgreSQL (pg_restore, psql). Данные не изменены.</value></data>
   <data name="Maintenance_RestoreErrorDatabase" xml:space="preserve"><value>Не удалось восстановить базу: транзакция откачена, данные не изменены.</value></data>
   <data name="Maintenance_RestoreErrorMigration" xml:space="preserve"><value>База восстановлена, но обновить её схему не удалось. Проверьте логи сервера; бэкап предыдущего состояния есть в списке.</value></data>
+  <data name="Maintenance_RestoreErrorMigrationRolledBack" xml:space="preserve"><value>Бэкап восстановлен, но обновить его схему не удалось, поэтому прежнее состояние возвращено автоматически. Проверьте логи сервера.</value></data>
+  <data name="Maintenance_RestoreErrorRollbackFailed" xml:space="preserve"><value>Не удалось обновить схему восстановленной базы, и автоматический откат тоже не удался. Сервис остаётся в техническом режиме: проверьте логи сервера и перезапустите его после исправления базы.</value></data>
   <data name="Maintenance_RestoreErrorGeneric" xml:space="preserve"><value>Восстановление не удалось. Проверьте логи сервера.</value></data>
   <data name="Maintenance_RestoreWarningNoAttachments" xml:space="preserve"><value>У бэкапа нет архива вложений: файлы форума оставлены как есть.</value></data>
   <data name="Maintenance_RestoreWarningAttachments" xml:space="preserve"><value>База восстановлена, но вложения форума восстановить не удалось. Проверьте логи сервера.</value></data>
@@ -796,4 +872,252 @@
   <data name="Error_InvalidCurrentPassword" xml:space="preserve"><value>Текущий пароль указан неверно.</value></data>
   <data name="Login_PrivacyConsentDecline" xml:space="preserve"><value>Не принимаю, выйти</value></data>
   <data name="Dialog_FinishAndNextShort" xml:space="preserve"><value>Далее</value></data>
+  <data name="Nav_Variants" xml:space="preserve"><value>Варианты</value></data>
+  <data name="Variants_Subtitle" xml:space="preserve"><value>Пулы вариантов предмета: студенты разбирают их — кто первый, того и вариант; вы можете выдать любой вариант сами.</value></data>
+  <data name="Variants_NewSet" xml:space="preserve"><value>Новый набор</value></data>
+  <data name="Variants_EditSet" xml:space="preserve"><value>Изменить набор</value></data>
+  <data name="Variants_DeleteSet" xml:space="preserve"><value>Удалить набор</value></data>
+  <data name="Variants_DeleteSetConfirm" xml:space="preserve"><value>Удалить набор «{0}» со всеми вариантами и выдачами?</value></data>
+  <data name="Variants_Empty" xml:space="preserve"><value>В предмете пока нет наборов вариантов</value></data>
+  <data name="Variants_EmptyHint" xml:space="preserve"><value>Создайте набор: например «ЛР 1–4» с вариантами 1–30.</value></data>
+  <data name="Variants_SetName" xml:space="preserve"><value>Название набора</value></data>
+  <data name="Variants_Uniqueness" xml:space="preserve"><value>Повторы</value></data>
+  <data name="Variants_UniqAllowRepeats" xml:space="preserve"><value>Повторы разрешены</value></data>
+  <data name="Variants_UniqSubject" xml:space="preserve"><value>Уникален в предмете</value></data>
+  <data name="Variants_UniqGroup" xml:space="preserve"><value>Уникален в группе</value></data>
+  <data name="Variants_UniqAllowRepeatsHint" xml:space="preserve"><value>Один вариант могут взять сколько угодно студентов.</value></data>
+  <data name="Variants_UniqSubjectHint" xml:space="preserve"><value>Вариант достаётся одному студенту во всём предмете.</value></data>
+  <data name="Variants_UniqGroupHint" xml:space="preserve"><value>Вариант достаётся одному студенту в каждой группе.</value></data>
+  <data name="Variants_ClaimsOpen" xml:space="preserve"><value>Студенты выбирают варианты сами</value></data>
+  <data name="Variants_DeadlineDate" xml:space="preserve"><value>Выбор до (дата)</value></data>
+  <data name="Variants_DeadlineTime" xml:space="preserve"><value>Время, по Москве</value></data>
+  <data name="Variants_DeadlineHint" xml:space="preserve"><value>Оставьте дату пустой, чтобы закрыть выбор вручную. После срока варианты назначает только преподаватель.</value></data>
+  <data name="Variants_RangeFrom" xml:space="preserve"><value>Номера с</value></data>
+  <data name="Variants_RangeTo" xml:space="preserve"><value>по</value></data>
+  <data name="Variants_RangeHint" xml:space="preserve"><value>Заполняет пул сразу, не больше {0} вариантов. Оставьте пустым, чтобы добавить позже.</value></data>
+  <data name="Variants_StatusOpen" xml:space="preserve"><value>Выбор открыт</value></data>
+  <data name="Variants_StatusOpenUntil" xml:space="preserve"><value>Выбор открыт до {0} (МСК)</value></data>
+  <data name="Variants_StatusClosed" xml:space="preserve"><value>Выбор закрыт</value></data>
+  <data name="Variants_StatusExpired" xml:space="preserve"><value>Срок {0} прошёл</value></data>
+  <data name="Variants_Open" xml:space="preserve"><value>Открыть выбор</value></data>
+  <data name="Variants_Close" xml:space="preserve"><value>Закрыть выбор</value></data>
+  <data name="Variants_TabPool" xml:space="preserve"><value>Варианты ({0})</value></data>
+  <data name="Variants_TabStudents" xml:space="preserve"><value>Студенты ({0}/{1})</value></data>
+  <data name="Variants_ColNumber" xml:space="preserve"><value>№</value></data>
+  <data name="Variants_ColTitle" xml:space="preserve"><value>Название</value></data>
+  <data name="Variants_ColDescription" xml:space="preserve"><value>Описание</value></data>
+  <data name="Variants_ColAssigned" xml:space="preserve"><value>Выдан</value></data>
+  <data name="Variants_AddRange" xml:space="preserve"><value>Добавить номера</value></data>
+  <data name="Variants_AddOne" xml:space="preserve"><value>Добавить вариант</value></data>
+  <data name="Variants_Number" xml:space="preserve"><value>Номер</value></data>
+  <data name="Variants_EditVariant" xml:space="preserve"><value>Вариант {0}</value></data>
+  <data name="Variants_NewVariant" xml:space="preserve"><value>Новый вариант</value></data>
+  <data name="Variants_DeleteVariantConfirm" xml:space="preserve"><value>вариант {0}</value></data>
+  <data name="Variants_RangeAdded" xml:space="preserve"><value>Добавлено вариантов: {0}</value></data>
+  <data name="Variants_PoolEmpty" xml:space="preserve"><value>Пул пуст: добавьте номера вариантов.</value></data>
+  <data name="Variants_ColStudent" xml:space="preserve"><value>Студент</value></data>
+  <data name="Variants_ColVariant" xml:space="preserve"><value>Вариант</value></data>
+  <data name="Variants_AllGroups" xml:space="preserve"><value>Все группы</value></data>
+  <data name="Variants_Search" xml:space="preserve"><value>Поиск по фамилии</value></data>
+  <data name="Variants_OnlyWithout" xml:space="preserve"><value>Без варианта</value></data>
+  <data name="Variants_NotAssigned" xml:space="preserve"><value>— не выдан —</value></data>
+  <data name="Variants_TakenMark" xml:space="preserve"><value>{0} · занят</value></data>
+  <data name="Variants_SelfClaimed" xml:space="preserve"><value>выбрал сам</value></data>
+  <data name="Variants_ByTeacher" xml:space="preserve"><value>выдал преподаватель</value></data>
+  <data name="Variants_Assigned" xml:space="preserve"><value>Выдан вариант {0}</value></data>
+  <data name="Variants_Unassigned" xml:space="preserve"><value>Вариант снят</value></data>
+  <data name="Variants_NoStudents" xml:space="preserve"><value>Нет студентов связанных групп</value></data>
+  <data name="Variants_ColumnHeader" xml:space="preserve"><value>Вар.: {0}</value></data>
+  <data name="Variants_StudentPanelEmpty" xml:space="preserve"><value>В предмете нет наборов вариантов.</value></data>
+  <data name="Variants_StudentPanelHint" xml:space="preserve"><value>Преподаватель может выдать любой вариант: правила повторов и срок на него не действуют.</value></data>
+  <data name="Dialog_TabVariants" xml:space="preserve"><value>Варианты</value></data>
+  <data name="MyVariants_Subtitle" xml:space="preserve"><value>Выберите вариант: кто первый — того и вариант. Выбор окончательный — поменять его может только преподаватель.</value></data>
+  <data name="MyVariants_Empty" xml:space="preserve"><value>В этом предмете нет наборов вариантов</value></data>
+  <data name="MyVariants_EmptyHint" xml:space="preserve"><value>Когда преподаватель откроет выбор вариантов, он появится здесь.</value></data>
+  <data name="MyVariants_Yours" xml:space="preserve"><value>Ваш вариант</value></data>
+  <data name="MyVariants_ChosenByYou" xml:space="preserve"><value>Вы выбрали сами</value></data>
+  <data name="MyVariants_AssignedByTeacher" xml:space="preserve"><value>Выдал преподаватель</value></data>
+  <data name="MyVariants_Take" xml:space="preserve"><value>Взять</value></data>
+  <data name="MyVariants_TakeTitle" xml:space="preserve"><value>Взять вариант {0}?</value></data>
+  <data name="MyVariants_TakeText" xml:space="preserve"><value>Выбор окончательный: поменять вариант потом сможет только преподаватель.</value></data>
+  <data name="MyVariants_Taken" xml:space="preserve"><value>Занят</value></data>
+  <data name="MyVariants_Claimed" xml:space="preserve"><value>Вариант {0} закреплён за вами</value></data>
+  <data name="MyVariants_ClosedNoVariant" xml:space="preserve"><value>Выбор закрыт. Вариант назначит преподаватель.</value></data>
+  <data name="MyVariants_AllTaken" xml:space="preserve"><value>Все варианты заняты. Обратитесь к преподавателю.</value></data>
+  <data name="MyVariants_Refresh" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Error_VariantClaimsClosed" xml:space="preserve"><value>Выбор закрыт: назначить вариант теперь может только преподаватель.</value></data>
+  <data name="Error_VariantAlreadyChosen" xml:space="preserve"><value>У вас уже есть вариант в этом наборе.</value></data>
+  <data name="Error_VariantTaken" xml:space="preserve"><value>Этот вариант только что заняли. Выберите другой.</value></data>
+  <data name="Error_VariantInUse" xml:space="preserve"><value>Вариант выдан студентам: сначала снимите его.</value></data>
+  <data name="Error_VariantNumberTaken" xml:space="preserve"><value>Вариант {0} уже есть в этом наборе.</value></data>
+  <data name="Error_VariantNotFound" xml:space="preserve"><value>Вариант не найден. Обновите страницу.</value></data>
+  <data name="Error_VariantSetNotFound" xml:space="preserve"><value>Набор вариантов не найден. Обновите страницу.</value></data>
+  <data name="Queue_RejoinBadge" xml:space="preserve"><value>повторно</value></data>
+  <data name="Queue_RoundHint" xml:space="preserve"><value>{0}-й круг, встал повторно в {1}</value></data>
+  <data name="Queue_PastRound" xml:space="preserve"><value>{0}-й круг</value></data>
+  <data name="StudentQueues_Rejoin" xml:space="preserve"><value>Встать повторно</value></data>
+  <data name="StudentQueues_RejoinTitle" xml:space="preserve"><value>Встать в очередь повторно?</value></data>
+  <data name="StudentQueues_RejoinText" xml:space="preserve"><value>Вы встанете в конец — после всех, кто ещё не сдавал. Прошлый результат останется в очереди.</value></data>
+  <data name="QueueDetails_SelfJoin" xml:space="preserve"><value>Самозапись студентов</value></data>
+  <data name="QueueDetails_SelfJoinHint" xml:space="preserve"><value>Студенты сами встают в очередь и встают повторно</value></data>
+  <data name="Error_QueueSelfJoinDisabled" xml:space="preserve"><value>В эту очередь нельзя встать самому: самозапись выключена, обратитесь к преподавателю.</value></data>
+  <data name="Halloween_SpiderLabel" xml:space="preserve"><value>Ткнуть паука</value></data>
+  <data name="Halloween_LanternLabel" xml:space="preserve"><value>Выпустить летучих мышей</value></data>
+  <data name="Winter_AriaLabel" xml:space="preserve"><value>Зимние украшения</value></data>
+  <data name="Winter_GarlandLabel" xml:space="preserve"><value>Переключить гирлянду</value></data>
+  <data name="Winter_SnowmanLabel" xml:space="preserve"><value>Устроить метель</value></data>
+  <data name="Winter_TreeLabel" xml:space="preserve"><value>Запустить новогодний салют</value></data>
+  <data name="Winter_SurpriseLabel" xml:space="preserve"><value>Поймать новогодний сюрприз</value></data>
+  <data name="Spring_AriaLabel" xml:space="preserve"><value>Весенние украшения</value></data>
+  <data name="Spring_BloomLabel" xml:space="preserve"><value>Распустить бутоны</value></data>
+  <data name="Spring_ButterflyLabel" xml:space="preserve"><value>Запустить бабочку</value></data>
+  <data name="Summer_AriaLabel" xml:space="preserve"><value>Летние украшения</value></data>
+  <data name="Summer_SunLabel" xml:space="preserve"><value>Добавить солнечных лучей</value></data>
+  <data name="Summer_BoatLabel" xml:space="preserve"><value>Пустить волну для кораблика</value></data>
+  <data name="Summer_BubbleLabel" xml:space="preserve"><value>Лопнуть мыльный пузырь</value></data>
+  <data name="Autumn_AriaLabel" xml:space="preserve"><value>Осенние украшения</value></data>
+  <data name="Autumn_HedgehogLabel" xml:space="preserve"><value>Пошуршать листьями с ёжиком</value></data>
+  <data name="Autumn_TeaLabel" xml:space="preserve"><value>Согреться тёплым чаем</value></data>
+  <data name="March8_AriaLabel" xml:space="preserve"><value>Украшения к 8 Марта</value></data>
+  <data name="March8_BouquetLabel" xml:space="preserve"><value>Распустить букет и запустить салют</value></data>
+  <data name="March8_HeartLabel" xml:space="preserve"><value>Подарить весеннее настроение</value></data>
+  <data name="May_AriaLabel" xml:space="preserve"><value>Украшения к майским каникулам</value></data>
+  <data name="May_BuntingLabel" xml:space="preserve"><value>Переключить флажки</value></data>
+  <data name="May_KiteLabel" xml:space="preserve"><value>Запустить воздушного змея</value></data>
+  <data name="May_CampfireLabel" xml:space="preserve"><value>Подбросить искр в костёр</value></data>
+  <data name="Winter_GarlandMode_chase" xml:space="preserve"><value>Бегущий огонь</value></data>
+  <data name="Winter_GarlandMode_twinkle" xml:space="preserve"><value>Мерцание</value></data>
+  <data name="Winter_GarlandMode_rainbow" xml:space="preserve"><value>Радуга</value></data>
+  <data name="Winter_GarlandMode_steady" xml:space="preserve"><value>Ровный свет</value></data>
+  <data name="Management_TabStatistics" xml:space="preserve"><value>Статистика</value></data>
+  <data name="Stats_Title" xml:space="preserve"><value>Статистика проверяющих</value></data>
+  <data name="Stats_Subtitle" xml:space="preserve"><value>Сколько попыток отметил каждый проверяющий и скольких студентов завершил в очереди.</value></data>
+  <data name="Stats_AllSubjects" xml:space="preserve"><value>Все предметы</value></data>
+  <data name="Stats_Reviewer" xml:space="preserve"><value>Проверяющий</value></data>
+  <data name="Stats_Accepted" xml:space="preserve"><value>Принято</value></data>
+  <data name="Stats_Rejected" xml:space="preserve"><value>Не принято</value></data>
+  <data name="Stats_Attempts" xml:space="preserve"><value>Всего попыток</value></data>
+  <data name="Stats_AcceptedShare" xml:space="preserve"><value>Доля принятых, %</value></data>
+  <data name="Stats_StudentsFinished" xml:space="preserve"><value>Завершил в очереди</value></data>
+  <data name="Stats_StudentsFinishedHint" xml:space="preserve"><value>Разные студенты, которых проверяющий вёл последним и завершил в очереди</value></data>
+  <data name="Stats_Note" xml:space="preserve"><value>Попытки считаются за всё время, включая повторные; отменённые отметки не считаются. Завершённые в очереди считаются с обновления, в котором появился этот раздел.</value></data>
+  <data name="Stats_TabReviewers" xml:space="preserve"><value>Проверяющие</value></data>
+  <data name="Stats_TabActivity" xml:space="preserve"><value>Активность админов</value></data>
+  <data name="Stats_ActivityTitle" xml:space="preserve"><value>Сводка активности админов</value></data>
+  <data name="Stats_ActivitySubtitle" xml:space="preserve"><value>Действия администраторов: проверки задач, очереди, оценки, переклички, посещаемость, варианты и ачивки.</value></data>
+  <data name="Stats_Period" xml:space="preserve"><value>Период</value></data>
+  <data name="Stats_PeriodAll" xml:space="preserve"><value>За всё время</value></data>
+  <data name="Stats_PeriodToday" xml:space="preserve"><value>Сегодня</value></data>
+  <data name="Stats_Period7Days" xml:space="preserve"><value>7 дней</value></data>
+  <data name="Stats_Period30Days" xml:space="preserve"><value>30 дней</value></data>
+  <data name="Stats_PeriodCustom" xml:space="preserve"><value>Произвольный</value></data>
+  <data name="Stats_DateFrom" xml:space="preserve"><value>От</value></data>
+  <data name="Stats_DateTo" xml:space="preserve"><value>До</value></data>
+  <data name="Stats_ColChecks" xml:space="preserve"><value>Проверки</value></data>
+  <data name="Stats_ColGrades" xml:space="preserve"><value>Оценки</value></data>
+  <data name="Stats_ColSessions" xml:space="preserve"><value>Переклички</value></data>
+  <data name="Stats_ColAttendance" xml:space="preserve"><value>Посещаемость</value></data>
+  <data name="Stats_ColVariants" xml:space="preserve"><value>Варианты</value></data>
+  <data name="Stats_ColAchievements" xml:space="preserve"><value>Ачивки</value></data>
+  <data name="Stats_ColTotal" xml:space="preserve"><value>Всего</value></data>
+  <data name="Stats_ColLastActivity" xml:space="preserve"><value>Последняя активность</value></data>
+  <data name="Stats_AchievementsGlobalHint" xml:space="preserve"><value>Ачивки не привязаны к предмету и учитываются только при выборе «Все предметы».</value></data>
+  <data name="Stats_Empty" xml:space="preserve"><value>Проверяющих пока нет</value></data>
+  <data name="Queue_LateBadge" xml:space="preserve"><value>Опоздание {0} мин</value></data>
+  <data name="QueueDetails_LateExcusedBadge" xml:space="preserve"><value>Опоздание {0} мин снято</value></data>
+  <data name="QueueDetails_LateExcuse" xml:space="preserve"><value>Снять</value></data>
+  <data name="QueueDetails_LateExcuseHint" xml:space="preserve"><value>Уважительная причина: студент возвращается на обычное место</value></data>
+  <data name="QueueDetails_LateRestore" xml:space="preserve"><value>Вернуть</value></data>
+  <data name="QueueDetails_LateRestoreHint" xml:space="preserve"><value>Снова считать студента опоздавшим</value></data>
+  <data name="QueueDetails_LateRule" xml:space="preserve"><value>Опоздание после, мин</value></data>
+  <data name="QueueDetails_LateRuleHint" xml:space="preserve"><value>Записавшиеся позже ждут после пришедших вовремя. Пусто — не отмечать</value></data>
+  <data name="QueueDetails_LateRuleSaved" xml:space="preserve"><value>Порог опоздания сохранён</value></data>
+  <data name="QueueDetails_LateRuleOff" xml:space="preserve"><value>Опоздания больше не отмечаются</value></data>
+  <data name="StudentQueues_LateHint" xml:space="preserve"><value>Вы записались через {0} мин после начала: опоздавшие ждут после пришедших вовремя.</value></data>
+  <data name="Results_ColRank" xml:space="preserve"><value>Место</value></data>
+  <data name="Results_You" xml:space="preserve"><value>Вы</value></data>
+  <data name="Results_SheetTitle" xml:space="preserve"><value>Ведомость</value></data>
+  <data name="Results_MyRank" xml:space="preserve"><value>{0}-е место из {1}</value></data>
+  <data name="Results_RankShared" xml:space="preserve"><value>Делит {0}-е место из {1}</value></data>
+  <data name="Results_JumpToMyRow" xml:space="preserve"><value>К моей строке</value></data>
+  <data name="Results_RowHiddenByFilter" xml:space="preserve"><value>Вашу строку скрывает фильтр таблицы.</value></data>
+  <data name="Results_ResetFilter" xml:space="preserve"><value>Сбросить фильтр</value></data>
+  <data name="StudentDashboard_SwitchSubject" xml:space="preserve"><value>Другой предмет</value></data>
+  <data name="StudentStrip_DoneOne" xml:space="preserve"><value>{0} из {1} работы сдано</value></data>
+  <data name="StudentStrip_DoneFew" xml:space="preserve"><value>{0} из {1} работ сдано</value></data>
+  <data name="StudentStrip_DoneMany" xml:space="preserve"><value>{0} из {1} работ сдано</value></data>
+  <data name="StudentStrip_PointsOne" xml:space="preserve"><value>{0} балл</value></data>
+  <data name="StudentStrip_PointsFew" xml:space="preserve"><value>{0} балла</value></data>
+  <data name="StudentStrip_PointsMany" xml:space="preserve"><value>{0} баллов</value></data>
+  <data name="StudentStrip_PointsMax" xml:space="preserve"><value>из {0}</value></data>
+  <data name="StudentStrip_OpenRework" xml:space="preserve"><value>Открыть доработку</value></data>
+  <data name="StudentStrip_OpenReworkCount" xml:space="preserve"><value>Открыть доработку · {0}</value></data>
+  <data name="StudentQueues_AheadOne" xml:space="preserve"><value>Перед вами {0} человек</value></data>
+  <data name="StudentQueues_AheadFew" xml:space="preserve"><value>Перед вами {0} человека</value></data>
+  <data name="StudentQueues_AheadMany" xml:space="preserve"><value>Перед вами {0} человек</value></data>
+  <data name="StudentQueues_YouAreNext" xml:space="preserve"><value>Вы следующий</value></data>
+  <data name="StudentQueues_PlaceOf" xml:space="preserve"><value>Место {0} из {1} в очереди</value></data>
+  <data name="StudentQueues_NoArchive" xml:space="preserve"><value>В архиве пока нет очередей, в которых вы участвовали.</value></data>
+  <data name="Queue_RegistrationOpen" xml:space="preserve"><value>Запись открыта</value></data>
+  <data name="Queue_RegistrationClosed" xml:space="preserve"><value>Запись закрыта</value></data>
+  <data name="Queues_TabCurrent" xml:space="preserve"><value>Текущие</value></data>
+  <data name="Queues_TabArchive" xml:space="preserve"><value>Архив</value></data>
+  <data name="Queues_ArchiveEmpty" xml:space="preserve"><value>В архиве пока нет очередей.</value></data>
+  <data name="Queue_Archived" xml:space="preserve"><value>В архиве</value></data>
+  <data name="Queue_ArchivedOn" xml:space="preserve"><value>В архиве · {0}</value></data>
+  <data name="Queue_Past" xml:space="preserve"><value>Прошедшая</value></data>
+  <data name="QueueArchive_Action" xml:space="preserve"><value>Завершить и архивировать</value></data>
+  <data name="QueueArchive_ConfirmTitle" xml:space="preserve"><value>Завершить очередь?</value></data>
+  <data name="QueueArchive_ConfirmText" xml:space="preserve"><value>Очередь уйдёт из текущих списков преподавателей и студентов. Записи останутся в истории.</value></data>
+  <data name="QueueArchive_ConfirmWaiting" xml:space="preserve"><value>Ещё ждут: {0}. Очередь завершится и для них, все записи останутся в истории.</value></data>
+  <data name="QueueArchive_CheckingHint" xml:space="preserve"><value>Идёт проверка: завершите её, чтобы архивировать очередь.</value></data>
+  <data name="QueueArchive_Done" xml:space="preserve"><value>Очередь завершена и перенесена в архив.</value></data>
+  <data name="Error_QueueArchived" xml:space="preserve"><value>Очередь в архиве: записаться, выйти или изменить её нельзя.</value></data>
+  <data name="Error_QueueArchiveChecking" xml:space="preserve"><value>Идёт проверка: завершите её, прежде чем архивировать очередь.</value></data>
+  <data name="Results_Search" xml:space="preserve"><value>Поиск по ФИО</value></data>
+  <data name="Results_AllGroups" xml:space="preserve"><value>Все группы</value></data>
+  <data name="Results_NothingFound" xml:space="preserve"><value>Никого не найдено</value></data>
+  <data name="AdminPermission.admins.manage" xml:space="preserve"><value>Управление администраторами</value></data>
+  <data name="AdminPermission.students.accounts.manage" xml:space="preserve"><value>Управление учётками студентов</value></data>
+  <data name="AdminPermission.subjects.all" xml:space="preserve"><value>Все предметы</value></data>
+  <data name="AdminPermission.catalog.delete" xml:space="preserve"><value>Удаление учебных объектов</value></data>
+  <data name="AdminPermission.achievements.catalog.manage" xml:space="preserve"><value>Управление достижениями</value></data>
+  <data name="AdminPermission.achievements.awards.grant_self" xml:space="preserve"><value>Выдача достижений себе</value></data>
+  <data name="AdminPermission.achievements.awards.revoke_others" xml:space="preserve"><value>Отзыв чужих выдач</value></data>
+  <data name="AdminPermission.forum.moderate_staff" xml:space="preserve"><value>Модерация преподавателей</value></data>
+  <data name="AdminPermission.forum.catalog.manage" xml:space="preserve"><value>Управление реакциями и стикерами</value></data>
+  <data name="AdminPermission.forum.announcements.send" xml:space="preserve"><value>Отправка общих объявлений</value></data>
+  <data name="AdminPermission.statistics.read" xml:space="preserve"><value>Статистика проверяющих</value></data>
+  <data name="AdminPermission.monitoring.read" xml:space="preserve"><value>Мониторинг</value></data>
+  <data name="AdminPermission.backups.manage" xml:space="preserve"><value>Управление резервными копиями</value></data>
+  <data name="AdminPermissions_Baseline" xml:space="preserve"><value>Базовые возможности: работа с очередями, сдачами, оценками, посещаемостью и вариантами в пределах доступных предметов и групп.</value></data>
+  <data name="AdminPermissions_AllFuture" xml:space="preserve"><value>Все разрешения, включая будущие</value></data>
+  <data name="AdminPermissions_AfterDemotion" xml:space="preserve"><value>Явные разрешения после снятия роли супер-админа</value></data>
+  <data name="AdminPermissions_ManageHint" xml:space="preserve"><value>Это право позволяет выдавать любые особые права обычным админам, включая себя, и менять данные их учёток.</value></data>
+  <data name="AdminPermissions_MyTitle" xml:space="preserve"><value>Мои права</value></data>
+  <data name="AdminPermissions_Subjects" xml:space="preserve"><value>Предметы</value></data>
+  <data name="AdminPermissions_Groups" xml:space="preserve"><value>Ограниченные группы</value></data>
+  <data name="AdminPermissions_None" xml:space="preserve"><value>Нет</value></data>
+  <data name="AdminPermissions_Special" xml:space="preserve"><value>Особые права</value></data>
+  <data name="AdminPermissions_SelectAll" xml:space="preserve"><value>Выбрать все особые права</value></data>
+  <data name="AdminPermissions_Save" xml:space="preserve"><value>Сохранить права</value></data>
+  <data name="AdminPermissions_Changed" xml:space="preserve"><value>Права уже изменены. Обновите данные, проверьте выбранные права и повторите сохранение.</value></data>
+  <data name="Maintenance_RestoreStatusUnavailable" xml:space="preserve"><value>Не удалось получить статус восстановления. Войдите снова, чтобы проверить результат.</value></data>
+  <data name="AdminPermissions_HiddenSubjects" xml:space="preserve"><value>Скрытые предметы</value></data>
+  <data name="AdminPermissions_HiddenGroups" xml:space="preserve"><value>Скрытые группы</value></data>
+  <data name="AdminPermissions_Tab" xml:space="preserve"><value>Права</value></data>
+  <data name="AdminPermissions_EditorHint" xml:space="preserve"><value>Права по категориям, доступ к предметам и ограничения групп.</value></data>
+  <data name="AdminPermissions_CategoryTeaching" xml:space="preserve"><value>Учебный процесс</value></data>
+  <data name="AdminPermissions_CategoryAchievements" xml:space="preserve"><value>Достижения</value></data>
+  <data name="AdminPermissions_CategoryCommunity" xml:space="preserve"><value>Чаты</value></data>
+  <data name="AdminPermissions_CategoryAdministration" xml:space="preserve"><value>Администрирование</value></data>
+  <data name="AdminPermissions_CategoryOther" xml:space="preserve"><value>Другие права</value></data>
+  <data name="AdminPermissions_SubjectsHint" xml:space="preserve"><value>Отметьте разрешённые предметы. Новые предметы требуют отдельной выдачи доступа.</value></data>
+  <data name="AdminPermissions_GroupsHint" xml:space="preserve"><value>Отметьте группы, с которыми администратор не сможет работать.</value></data>
+  <data name="AdminPermissions_SubjectsOverrideHint" xml:space="preserve"><value>Сейчас у администратора есть доступ ко всем предметам. Этот список начнёт действовать после снятия полного доступа к предметам.</value></data>
+  <data name="AdminPermissions_CatalogUnavailable" xml:space="preserve"><value>Сервер не вернул каталог прав. Обновите сервер до версии с поддержкой особых прав.</value></data>
+  <data name="AdminPermissions_SaveScopes" xml:space="preserve"><value>Сохранить предметы и группы</value></data>
+  <data name="AdminPermissions_AllScopes" xml:space="preserve"><value>Все предметы и группы</value></data>
+  <data name="AdminPermissions_RestrictAllScopes" xml:space="preserve"><value>Запретить всё</value></data>
+  <data name="AdminPermissions_AllowAllScopes" xml:space="preserve"><value>Разрешить всё</value></data>
 </root>

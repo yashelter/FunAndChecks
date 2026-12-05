@@ -72,19 +72,40 @@
                 .WithAutomaticReconnect()
                 .Build();
             _hub = hub;
-            hub.On<StudentColorUpdateDto>("StudentColorUpdated", update => InvokeAsync(async () =>
+            // Обработчики не ждут перечитывания таблицы: клиент SignalR вызывает их по одному и ждёт Task,
+            // поэтому пачка событий иначе выстроилась бы в очередь полных загрузок, а debounce страницы не склеивал бы её.
+            hub.On<StudentColorUpdateDto>("StudentColorUpdated", update =>
             {
-                if (IsCurrent(hub, subjectId))
+                _ = InvokeAsync(async () =>
                 {
-                    _latestChanges[update.StudentId] = ++_colorRevision;
-                    await OnColorsUpdated.InvokeAsync(new[] { update });
-                }
-            }));
-            hub.On<ResultUpdateDto>("ResultUpdated", update => InvokeAsync(async () =>
+                    if (IsCurrent(hub, subjectId))
+                    {
+                        _latestChanges[update.StudentId] = ++_colorRevision;
+                        await OnColorsUpdated.InvokeAsync(new[] { update });
+                    }
+                });
+                return Task.CompletedTask;
+            });
+            hub.On<ResultUpdateDto>("ResultUpdated", update =>
             {
-                if (IsCurrent(hub, subjectId) && OnResultUpdated.HasDelegate)
-                    await OnResultUpdated.InvokeAsync(update);
-            }));
+                _ = InvokeAsync(async () =>
+                {
+                    if (IsCurrent(hub, subjectId) && OnResultUpdated.HasDelegate)
+                        await OnResultUpdated.InvokeAsync(update);
+                });
+                return Task.CompletedTask;
+            });
+            // Оценки (в том числе удаление) приходят отдельным событием; страницы реагируют на него так же —
+            // перечитывают таблицу.
+            hub.On<GradeUpdateDto>("GradeUpdated", update =>
+            {
+                _ = InvokeAsync(async () =>
+                {
+                    if (IsCurrent(hub, subjectId) && OnResultUpdated.HasDelegate)
+                        await OnResultUpdated.InvokeAsync(new ResultUpdateDto(update.StudentId, 0, GradeChangedStatus));
+                });
+                return Task.CompletedTask;
+            });
             hub.Reconnected += async _ =>
             {
                 if (!IsCurrent(hub, subjectId))
@@ -130,21 +151,25 @@
         }
     }
 
+    /// <summary>NewStatus в <see cref="ResultUpdateDto"/>, которым передаётся изменение оценки.</summary>
+    public const string GradeChangedStatus = "GradeChanged";
+
     private bool IsCurrent(HubConnection hub, int subjectId) =>
         !_disposed && ReferenceEquals(_hub, hub) && _subscribedSubject == subjectId && SubjectId == subjectId;
 
     private async Task RefreshColorsAsync(HubConnection hub, int subjectId)
     {
         var revision = _colorRevision;
-        var current = await ResultsApi.GetSubjectResultsAsync(subjectId, _lifetime.Token);
+        // Только цвета, а не вся таблица: на больших предметах повторная загрузка таблицы заметно подвешивала страницу.
+        var current = await ResultsApi.GetStudentColorsAsync(subjectId, _lifetime.Token);
         await InvokeAsync(async () =>
         {
             if (IsCurrent(hub, subjectId))
             {
                 // A snapshot must not overwrite a newer hub update received while the request was in flight.
-                var colors = current.UserResults
+                var colors = current
                     .Where(row => !_latestChanges.TryGetValue(row.StudentId, out var changed) || changed <= revision)
-                    .Select(row => new StudentColorUpdateDto(row.StudentId, row.StudentColor)).ToArray();
+                    .ToArray();
                 await OnColorsUpdated.InvokeAsync(colors);
             }
         });

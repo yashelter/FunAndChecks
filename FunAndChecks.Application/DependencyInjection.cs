@@ -1,5 +1,7 @@
+using FunAndChecks.Application.Statistics;
 using FluentValidation;
 using FunAndChecks.Application.Attendance;
+using FunAndChecks.Application.Variants;
 using FunAndChecks.Application.Admins;
 using FunAndChecks.Application.Auth;
 using FunAndChecks.Application.Grades;
@@ -30,14 +32,19 @@ public static class DependencyInjection
         services.AddScoped<ISubjectService, SubjectService>();
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<IQueueService, QueueService>();
+        services.AddScoped<IQueueAutoFillService, QueueAutoFillService>();
+        services.AddScoped<IReviewerStatisticsService, ReviewerStatisticsService>();
         services.AddScoped<ISubmissionService, SubmissionService>();
         services.AddScoped<IResultsService, ResultsService>();
         services.AddScoped<IStudentService, StudentService>();
         services.AddScoped<IUserAccountService, UserAccountService>();
         services.AddScoped<IGradeService, GradeService>();
         services.AddScoped<IAdminService, AdminService>();
+        services.AddScoped<ReviewerIconService>();
         services.AddScoped<IAdminAccessService, AdminAccessService>();
+        services.AddScoped<Admins.Interfaces.IAdminPermissionService, AdminPermissionService>();
         services.AddScoped<IAttendanceService, AttendanceService>();
+        services.AddScoped<IVariantService, VariantService>();
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IAchievementService, AchievementService>();
         services.AddScoped<INotificationService, NotificationService>();
@@ -45,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IForumAccess, ForumAccess>();
         services.AddScoped<IForumService, ForumService>();
         services.AddScoped<IForumModerationService, ForumModerationService>();
+        services.AddScoped<IForumCatalogService, ForumCatalogService>();
         services.AddScoped<ISurveyService, SurveyService>();
         services.AddScoped<ISurveyAdminService, SurveyAdminService>();
 

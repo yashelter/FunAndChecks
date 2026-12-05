@@ -6,21 +6,20 @@ using Frontend.Shared.Models;
 using Frontend.Shared.Resources;
 using Frontend.Shared.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace Frontend.Admin.Pages;
 
-public partial class Management
+public partial class Management : IAsyncDisposable
 {
     [Inject] private SubjectsApi Subjects { get; set; } = null!;
     [Inject] private GroupsApi Groups { get; set; } = null!;
     [Inject] private GradesApi Grades { get; set; } = null!;
     [Inject] private QueuesApi QueuesApi { get; set; } = null!;
     [Inject] private MeApi Me { get; set; } = null!;
-    [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
+    [Inject] private AdminPermissionReader PermissionReader { get; set; } = null!;
     [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private AttendanceApi Attendance { get; set; } = null!;
@@ -48,6 +47,8 @@ public partial class Management
         public string Name = "";
         public DateTime EventDateTime;
         public bool AllowSelfJoin;
+        /// <summary>Когда очередь вручную архивировали; такую очередь не правят.</summary>
+        public DateTime? ArchivedAt;
 
         /// <summary>Введённая дата не разобралась — сохранять строку нельзя.</summary>
         public bool InvalidDate;
@@ -71,7 +72,9 @@ public partial class Management
     private List<ComponentRow> _components = [];
     private List<QueueRow> _queues = [];
     private bool _loading = true;
-    private bool _isSuperAdmin;
+    private bool _allSubjects;
+    private bool _canReadStatistics;
+    private bool _canDeleteCatalog;
     private string _section = "queues";
     private static readonly (string Id, string Label, string Icon)[] ManagementSections =
     [
@@ -80,8 +83,14 @@ public partial class Management
         ("groups", "Management_TabGroups", Icons.Material.Filled.Groups),
         ("tasks", "Management_TabTasks", Icons.Material.Filled.Code),
         ("grades", "Management_TabGradeComponents", Icons.Material.Filled.Grading),
-        ("visibility", "Management_VisibilityTab", Icons.Material.Filled.Visibility)
+        ("variants", "Nav_Variants", Icons.Material.Filled.Tag),
+        ("visibility", "Management_VisibilityTab", Icons.Material.Filled.Visibility),
+        ("statistics", "Management_TabStatistics", Icons.Material.Filled.Insights)
     ];
+
+    /// <summary>Разделы, доступные текущему админу: статистика проверяющих — только суперадмину.</summary>
+    private IEnumerable<(string Id, string Label, string Icon)> VisibleSections =>
+        ManagementSections.Where(section => section.Id != "statistics" || _canReadStatistics);
 
     // Видимость/архив: скрытые самим админом и запрещённые супер-админом.
     private HashSet<int> _hiddenSubjects = [];
@@ -111,7 +120,10 @@ public partial class Management
 
     protected override async Task OnInitializedAsync()
     {
-        _isSuperAdmin = (await Authentication.GetAuthenticationStateAsync()).User.IsInRole(Roles.SuperAdmin);
+        AdminAccessDto? permissions = await PermissionReader.ReadAsync();
+        _allSubjects = permissions?.Has(FunAndChecks.Domain.Constants.AdminPermissions.ALL_SUBJECTS) == true;
+        _canReadStatistics = permissions?.Has(FunAndChecks.Domain.Constants.AdminPermissions.STATISTICS) == true;
+        _canDeleteCatalog = permissions?.Has(FunAndChecks.Domain.Constants.AdminPermissions.DELETE_CATALOG) == true;
         await ReloadAsync();
         if (await CurrentSubject.PickAsync(AvailableSubjects.Select(s => s.Id)) is int current)
         {
@@ -176,7 +188,7 @@ public partial class Management
         try
         {
             _queues = (await QueuesApi.GetAllAsync())
-                .Select(q => new QueueRow { Id = q.Id, Name = q.Name, EventDateTime = q.EventDateTime, AllowSelfJoin = q.AllowSelfJoin })
+                .Select(q => new QueueRow { Id = q.Id, Name = q.Name, EventDateTime = q.EventDateTime, AllowSelfJoin = q.AllowSelfJoin, ArchivedAt = q.ArchivedAt })
                 .ToList();
         }
         catch (ApiException ex)
@@ -205,10 +217,16 @@ public partial class Management
             _ = ReloadQueuesAsync();
             return;
         }
+        var row = (QueueRow)element;
         _ = RunAsync(
-        () => QueuesApi.UpdateAsync(((QueueRow)element).Id, new UpdateQueueEventRequest(((QueueRow)element).Name, ((QueueRow)element).EventDateTime)),
+        () => QueuesApi.UpdateAsync(row.Id, new UpdateQueueEventRequest(row.Name, row.EventDateTime, row.AllowSelfJoin)),
         Loc["Management_QueueUpdated"], () => Task.CompletedTask, ReloadQueuesAsync);
     }
+
+    /// <summary>Самозапись переключается прямо в строке, без режима правки — для любой очереди, в том числе авто.</summary>
+    private Task SetQueueSelfJoinAsync(QueueRow row, bool allow) => RunAsync(
+        () => QueuesApi.UpdateAsync(row.Id, new UpdateQueueEventRequest(row.Name, row.EventDateTime, allow)),
+        Loc["Management_QueueUpdated"], () => { row.AllowSelfJoin = allow; return Task.CompletedTask; }, ReloadQueuesAsync);
 
     private async Task DeleteQueueAsync(QueueRow row)
     {
@@ -235,11 +253,11 @@ public partial class Management
             async () =>
             {
                 var subject = await Subjects.CreateAsync(new CreateSubjectRequest(_newSubjectName.Trim()));
-                if (_isSuperAdmin)
+                if (_allSubjects)
                     foreach (var groupId in _newSubjectGroupIds)
                         await Groups.LinkSubjectAsync(groupId, subject.Id);
             },
-            Loc[_isSuperAdmin ? "Management_SubjectCreated" : "Management_SubjectCreatedPendingAccess"],
+            Loc[_allSubjects ? "Management_SubjectCreated" : "Management_SubjectCreatedPendingAccess"],
             async () => { _newSubjectName = ""; _newSubjectGroupIds = new HashSet<int>(); await ReloadAsync(); });
     }
 
@@ -287,6 +305,7 @@ public partial class Management
         (TaskCreateMode.Copy, "Management_TaskModeCopy"),
     ];
     private TaskCreateMode _taskCreateMode = TaskCreateMode.Single;
+    private int _taskLoadVersion, _componentLoadVersion;
 
     private async Task OnTaskSubjectChanged(int? subjectId)
     {
@@ -296,6 +315,7 @@ public partial class Management
         await CurrentSubject.SetAsync(subjectId);
         if (subjectId is null)
         {
+            ++_taskLoadVersion;
             _tasks = [];
             _taskGroups = [];
             _selectedTasks = [];
@@ -303,13 +323,19 @@ public partial class Management
             return;
         }
 
+        // Ответ предыдущего выбора (или более ранней перечитки) не должен подменить список: иначе под селектором
+        // предмета B оказались бы задачи A с их настоящими Id, и правка ушла бы не в тот предмет.
+        var version = ++_taskLoadVersion;
         try
         {
             var groupsTask = Subjects.GetTaskGroupsAsync(subjectId.Value);
-            _tasks = (await Subjects.GetTasksAsync(subjectId.Value))
+            var tasks = await Subjects.GetTasksAsync(subjectId.Value);
+            var groups = await groupsTask;
+            if (version != _taskLoadVersion) return;
+            _tasks = tasks
                 .Select(t => new TaskRow { Id = t.Id, Name = t.Name, Description = t.Description, MaxPoints = t.MaxPoints, TaskGroupId = t.TaskGroupId })
                 .ToList();
-            _taskGroups = (await groupsTask).Select(g => new TaskGroupRow { Id = g.Id, Name = g.Name, TaskCount = g.TaskCount }).ToList();
+            _taskGroups = groups.Select(g => new TaskGroupRow { Id = g.Id, Name = g.Name, TaskCount = g.TaskCount }).ToList();
             if (_taskGroups.All(g => g.Id != _newTaskGroupId)) _newTaskGroupId = 0;
             if (_bulkGroupSelection > 0 && _taskGroups.All(g => g.Id != _bulkGroupSelection)) _bulkGroupSelection = KeepValue;
             _selectedTasks = _tasks.Where(t => keepSelected.Contains(t.Id)).ToHashSet();
@@ -359,7 +385,14 @@ public partial class Management
             }
             requests.Add(new CreateTaskRequest(parts[0], parts.Length > 2 ? parts[2] : "", points, NewTaskGroupId));
         }
-        if (await CreateTasksAsync(subjectId, requests) is int created && created > 0)
+        var (created, failed) = await CreateTasksAsync(subjectId, requests);
+        if (failed)
+        {
+            // Созданные строки убираем, несозданные (с той, на которой остановились) оставляем для исправления.
+            _bulkTasks = string.Join('\n', lines.Skip(created));
+            if (created > 0) Snackbar.Add(Loc["Management_TasksBulkAdded", created], Severity.Info);
+        }
+        else if (created > 0)
         {
             _bulkTasks = null;
             Snackbar.Add(Loc["Management_TasksBulkAdded", created], Severity.Success);
@@ -388,8 +421,8 @@ public partial class Management
             var requests = sourceTasks
                 .Select(t => new CreateTaskRequest(t.Name, t.Description, t.MaxPoints,
                     t.TaskGroupName is string g ? groupIds[g] : null)).ToList();
-            var created = await CreateTasksAsync(subjectId, requests) ?? 0;
-            Snackbar.Add(Loc["Management_TasksCopied", created], Severity.Success);
+            var (created, failed) = await CreateTasksAsync(subjectId, requests);
+            Snackbar.Add(Loc["Management_TasksCopied", created], failed ? Severity.Info : Severity.Success);
         }
         catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
     }
@@ -425,11 +458,12 @@ public partial class Management
         var names = BuildSetNames(_setPrefix.Trim(), _setCount);
         var requests = names.Where(n => !existing.Contains(n))
             .Select(n => new CreateTaskRequest(n, "", _setPoints, NewTaskGroupId)).ToList();
-        var created = await CreateTasksAsync(subjectId, requests) ?? 0;
-        Snackbar.Add(Loc["Management_TaskSetCreated", created, names.Count - requests.Count], Severity.Success);
+        var (created, failed) = await CreateTasksAsync(subjectId, requests);
+        Snackbar.Add(Loc["Management_TaskSetCreated", created, names.Count - requests.Count], failed ? Severity.Info : Severity.Success);
     }
 
-    private async Task<int?> CreateTasksAsync(int subjectId, IReadOnlyList<CreateTaskRequest> requests)
+    /// <summary>Создаёт задачи по порядку до первой ошибки: Created — сколько создано, Failed — была ли ошибка.</summary>
+    private async Task<(int Created, bool Failed)> CreateTasksAsync(int subjectId, IReadOnlyList<CreateTaskRequest> requests)
     {
         _bulkBusy = true;
         var created = 0;
@@ -440,12 +474,12 @@ public partial class Management
                 await Subjects.CreateTaskAsync(subjectId, request);
                 created++;
             }
-            return created;
+            return (created, false);
         }
         catch (ApiException ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
-            return created;
+            return (created, true);
         }
         finally
         {
@@ -485,6 +519,13 @@ public partial class Management
             await _dragSelectModule.InvokeVoidAsync("init", _tasksTableHost);
         }
         catch (JSException) { /* без протяжки остаются обычные галочки */ }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_dragSelectModule is null) return;
+        try { await _dragSelectModule.DisposeAsync(); }
         catch (JSDisconnectedException) { }
     }
 
@@ -584,13 +625,17 @@ public partial class Management
         await CurrentSubject.SetAsync(subjectId);
         if (subjectId is null)
         {
+            ++_componentLoadVersion;
             _components = [];
             return;
         }
 
+        var version = ++_componentLoadVersion;
         try
         {
-            _components = (await Subjects.GetGradeComponentsAsync(subjectId.Value))
+            var components = await Subjects.GetGradeComponentsAsync(subjectId.Value);
+            if (version != _componentLoadVersion) return;
+            _components = components
                 .Select(c => new ComponentRow { Id = c.Id, Name = c.Name, MinPoints = c.MinPoints, MaxPoints = c.MaxPoints })
                 .ToList();
         }

@@ -37,7 +37,7 @@ public class SurveyAdminService(
     public async Task<SurveyPageDto> GetAsync(Guid adminId, SurveyStatus? status, int page, int pageSize, CancellationToken ct = default)
     {
         ProfileValidation.Page(page, pageSize);
-        var allowed = (await adminAccess.GetAccessAsync(adminId, ct)).AllowedSubjectIds.ToList();
+        var allowed = ((await adminAccess.GetAccessAsync(adminId, ct)).AllowedSubjectIds ?? []).ToList();
         var surveys = db.Surveys.AsNoTracking().Where(s => s.SubjectId == null || allowed.Contains(s.SubjectId.Value));
         if (status is SurveyStatus value) surveys = surveys.Where(s => s.Status == value);
         var total = await surveys.CountAsync(ct);
@@ -240,7 +240,11 @@ public class SurveyAdminService(
                 .ToList(),
             survey.IsAnonymous ? null : r.RespondentId is Guid l && accounts.TryGetValue(l, out var c) ? c.LastName : null,
             survey.IsAnonymous ? null : r.RespondentId is Guid f && accounts.TryGetValue(f, out var d) ? d.FirstName : null)).ToList();
-        return survey.IsAnonymous ? rows.OrderBy(_ => Random.Shared.Next()).ToList() : rows;
+        // Настоящий Id ответа растёт по порядку сдачи и вместе со списком прошедших выдал бы респондента.
+        // Для анонимного опроса — перемешанный порядок и порядковые номера вместо Id.
+        return survey.IsAnonymous
+            ? rows.OrderBy(_ => Random.Shared.Next()).Select((row, index) => row with { ResponseId = index + 1 }).ToList()
+            : rows;
     }
 
     /// <summary>Студенты, которым опрос адресован: целевые группы или группы предмета, иначе все активные.</summary>

@@ -35,6 +35,9 @@ public partial class Register
     private string? _error;
     private bool _busy;
 
+    private string? ValidatePassword(string value) =>
+        !string.IsNullOrEmpty(value) && value.Length < 6 ? Loc["AdminMgmt_PasswordTooShort", 6].Value : null;
+
     private string? ValidateConfirm(string value) =>
         value == _model.Password ? null : Loc["Register_PasswordMismatch"].Value;
 
@@ -53,6 +56,12 @@ public partial class Register
     private async Task SubmitAsync()
     {
         _error = null;
+        if (_model.Password.Length < 6)
+        {
+            _serverValidator.DisplayErrors(new() { [nameof(RegisterModel.Password)] = [Loc["AdminMgmt_PasswordTooShort", 6].Value] });
+            return;
+        }
+
         if (_model.GroupId is not int groupId || !_groups.Any(g => g.Id == groupId))
         {
             _serverValidator.DisplayErrors(new() { [nameof(RegisterModel.GroupId)] = [Loc["Register_GroupRequired"].Value] });

@@ -31,6 +31,8 @@ namespace FunAndChecks.Tests.Integration;
 [Collection("Integration")]
 public class ForumSurveysFlowTests : IDisposable
 {
+    /// <summary>«🎉» из начального набора реакций.</summary>
+    private const int PartyReaction = 4;
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
     private readonly FlowFactory _factory = new();
 
@@ -108,10 +110,10 @@ public class ForumSurveysFlowTests : IDisposable
         pinned.PinnedPosts.Should().ContainSingle(p => p.Id == post.Id);
         pinned.Permissions.IsSubscribed.Should().BeTrue();
 
-        (await student.PutAsync($"/api/forum/posts/{post.Id}/reactions/{ForumReactionKind.Party}", null)).EnsureSuccessStatusCode();
-        var reactions = (await (await admin.PutAsync($"/api/forum/posts/{post.Id}/reactions/{ForumReactionKind.Party}", null))
+        (await student.PutAsync($"/api/forum/posts/{post.Id}/reactions/{PartyReaction}", null)).EnsureSuccessStatusCode();
+        var reactions = (await (await admin.PutAsync($"/api/forum/posts/{post.Id}/reactions/{PartyReaction}", null))
             .Content.ReadFromJsonAsync<List<ForumReactionSummaryDto>>())!;
-        reactions.Should().ContainSingle().Which.Should().Be(new ForumReactionSummaryDto(ForumReactionKind.Party, 2, true));
+        reactions.Should().ContainSingle().Which.Should().Be(new ForumReactionSummaryDto(PartyReaction, 2, true));
 
         (await student.PostAsJsonAsync($"/api/forum/posts/{post.Id}/report", new ReportForumPostRequest("spam"))).EnsureSuccessStatusCode();
         var reports = (await admin.GetFromJsonAsync<ForumReportPageDto>("/api/admin/forum/reports"))!;
@@ -290,13 +292,54 @@ public class ForumSurveysFlowTests : IDisposable
         foreign.Detailed.Should().BeFalse();
         foreign.Subjects.Should().BeEmpty();
 
-        var avatars = await student.GetFromJsonAsync<Dictionary<Guid, MediaAssetDto>>(
-            $"/api/profiles/avatars?ids={seed.AdminId}&ids={seed.OutsiderId}");
-        avatars.Should().BeEmpty();
+        var looks = await student.GetFromJsonAsync<Dictionary<Guid, UserLookDto>>(
+            $"/api/profiles/looks?ids={seed.AdminId}&ids={seed.OutsiderId}");
+        looks.Should().BeEmpty();
     }
 
     private static CreateForumTopicRequest Topic(int? subjectId) =>
         new(subjectId, "Lab 1 questions", "Ask here", null);
+
+    // C01: снять ограничение с преподавателя (в том числе с себя) может только суперадминистратор.
+    [Fact]
+    public async Task Forum_RegularTeacher_CannotLiftTeacherRestrictions()
+    {
+        var seed = await SeedAsync();
+        Guid otherAdminId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            otherAdminId = await db.Admins.Where(a => a.Id != seed.AdminId).Select(a => a.Id).SingleAsync();
+            foreach (var id in new[] { otherAdminId, seed.AdminId })
+                db.ForumBans.Add(new ForumBan { UserId = id, UntilUtc = DateTime.UtcNow.AddDays(1), Reason = "by super admin", CreatedAtUtc = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        using var admin = Client(seed.AdminToken);
+
+        await ExpectCodeAsync(await admin.DeleteAsync($"/api/admin/forum/bans/{otherAdminId}"), HttpStatusCode.Forbidden, "forum.ban_forbidden");
+        await ExpectCodeAsync(await admin.DeleteAsync($"/api/admin/forum/bans/{seed.AdminId}"), HttpStatusCode.Forbidden, "forum.ban_forbidden");
+
+        using var check = _factory.Services.CreateScope();
+        (await check.ServiceProvider.GetRequiredService<ApplicationDbContext>().ForumBans.CountAsync()).Should().Be(2);
+    }
+
+    // C04: файлы удалённой темы освобождаются для фоновой очистки, как у удалённого сообщения.
+    [Fact]
+    public async Task Forum_DeletingTopic_ReleasesItsAttachments()
+    {
+        var seed = await SeedAsync();
+        using var admin = Client(seed.AdminToken);
+        var topicId = (await CreateTopicAsync(admin, Topic(seed.SubjectId))).Topic.Id;
+        var image = (await (await UploadAsync(admin, "shot.png", Png)).Content.ReadFromJsonAsync<AttachmentDto>())!;
+        (await admin.PostAsJsonAsync($"/api/forum/topics/{topicId}/posts", new CreateForumPostRequest("file", null, [image.Id])))
+            .EnsureSuccessStatusCode();
+
+        (await admin.DeleteAsync($"/api/forum/topics/{topicId}")).EnsureSuccessStatusCode();
+
+        using var scope = _factory.Services.CreateScope();
+        var attachment = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Attachments.SingleAsync(a => a.Id == image.Id);
+        attachment.ForumPostId.Should().BeNull();
+    }
 
     private static CreateForumPostRequest Post(string body) => new(body, null, null);
 

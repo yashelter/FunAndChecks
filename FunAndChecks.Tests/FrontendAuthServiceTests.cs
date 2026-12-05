@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using FluentAssertions;
 using Frontend.Shared.Models;
 using Frontend.Shared.Resources;
@@ -135,6 +136,99 @@ public class FrontendAuthServiceTests
         new System.Security.Claims.ClaimsPrincipal(identity).IsInRole("Student").Should().BeTrue();
     }
 
+    [Fact]
+    public async Task LoginAsync_WithHasher_V1_SendsOnlyDerivedVerifier()
+    {
+        var js = new RecordingJsRuntime();
+        var salt = Convert.ToBase64String(new byte[16]);
+        var hasher = new ManagedTestHasher(salt);
+        var handler = new SequenceHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/auth/login-scheme")
+                return JsonResponse($$"""{"version":1,"salt":"{{salt}}"}""");
+            return JsonResponse("""{"accessToken":"at","refreshToken":"rt"}""");
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
+        var sut = new AuthService(http, new TokenStore(js), Substitute.For<IStringLocalizer<AppStrings>>(), hasher: hasher);
+
+        var result = await sut.LoginAsync(new LoginRequest("user@example.com", "PlaintextSecret123!"));
+
+        result.Success.Should().BeTrue();
+        handler.Requests.Should().HaveCount(2);
+        handler.Requests[1].Path.Should().Be("/api/auth/login");
+        handler.Requests[1].Body.Should().NotContain("PlaintextSecret123!");
+        handler.Requests[1].Body.Should().Contain(ClientPasswordHasher.DeriveManaged("PlaintextSecret123!", salt));
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithHasher_V0_SendsMigratedVerifierAndSalt()
+    {
+        var js = new RecordingJsRuntime();
+        var salt = Convert.ToBase64String(Enumerable.Range(1, 16).Select(i => (byte)i).ToArray());
+        var hasher = new ManagedTestHasher(salt);
+        var handler = new SequenceHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/auth/login-scheme")
+                return JsonResponse($$"""{"version":0,"salt":"{{salt}}"}""");
+            return JsonResponse("""{"accessToken":"at","refreshToken":"rt"}""");
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
+        var sut = new AuthService(http, new TokenStore(js), Substitute.For<IStringLocalizer<AppStrings>>(), hasher: hasher);
+
+        var result = await sut.LoginAsync(new LoginRequest("legacy@example.com", "LegacySecret123!"));
+
+        result.Success.Should().BeTrue();
+        handler.Requests[1].Path.Should().Be("/api/auth/login");
+        handler.Requests[1].Body.Should().Contain("LegacySecret123!");
+        handler.Requests[1].Body.Should().Contain(ClientPasswordHasher.DeriveManaged("LegacySecret123!", salt));
+        handler.Requests[1].Body.Should().Contain(salt);
+    }
+
+    [Fact]
+    public async Task RegisterAndReset_WithHasher_NeverSendRawPassword()
+    {
+        var js = new RecordingJsRuntime();
+        var salt = Convert.ToBase64String(Enumerable.Range(10, 16).Select(i => (byte)i).ToArray());
+        var hasher = new ManagedTestHasher(salt);
+        var handler = new SequenceHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
+        var sut = new AuthService(http, new TokenStore(js), Substitute.For<IStringLocalizer<AppStrings>>(), hasher: hasher);
+
+        await sut.RegisterAsync(new RegisterStudentRequest("A", "B", "a@b.c", "RawPass123!", 1, true, true));
+        await sut.ResetPasswordAsync(new ResetPasswordRequest("a@b.c", "123456", "NewRawPass123!"));
+
+        handler.Requests.Should().HaveCount(2);
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var regPayload = JsonSerializer.Deserialize<RegisterStudentRequest>(handler.Requests[0].Body, jsonOptions)!;
+        regPayload.Password.Should().Be(ClientPasswordHasher.DeriveManaged("RawPass123!", salt));
+        regPayload.ClientSalt.Should().Be(salt);
+
+        var resetPayload = JsonSerializer.Deserialize<ResetPasswordRequest>(handler.Requests[1].Body, jsonOptions)!;
+        resetPayload.NewPassword.Should().Be(ClientPasswordHasher.DeriveManaged("NewRawPass123!", salt));
+        resetPayload.ClientSalt.Should().Be(salt);
+    }
+
+    private static HttpResponseMessage JsonResponse(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private sealed class ManagedTestHasher(string fixedSalt) : IClientPasswordHasher
+    {
+        public string GenerateSalt() => fixedSalt;
+        public Task<string> DeriveVerifierAsync(string rawPassword, string saltBase64, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ClientPasswordHasher.DeriveManaged(rawPassword, saltBase64));
+    }
+
+    private sealed class SequenceHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public List<(string Path, string Body)> Requests { get; } = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            Requests.Add((request.RequestUri!.AbsolutePath, body));
+            return respond(request);
+        }
+    }
+
     private static AuthService CreateSut(HttpResponseMessage response, RecordingJsRuntime js, IStringLocalizer<AppStrings>? loc = null)
     {
         var http = new HttpClient(new StubHandler(response)) { BaseAddress = new Uri("https://localhost") };
@@ -144,7 +238,7 @@ public class FrontendAuthServiceTests
     /// <summary>Записывает вызовы JS-интеропа (identifier + аргументы) вместо матчинга generic-моков.</summary>
     private sealed class RecordingJsRuntime : IJSRuntime
     {
-        public List<(string Identifier, object[] Args)> Calls { get; } = [];
+        public List<(string Identifier, object?[] Args)> Calls { get; } = [];
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {

@@ -31,6 +31,7 @@ public partial class QueueDetails : IAsyncDisposable
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private IStringLocalizer<AppStrings> Loc { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
+    [Inject] private ConfirmService Confirm { get; set; } = null!;
 
     private QueueDetailsDto? _details;
     private List<QueueParticipantDto> _participants = [];
@@ -40,11 +41,14 @@ public partial class QueueDetails : IAsyncDisposable
     private bool _disposed;
     private long _colorRevision;
     private readonly Dictionary<Guid, (long Revision, string? Color)> _latestColorChanges = [];
+    private IDisposable? _settingsChangedHandler;
 
     private ParticipantSort _sort = ParticipantSort.Points;
     // Группы, которые этот преподаватель смотрит в этой очереди; пусто — все. Хранится в браузере.
     private HashSet<string> _groups = new(StringComparer.Ordinal);
-    private bool _dialogOpen, _reloadScheduled;
+    private bool _dialogOpen, _reloadScheduled, _reloadPending;
+    // Очередь, которую показывает страница: маршрут /admin/queues/{id} переиспользует компонент при переходе A -> B.
+    private int? _shownEvent;
     private string? _loadError;
 
     public enum ParticipantSort { Group, Points, JoinedAt }
@@ -58,6 +62,26 @@ public partial class QueueDetails : IAsyncDisposable
         var user = (await Authentication.GetAuthenticationStateAsync()).User;
         if (Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value ?? user.FindFirst("nameid")?.Value, out var adminId))
             _currentAdminId = adminId;
+        await LoadAsync();
+        await RestoreGroupsAsync();
+        if (_details is not null && !_disposed)
+            await InitializeSignalRAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_shownEvent is null) { _shownEvent = EventId; return; }
+        if (_shownEvent == EventId || _disposed) return;
+        // Другая очередь в том же экземпляре: отписываемся от прежней и загружаем новую с нуля,
+        // иначе действия ушли бы с новым EventId к участникам прежней очереди.
+        var previous = _shownEvent.Value;
+        _shownEvent = EventId;
+        await StopHubAsync(previous);
+        _details = null;
+        _participants = [];
+        _latestColorChanges.Clear();
+        _loadError = null;
+        _loading = true;
         await LoadAsync();
         await RestoreGroupsAsync();
         if (_details is not null && !_disposed)
@@ -78,9 +102,9 @@ public partial class QueueDetails : IAsyncDisposable
     {
         var items = InVisibleGroups;
 
-        // Статус — всегда первичный ключ сортировки (сдают → в очереди → пропущенные → завершившие),
-        // выбранное поле — вторичное, время записи — последний ключ при равенстве.
-        var ordered = items.OrderBy(p => QueueStyles.StatusOrder(p.Status));
+        // Статус — всегда первичный ключ (сдают → в очереди → пропущенные → завершившие); повторно вставшие
+        // ждут после всех первых кругов при любой сортировке. Выбранное поле — дальше, время записи — при равенстве.
+        var ordered = QueueStyles.ByStatusThenRejoin(items);
         ordered = _sort switch
         {
             ParticipantSort.Group => ordered.ThenBy(p => p.GroupName).ThenBy(p => p.LastName),
@@ -88,14 +112,89 @@ public partial class QueueDetails : IAsyncDisposable
             _ => ordered.ThenByDescending(p => p.TotalPoints).ThenBy(p => p.JoinedAt),
         };
 
-        return ordered.ToList();
+        return ordered.ThenBy(p => p.Round).ToList();
     }
 
-    /// <summary>Следующий ожидающий в видимых группах: больше баллов — раньше, при равенстве — кто раньше записался.</summary>
-    private QueueParticipantDto? NextWaiting() => InVisibleGroups
-        .Where(p => p.Status == QueueEntryStatus.Waiting && p.CanManage)
-        .OrderByDescending(p => p.TotalPoints).ThenBy(p => p.JoinedAt)
+    /// <summary>
+    /// Следующий ожидающий в видимых группах: первый круг — больше баллов раньше, при равенстве — кто раньше записался;
+    /// повторно вставшие — только после всех первых кругов.
+    /// </summary>
+    private QueueParticipantDto? NextWaiting() => QueueStyles.ByStatusThenRejoin(InVisibleGroups
+            .Where(p => p.Status == QueueEntryStatus.Waiting && p.CanManage))
+        .ThenByDescending(p => p.TotalPoints).ThenBy(p => p.JoinedAt)
         .FirstOrDefault();
+
+    // Проверяется для каждой строки по нескольку раз за рендер: поиск по всему списку давал O(N²).
+    private readonly QueueStyles.RoundIndex _rounds = new();
+    private bool IsPastRound(QueueParticipantDto participant) => _rounds.IsPastRound(participant, _participants);
+
+    /// <summary>
+    /// Самозапись меняется прямо из очереди: студенты сразу видят или теряют кнопку «Встать».
+    /// </summary>
+    private async Task SetSelfJoinAsync(bool allow)
+    {
+        if (_details is null) return;
+        try
+        {
+            await Queues.UpdateAsync(EventId, new UpdateQueueEventRequest(_details.EventName, _details.EventDateTime, allow));
+            _details = _details with { AllowSelfJoin = allow };
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private bool _archiving;
+
+    /// <summary>
+    /// «Завершить и архивировать»: очередь уходит из текущих списков, записи остаются в истории.
+    /// Если кто-то ждёт — подтверждение называет их число. Начатую проверку сервер не даст оборвать.
+    /// </summary>
+    private async Task ArchiveAsync()
+    {
+        if (_details is null || _details.IsArchived || _archiving) return;
+        var waiting = Count(QueueEntryStatus.Waiting);
+        var text = waiting > 0 ? Loc["QueueArchive_ConfirmWaiting", waiting] : Loc["QueueArchive_ConfirmText"];
+        if (!await Confirm.ConfirmAsync(Loc["QueueArchive_ConfirmTitle"], text, Loc["QueueArchive_Action"])) return;
+        _archiving = true;
+        try
+        {
+            await Queues.ArchiveAsync(EventId);
+            Snackbar.Add(Loc["QueueArchive_Done"], Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally
+        {
+            _archiving = false;
+            // И при успехе, и при отказе (кто-то успел начать проверку) — показать актуальное состояние.
+            await LoadAsync();
+        }
+    }
+
+    private const int QueueLateMax = 240;
+
+    /// <summary>Порог опоздания: записавшиеся позже ждут после пришедших вовремя. Пусто — не отмечать.</summary>
+    private async Task SetLateRuleAsync(int? minutes)
+    {
+        if (_details is null || minutes == _details.LateAfterMinutes) return;
+        try
+        {
+            await Queues.SetLateRuleAsync(EventId, minutes);
+            Snackbar.Add(Loc[minutes is null ? "QueueDetails_LateRuleOff" : "QueueDetails_LateRuleSaved"], Severity.Success);
+            // Опоздания считает сервер: порядок мог измениться.
+            await LoadAsync();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    /// <summary>Уважительная причина: опоздание снимается, студент возвращается на обычное место. Можно вернуть.</summary>
+    private async Task SetLateExcusedAsync(QueueParticipantDto participant, bool excused)
+    {
+        try
+        {
+            await Queues.SetLateExcusedAsync(EventId, participant.EntryId, excused);
+            await LoadAsync();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
 
     private async Task LoadAsync()
     {
@@ -158,13 +257,19 @@ public partial class QueueDetails : IAsyncDisposable
     /// </summary>
     private async Task OnQueueChangedAsync()
     {
-        if (_disposed) return;
-        if (_dialogOpen || _reloadScheduled) return;
+        if (_disposed || _dialogOpen) return;
+        // Событие во время уже запланированного перечитывания не теряется: после него будет ещё одно.
+        if (_reloadScheduled) { _reloadPending = true; return; }
         _reloadScheduled = true;
         try
         {
-            await Task.Delay(ReloadDelay);
-            if (!_dialogOpen) await LoadAsync();
+            do
+            {
+                _reloadPending = false;
+                await Task.Delay(ReloadDelay);
+                if (!_dialogOpen) await LoadAsync();
+            }
+            while (_reloadPending && !_disposed && !_dialogOpen);
         }
         finally { _reloadScheduled = false; }
     }
@@ -182,8 +287,16 @@ public partial class QueueDetails : IAsyncDisposable
         var hub = _hub;
         var eventId = EventId;
 
-        _hub.On<QueueEntryUpdateDto>("QueueEntryUpdated", _ => InvokeAsync(OnQueueChangedAsync));
+        // Обработчик не ждёт перечитывания: клиент SignalR вызывает обработчики по одному и ждёт их Task,
+        // и пачка событий иначе выстроилась бы в очередь полных загрузок вместо одной склеенной.
+        _hub.On<QueueEntryUpdateDto>("QueueEntryUpdated", _update => { _ = InvokeAsync(OnQueueChangedAsync); return Task.CompletedTask; });
+        _hub.On<int>("QueueChanged", _eventId => { _ = InvokeAsync(OnQueueChangedAsync); return Task.CompletedTask; });
         _hub.On<StudentColorUpdateDto>("StudentColorUpdated", update => InvokeAsync(() => UpdateStudentColor(update)));
+
+        // Handler for queue settings changes (AllowSelfJoin toggle)
+        _settingsChangedHandler = _hub.On<QueueSettingsUpdateDto>("QueueSettingsChanged", dto =>
+            InvokeAsync(() => OnQueueSettingsChangedAsync(dto)));
+
         _hub.Reconnecting += _ => InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
         _hub.Closed += _ => InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
 
@@ -217,6 +330,31 @@ public partial class QueueDetails : IAsyncDisposable
         {
             if (!_disposed)
                 Snackbar.Add(string.Format(Loc["Common_SignalRConnectError"], ex.Message), Severity.Warning);
+        }
+    }
+
+    private async Task OnQueueSettingsChangedAsync(QueueSettingsUpdateDto dto)
+    {
+        if (_details is not null && dto.EventId == EventId)
+        {
+            var oldValue = _details.AllowSelfJoin;
+            _details = _details with { AllowSelfJoin = dto.AllowSelfJoin };
+            StateHasChanged();
+
+            // Сообщаем только о чужом переключении: своё преподаватель видит по переключателю,
+            // а событие может прийти раньше ответа на его же запрос.
+            if (oldValue != dto.AllowSelfJoin && dto.AdminId != _currentAdminId && !string.IsNullOrEmpty(dto.AdminName))
+            {
+                var message = string.Format(Loc["QueueDetails_SettingsChangedBy"], dto.AdminName) + " — " +
+                    (dto.AllowSelfJoin ? Loc["QueueDetails_RegistrationNowOpen"] : Loc["QueueDetails_RegistrationNowClosed"]);
+
+                Snackbar.Add(message, Severity.Info, config =>
+                {
+                    config.ShowCloseIcon = true;
+                    config.VisibleStateDuration = 8000;
+                    config.SnackbarVariant = Variant.Filled;
+                });
+            }
         }
     }
 
@@ -273,6 +411,9 @@ public partial class QueueDetails : IAsyncDisposable
             { x => x.OnColorApplied, EventCallback.Factory.Create<StudentColorUpdateDto>(this, UpdateStudentColor) },
         };
 
+        // Позицию запоминаем до диалога: после завершения строка студента уезжает вниз к завершённым, а фокус
+        // возвращается на её кнопку — без этого страница прокручивалась к концу очереди, а нужно её начало.
+        var scrollY = await PageScrollAsync();
         _dialogOpen = true;
         DialogResult? result;
         try
@@ -290,6 +431,9 @@ public partial class QueueDetails : IAsyncDisposable
 
         // Возврат к списку — всегда полное перечитывание: так надёжнее, чем собирать картину из событий.
         await LoadAsync();
+        // Прокрутку возвращаем после рендера уже нового порядка строк (OnAfterRenderAsync).
+        _scrollToRestore = scrollY;
+        StateHasChanged();
         if (result is { Canceled: false, Data: StudentDialogResults.Next } && !_disposed)
         {
             var next = NextWaiting();
@@ -297,6 +441,27 @@ public partial class QueueDetails : IAsyncDisposable
             else await OpenStudentAsync(next);
         }
     }
+
+    private double? _scrollToRestore;
+
+    private async Task<double?> PageScrollAsync()
+    {
+        try { return await JS.InvokeAsync<double>("pageScroll.get"); }
+        catch (JSException) { return null; }
+    }
+
+    /// <summary>После перечитывания списка (уже в новом порядке) возвращаем прокрутку, бывшую до диалога.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_dialogOpen || _scrollToRestore is not double y)
+            return;
+        _scrollToRestore = null;
+        try { await JS.InvokeVoidAsync("pageScroll.restore", y); }
+        catch (JSException) { }
+    }
+
+    /// <summary>Сколько записей в статусе во всей очереди (без учёта фильтра групп).</summary>
+    private int Count(QueueEntryStatus status) => _participants.Count(p => p.Status == status);
 
     /// <summary>Счётчик статуса: при выбранных группах — «в выбранных / всего».</summary>
     private string StatCount(QueueEntryStatus status)
@@ -336,15 +501,6 @@ public partial class QueueDetails : IAsyncDisposable
         catch (Exception ex) when (ex is JSException or JsonException) { _groups = new(StringComparer.Ordinal); }
     }
 
-    private static Color StatusColor(QueueEntryStatus status) => status switch
-    {
-        QueueEntryStatus.Checking => Color.Info,
-        QueueEntryStatus.Skipped => Color.Error,
-        QueueEntryStatus.Waiting => Color.Warning,
-        QueueEntryStatus.Finished => Color.Success,
-        _ => Color.Default,
-    };
-
     private void UpdateStudentColor(StudentColorUpdateDto update)
     {
         if (_disposed)
@@ -361,7 +517,10 @@ public partial class QueueDetails : IAsyncDisposable
         StateHasChanged();
     }
 
-    private bool IsReadOnly(QueueParticipantDto participant) => _currentAdminId is null;
+    // Прошлый круг — история: открыть можно, но без взятия на проверку и смены статуса.
+    // Архивная очередь — тоже только просмотр.
+    private bool IsReadOnly(QueueParticipantDto participant) =>
+        _currentAdminId is null || IsPastRound(participant) || _details?.IsArchived == true;
 
     private bool IsOtherTeacherChecking(QueueParticipantDto participant) =>
         participant.Status == QueueEntryStatus.Checking &&
@@ -375,22 +534,38 @@ public partial class QueueDetails : IAsyncDisposable
         _ => "fc-queue-waiting",
     };
 
+    private static Color StatusColor(QueueEntryStatus status) => status switch
+    {
+        QueueEntryStatus.Checking => Color.Info,
+        QueueEntryStatus.Skipped => Color.Error,
+        QueueEntryStatus.Waiting => Color.Warning,
+        QueueEntryStatus.Finished => Color.Success,
+        _ => Color.Default,
+    };
+
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        if (_hub is not null)
-        {
-            try
-            {
-                if (_hub.State == HubConnectionState.Connected)
-                    await _hub.InvokeAsync("UnsubscribeFromQueue", EventId);
-            }
-            catch
-            {
-                // соединение могло уже закрыться
-            }
+        await StopHubAsync(_shownEvent ?? EventId);
+    }
 
-            await _hub.DisposeAsync();
+    private async Task StopHubAsync(int eventId)
+    {
+        _settingsChangedHandler?.Dispose();
+        _settingsChangedHandler = null;
+        var hub = _hub;
+        _hub = null;
+        if (hub is null) return;
+        try
+        {
+            if (hub.State == HubConnectionState.Connected)
+                await hub.InvokeAsync("UnsubscribeFromQueue", eventId);
         }
+        catch
+        {
+            // соединение могло уже закрыться
+        }
+
+        await hub.DisposeAsync();
     }
 }

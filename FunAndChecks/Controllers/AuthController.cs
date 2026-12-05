@@ -44,6 +44,51 @@ public class AuthController(IAuthService authService) : ControllerBase
         return Accepted();
     }
 
+    /// <summary>Схема проверки пароля (v0/v1 и соль) перед входом.</summary>
+    [HttpPost("login-scheme")]
+    [ProducesResponseType(typeof(LoginSchemeResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<LoginSchemeResponse>> LoginScheme(LoginSchemeRequest request, CancellationToken cancellationToken) =>
+        Ok(await authService.GetLoginSchemeAsync(request, cancellationToken));
+
+    /// <summary>
+    /// Тестовый расчёт клиентского PBKDF2-хеша (v1) по паролю для Swagger/Scalar.
+    /// </summary>
+    /// <remarks>
+    /// ВНИМАНИЕ: эта ручка предназначена ТОЛЬКО для ручного тестирования API в Swagger/Scalar и сверки сторонних клиентов.
+    /// Боевые клиенты НЕ должны отправлять исходный пароль на сервер — они обязаны вычислять хеш локально по следующему алгоритму:
+    ///
+    /// 1. Подготовка соли (`16` байт):
+    ///    - Для `register`, `reset-password` и смены пароля сгенерируйте криптостойкие случайные `16` байт и закодируйте их в Base64 — это `clientSalt` (именно её передавайте в поле `clientSalt`).
+    ///    - Для `login` сначала вызовите `POST /api/auth/login-scheme` с `email` и декодируйте полученную Base64-строку `salt` (16 байт).
+    /// 2. Доменная соль: соедините UTF-8 байты префикса `"FunAndChecks:v1:"` и `16` байт `salt`:
+    ///    `fullSalt = UTF8("FunAndChecks:v1:") || Base64Decode(salt)`
+    /// 3. Деривация ключа:
+    ///    `key = PBKDF2-HMAC-SHA256(passwordBytes = UTF8(rawPassword), salt = fullSalt, iterations = 100000, dkLen = 32)`
+    /// 4. Кодирование:
+    ///    `verifier = Base64Encode(key)` (строка длиной 44 символа).
+    /// 5. Отправка:
+    ///    - Если `login-scheme` вернул `version = 1`: отправьте в `POST /api/auth/login` только `password = verifier`.
+    ///    - Если `login-scheme` вернул `version = 0` (legacy-аккаунт): отправьте `password = rawPassword`, `migratedPassword = verifier`, `migratedSalt = salt` — сервер однократно переведёт учётку на `v1`.
+    ///
+    /// Пример на JavaScript (WebCrypto):
+    /// ```js
+    /// const enc = new TextEncoder();
+    /// const saltBytes = Uint8Array.from(atob(saltBase64), c => c.charCodeAt(0));
+    /// const prefix = enc.encode("FunAndChecks:v1:");
+    /// const fullSalt = new Uint8Array(prefix.length + saltBytes.length);
+    /// fullSalt.set(prefix, 0);
+    /// fullSalt.set(saltBytes, prefix.length);
+    /// const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+    /// const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: fullSalt, iterations: 100000 }, baseKey, 256);
+    /// const verifier = btoa(String.fromCharCode(...new Uint8Array(bits)));
+    /// ```
+    /// </remarks>
+    [HttpPost("derive-verifier")]
+    [ProducesResponseType(typeof(DerivePasswordVerifierResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<DerivePasswordVerifierResponse> DeriveVerifier(DerivePasswordVerifierRequest request) =>
+        Ok(authService.DeriveVerifier(request));
+
     /// <summary>Вход по email и паролю. Требует подтверждённую почту.</summary>
     [HttpPost("login")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]

@@ -7,9 +7,18 @@ public record RegisterStudentRequest(
     string Password,
     int GroupId,
     bool AcceptedPrivacyPolicy,
-    bool AcceptedTerms);
+    bool AcceptedTerms,
+    string? ClientSalt = null);
 
-public record LoginRequest(string Email, string Password);
+public record LoginSchemeRequest(string Email);
+
+public record LoginSchemeResponse(int Version, string Salt);
+
+public record LoginRequest(
+    string Email,
+    string Password,
+    string? MigratedPassword = null,
+    string? MigratedSalt = null);
 
 public record AuthResponse(string AccessToken, string RefreshToken);
 
@@ -21,7 +30,7 @@ public record ResendConfirmationRequest(string Email);
 
 public record ForgotPasswordRequest(string Email);
 
-public record ResetPasswordRequest(string Email, string Code, string NewPassword);
+public record ResetPasswordRequest(string Email, string Code, string NewPassword, string? ClientSalt = null);
 
 public record PrivacyPolicyStatus(bool Accepted, DateTime? AcceptedAt, bool TermsAccepted, DateTime? TermsAcceptedAt);
 

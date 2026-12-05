@@ -1,0 +1,64 @@
+@implements IDisposable
+@inject Frontend.Shared.Seasons.SeasonalThemes Seasons
+
+@* Переиспользуемый салют конфетти/лепестков/искр для сезонных тем: срабатывает по общему событию Celebrated и по клику на украшения. *@
+@if (_key is not null)
+{
+    <div class="fc-wt-celebration @ContainerClass" @key="_key" aria-hidden="true">
+        @foreach (var p in _particles)
+        {
+            <span class="fc-wt-confetti @ShapeClassFor(p.Shape)" style="@Frontend.Shared.Seasons.SeasonalParticleHelper.BurstStyle(p)"></span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string[] Palette { get; set; } = ["#ffd34d", "#ff5a6e", "#58b7ff", "#4ddb7a", "#ffffff"];
+    [Parameter] public string ContainerClass { get; set; } = "";
+    [Parameter] public string ParticleVariant { get; set; } = "confetti";
+
+    private const int DurationMs = 2600;
+    private static readonly TimeSpan Cooldown = TimeSpan.FromMilliseconds(1400);
+
+    private Timer? _timer;
+    private string? _key;
+    private DateTime _last = DateTime.MinValue;
+    private Frontend.Shared.Seasons.SeasonalParticleHelper.BurstParticle[] _particles = [];
+
+    protected override void OnInitialized() => Seasons.Celebrated += OnCelebrated;
+
+    public void Trigger(Frontend.Shared.Seasons.SeasonalCelebration kind = Frontend.Shared.Seasons.SeasonalCelebration.Success)
+    {
+        if (DateTime.UtcNow - _last < Cooldown) return;
+        _last = DateTime.UtcNow;
+        _particles = Frontend.Shared.Seasons.SeasonalParticleHelper.MakeBurst(kind, Palette);
+        _key = Guid.NewGuid().ToString();
+        _timer ??= new Timer(_ => InvokeAsync(Clear), null, Timeout.Infinite, Timeout.Infinite);
+        _timer.Change(DurationMs, Timeout.Infinite);
+        StateHasChanged();
+    }
+
+    private void OnCelebrated(Frontend.Shared.Seasons.SeasonalCelebration kind) =>
+        _ = InvokeAsync(() => Trigger(kind));
+
+    private string ShapeClassFor(int shape) => ParticleVariant switch
+    {
+        "petal" => "fc-season-petal-burst",
+        "bubble" => shape == 0 ? "fc-wt-confetti-star" : "fc-season-bubble-burst",
+        "leaf" => shape == 0 ? "fc-wt-confetti-star" : "fc-season-leaf-burst",
+        _ => shape == 0 ? "fc-wt-confetti-star" : ""
+    };
+
+    private void Clear()
+    {
+        _key = null;
+        _particles = [];
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Seasons.Celebrated -= OnCelebrated;
+        _timer?.Dispose();
+    }
+}

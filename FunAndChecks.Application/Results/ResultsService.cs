@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using FunAndChecks.Application.Common.Exceptions;
 using FunAndChecks.Application.Common.Interfaces;
+using FunAndChecks.Application.Profiles;
 using FunAndChecks.Application.Students;
 using FunAndChecks.Application.Submissions;
 using FunAndChecks.Application.Tasks;
@@ -12,7 +13,8 @@ namespace FunAndChecks.Application.Results;
 
 public class ResultsService(
     IApplicationDbContext db,
-    IResultsCacheService cache)
+    IResultsCacheService cache,
+    IProfileService? profiles = null)
     : IResultsService
 {
     public async Task<SubjectResultsDto> GetSubjectResultsAsync(int subjectId, CancellationToken cancellationToken = default)
@@ -22,6 +24,22 @@ public class ResultsService(
             return await BuildSubjectResultsAsync(subjectId, cancellationToken)
                    ?? throw new NotFoundException($"Subject with ID {subjectId} not found.");
         });
+    }
+
+    public async Task<IReadOnlyList<StudentColorUpdateDto>> GetStudentColorsAsync(int subjectId, CancellationToken cancellationToken = default)
+    {
+        if (cache.GetResults(subjectId) is { } cached)
+            return cached.UserResults.Select(row => new StudentColorUpdateDto(row.StudentId, row.StudentColor)).ToList();
+
+        if (!await db.Subjects.AnyAsync(s => s.Id == subjectId, cancellationToken))
+            throw new NotFoundException($"Subject with ID {subjectId} not found.");
+
+        // Те же студенты, что в таблице: активные, из групп, привязанных к предмету.
+        return await db.Students
+            .Where(s => s.IsActive && s.GroupId != null &&
+                        db.GroupSubjects.Any(gs => gs.SubjectId == subjectId && gs.GroupId == s.GroupId))
+            .Select(s => new StudentColorUpdateDto(s.Id, s.Color))
+            .ToListAsync(cancellationToken);
     }
 
     private async Task<SubjectResultsDto?> BuildSubjectResultsAsync(int subjectId, CancellationToken cancellationToken)
@@ -54,6 +72,9 @@ public class ResultsService(
             .ToListAsync(cancellationToken);
 
         var studentIds = studentsData.Select(s => s.Id).ToList();
+        var activeAchievements = profiles is null
+            ? new Dictionary<Guid, ActiveAchievementDto>()
+            : await profiles.GetActiveAchievementsAsync(studentIds, cancellationToken);
 
         var allSubmissions = await db.Submissions
             .Where(s => s.Task.SubjectId == subjectId && studentIds.Contains(s.StudentId))
@@ -70,6 +91,7 @@ public class ResultsService(
                 s.TaskId,
                 s.Status,
                 s.SubmittedAt,
+                s.AdminId,
                 AdminLetter = s.Admin != null ? s.Admin.Letter : "?",
                 AdminColor = s.Admin != null ? s.Admin.Color : null
             })
@@ -104,18 +126,15 @@ public class ResultsService(
                 if (lastSubmission?.Status == SubmissionStatus.Accepted)
                     totalPoints += task.MaxPoints;
 
-                if (lastSubmission != null)
+                // Пустые ячейки не передаём: на предметах со 100+ задачами это тысячи одинаковых объектов в каждом ответе.
+                // Все потребители читают ячейку через GetValueOrDefault — нет ячейки, значит «не сдано».
+                if (lastSubmission?.Status == SubmissionStatus.Accepted)
+                    cells[task.Id] = new ResultCellDto("+", lastSubmission.AdminColor, lastSubmission.Status);
+                else if (lastSubmission?.Status == SubmissionStatus.Rejected)
                 {
-                    cells[task.Id] = lastSubmission.Status switch
-                    {
-                        SubmissionStatus.Accepted => new ResultCellDto("+", lastSubmission.AdminColor, lastSubmission.Status),
-                        SubmissionStatus.Rejected => new ResultCellDto(lastSubmission.AdminLetter ?? string.Empty, lastSubmission.AdminColor, lastSubmission.Status),
-                        _ => new ResultCellDto("", null, SubmissionStatus.NotSubmitted)
-                    };
-                }
-                else
-                {
-                    cells[task.Id] = new ResultCellDto("", null, SubmissionStatus.NotSubmitted);
+                    string letter = lastSubmission.AdminLetter ?? string.Empty;
+                    Guid? reviewerId = string.IsNullOrWhiteSpace(letter) ? null : lastSubmission.AdminId;
+                    cells[task.Id] = new ResultCellDto(letter, lastSubmission.AdminColor, lastSubmission.Status, reviewerId);
                 }
             }
 
@@ -132,11 +151,22 @@ public class ResultsService(
                 grades,
                 student.Color,
                 student.LastName,
-                student.FirstName);
+                student.FirstName,
+                activeAchievements.GetValueOrDefault(student.Id));
         })
         .OrderByDescending(r => r.TotalPoints)
         .ThenBy(r => r.FullName, StringComparer.CurrentCultureIgnoreCase)
         .ToList();
+
+        // Место по Σ на полном снимке: равные баллы — одно место, следующее учитывает размер группы равных.
+        // Строки уже отсортированы по убыванию Σ, поэтому хватает одного прохода.
+        var rank = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (i == 0 || rows[i].TotalPoints != rows[i - 1].TotalPoints)
+                rank = i + 1;
+            rows[i] = rows[i] with { Rank = rank };
+        }
 
         return new SubjectResultsDto(subject.Id, subject.Name, taskHeaders, gradeColumns, rows);
     }

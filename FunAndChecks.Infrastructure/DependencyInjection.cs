@@ -47,8 +47,8 @@ public static class DependencyInjection
             })
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
-            // Провайдер «Email» выдаёт короткие 6-значные коды подтверждения почты и сброса
-            // пароля со сроком жизни 10 минут (см. EmailCodeTokenProvider) — без DataProtection.
+            // Провайдер «Email» выдаёт GUID-коды подтверждения почты и сброса
+            // пароля со сроком жизни 10 минут и лимитом 3 попытки (см. EmailCodeTokenProvider) — без DataProtection.
             .AddTokenProvider<EmailCodeTokenProvider>(TokenOptions.DefaultEmailProvider);
 
         services.AddScoped<IIdentityService, IdentityService>();
@@ -63,6 +63,7 @@ public static class DependencyInjection
 
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IDatabaseBackupService, PgDumpBackupService>();
+        services.AddSingleton<IBackupDownloadLinks, HmacBackupDownloadLinks>();
         services.AddSingleton<MaintenanceModeState>();
         services.AddSingleton<IDatabaseRestoreTarget, PostgresRestoreTarget>();
         services.AddSingleton<IDatabaseRestoreService, DatabaseRestoreService>();
@@ -81,6 +82,8 @@ public static class DependencyInjection
 
         // Фоновая очистка неподтверждённых аккаунтов.
         services.AddHostedService<UnconfirmedAccountCleanupService>();
+        // Просроченные refresh-токены и лишние уведомления.
+        services.AddHostedService<RetentionCleanupService>();
 
         services.AddScoped<DataSeeder>();
 

@@ -2,13 +2,14 @@ using Frontend.Shared.Services;
 using Frontend.Shared.Api;
 using Frontend.Shared.Models;
 using Frontend.Shared.Resources;
+using Frontend.Shared.UI;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 using MudBlazor;
 
 namespace Frontend.Student.Pages;
 
-public partial class Dashboard
+public partial class Dashboard : IDisposable
 {
     [Inject] private MeApi Me { get; set; } = null!;
     [Inject] private CurrentSubject CurrentSubject { get; set; } = null!;
@@ -17,6 +18,7 @@ public partial class Dashboard
     [Inject] private IStringLocalizer<AppStrings> Loc { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
     [Inject] private Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider Authentication { get; set; } = null!;
+    [Inject] private Frontend.Shared.Seasons.SeasonalThemes Seasons { get; set; } = null!;
 
     private List<SubjectDto> _subjects = [];
     private SubjectDto? _selectedSubject;
@@ -50,6 +52,8 @@ public partial class Dashboard
         _selectedSubject = subject;
         _refresh?.Cancel();
         _refreshMine = false;
+        // Карточка прошлого предмета не должна остаться под новым, пока не пришли свои результаты.
+        _mine = null;
         await CurrentSubject.SetAsync(subject.Id);
         _loading = true;
         _results = null;
@@ -70,9 +74,42 @@ public partial class Dashboard
     }
 
     private Guid? _myId;
+    private SubjectResultsView? _view;
     private StudentSubjectResultsDto? _mine;
+
+    /// <summary>Своя строка в том же снимке, что и таблица: место и размер рейтинга обновляются вместе с ней.</summary>
+    private StudentResultRowDto? MyRow => _myId is { } id ? _results?.UserResults.FirstOrDefault(r => r.StudentId == id) : null;
+
+    /// <summary>Очередь из полосы изменили или архивировали: перечитать только свои текущие очереди.</summary>
+    private async Task ReloadQueuesAsync()
+    {
+        try
+        {
+            _queues = await Me.GetMyQueueEventsAsync(ct: _life.Token);
+            StateHasChanged();
+        }
+        catch (ApiException) { /* Следующая загрузка страницы подтянет список. */ }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>«К моей строке»; если строку скрывает фильтр таблицы — предложить его сбросить.</summary>
+    private async Task JumpToMyRowAsync()
+    {
+        if (_view is null || _myId is not { } id) return;
+        if (await _view.ScrollToStudentAsync(id) != ResultsRowJump.HiddenByFilter) return;
+        Snackbar.Add(Loc["Results_RowHiddenByFilter"], Severity.Info, config =>
+        {
+            config.Action = Loc["Results_ResetFilter"];
+            config.OnClick = async _ => { if (_view is not null) await _view.ScrollToStudentAsync(id, clearFilters: true); };
+        });
+    }
     private List<QueueEventDto> _queues = [];
     private CancellationTokenSource? _refresh;
+    private readonly CancellationTokenSource _life = new();
+    // Версии загрузок: ответ применяется, только если после него не стартовала более новая загрузка.
+    // Проверка одного id предмета не спасает при быстром A → B → A.
+    private int _tableVersion, _mineVersion;
 
     // Своя отметка пришла в окне склейки событий: при обновлении перечитать и карточку статуса.
     private bool _refreshMine;
@@ -88,20 +125,31 @@ public partial class Dashboard
             var user = (await Authentication.GetAuthenticationStateAsync()).User;
             if (Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id)) _myId = id;
         }
-        var tableTask = Results.GetSubjectResultsAsync(subjectId);
-        var mineTask = includeMine ? Me.GetMyResultsAsync(subjectId) : null;
-        var queuesTask = includeMine ? Me.GetMyQueueEventsAsync() : null;
+        var ct = _life.Token;
+        var tableVersion = ++_tableVersion;
+        var mineVersion = includeMine ? ++_mineVersion : -1;
+        var tableTask = Results.GetSubjectResultsAsync(subjectId, ct);
+        var mineTask = includeMine ? Me.GetMyResultsAsync(subjectId, ct) : null;
+        var queuesTask = includeMine ? Me.GetMyQueueEventsAsync(ct: ct) : null;
         var table = await tableTask;
-        if (_selectedSubject?.Id != subjectId) return;
-        _results = table;
-        if (mineTask is not null)
-        {
-            try { _mine = await mineTask; } catch (ApiException) { _mine = null; }
-        }
-        if (queuesTask is not null)
-        {
-            try { _queues = await queuesTask; } catch (ApiException) { _queues = []; }
-        }
+        if (tableVersion == _tableVersion && _selectedSubject?.Id == subjectId)
+            _results = table;
+        if (mineTask is null || queuesTask is null) return;
+
+        StudentSubjectResultsDto? mine;
+        try { mine = await mineTask; } catch (ApiException) { mine = null; }
+        List<QueueEventDto> queues;
+        try { queues = await queuesTask; } catch (ApiException) { queues = []; }
+        if (mineVersion != _mineVersion || _selectedSubject?.Id != subjectId) return;
+        _mine = mine;
+        _queues = queues;
+    }
+
+    public void Dispose()
+    {
+        _refresh?.Cancel();
+        _life.Cancel();
+        _life.Dispose();
     }
 
     /// <summary>
@@ -116,6 +164,8 @@ public partial class Dashboard
             _refreshMine = true;
             var name = _mine?.TaskResults.FirstOrDefault(t => t.TaskId == update.TaskId)?.TaskName ?? "";
             var accepted = update.NewStatus == nameof(SubmissionStatus.Accepted);
+            if (accepted)
+                Seasons.Celebrate(Frontend.Shared.Seasons.SeasonalCelebration.Milestone);
             if (update.NewStatus is nameof(SubmissionStatus.Accepted) or nameof(SubmissionStatus.Rejected))
                 Snackbar.Add(Loc[accepted ? "Results_ToastAccepted" : "Results_ToastRework", name], accepted ? Severity.Success : Severity.Warning, config =>
                 {
@@ -136,5 +186,6 @@ public partial class Dashboard
         }
         catch (OperationCanceledException) { }
         catch (ApiException) { /* Следующее событие или ручное обновление подтянут данные. */ }
+        catch (ObjectDisposedException) { /* Страницу уже закрыли. */ }
     }
 }

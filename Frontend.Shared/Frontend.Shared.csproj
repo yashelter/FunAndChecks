@@ -8,25 +8,31 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\FunAndChecks.Domain\FunAndChecks.Domain.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
         <SupportedPlatform Include="browser" />
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Markdig" Version="0.40.0" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.9" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.9" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.9" />
-        <PackageReference Include="Microsoft.AspNetCore.Http.Connections.Client" Version="10.0.9" />
-        <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.9" />
-        <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.9" />
-        <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.9" />
-        <PackageReference Include="MudBlazor" Version="9.5.0" />
-        <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.1" />
+        <PackageReference Include="Markdig" Version="1.5.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.14" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.14" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.14" />
+        <PackageReference Include="Microsoft.AspNetCore.Http.Connections.Client" Version="10.0.14" />
+        <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.14" />
+        <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
+        <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.14" />
+        <PackageReference Include="MudBlazor" Version="9.11.0" />
+        <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     </ItemGroup>
 
     <ItemGroup>
         <!-- Пользовательское соглашение лежит в licence/ в корне репозитория; страница /privacy-policy читает его по имени agreement.md. -->
         <EmbeddedResource Include="..\licence\agreement.md" LogicalName="agreement.md" />
+        <!-- Правила оформления достижений: страница /admin/achievements/guide и кнопки копирования/скачивания. -->
+        <EmbeddedResource Include="..\docs\achievement-effects.md" LogicalName="achievement-effects.md" />
     </ItemGroup>
 
 </Project>

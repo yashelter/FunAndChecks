@@ -1,0 +1,36 @@
+@namespace Frontend.Admin.UI
+@using Frontend.Shared.Api
+@using Frontend.Shared.Profiles
+
+<div class="fc-fx-slot">
+    @if (IconId is Guid iconId)
+    {
+        <div class="fc-fx-slot-thumb">
+            <img src="@ResultsApi.ReviewerIconUrl(iconId)" alt="@Loc["AdminMgmt_ReviewerIcon"]" />
+        </div>
+    }
+    <div class="fc-fx-slot-text">
+        <strong>@Loc["AdminMgmt_ReviewerIcon"]</strong>
+        <small>@Loc["AdminMgmt_ReviewerIconHint"]</small>
+        <div class="fc-fx-slot-actions">
+            <PermissionGate Allowed="CanEdit" Context="denied">
+                <MudButton Disabled="@(denied || _editing || _removing)" OnClick="@(() => _editing = true)"
+                           Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Upload">
+                    @Loc[IconId is null ? "AdminMgmt_ReviewerIconUpload" : "AdminMgmt_ReviewerIconReplace"]
+                </MudButton>
+            </PermissionGate>
+            @if (IconId is not null)
+            {
+                <PermissionGate Allowed="CanEdit" Context="denied">
+                    <MudButton Disabled="@(denied || _editing || _removing)" OnClick="RemoveAsync" Size="Size.Small" Color="Color.Error">
+                        @Loc["Common_Delete"]
+                    </MudButton>
+                </PermissionGate>
+            }
+        </div>
+    </div>
+</div>
+@if (_editing)
+{
+    <MediaEditor StillOnly="true" Save="SaveAsync" Close="@(() => _editing = false)" />
+}

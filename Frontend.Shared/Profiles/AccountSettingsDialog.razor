@@ -2,6 +2,7 @@
 @inject MeApi Me
 @inject ISnackbar Snackbar
 @inject UnsavedChangesTracker Dirty
+@inject IClientPasswordHasher Hasher
 
 @* Студент сам меняет фамилию, имя и почту. Почта меняется только после кода, пришедшего на новый адрес. *@
 <ProfileDialog Title="@ProfileText.T("Имя и почта", "Name and email")" Close="CloseAsync" Busy="@_busy" Class="fc-account-dialog">
@@ -43,7 +44,7 @@
                 {
                     <form @onsubmit="ConfirmAsync" @onsubmit:preventDefault="true">
                         <p class="fc-profile-hint">@ProfileText.T("Код отправлен на", "The code was sent to") <strong>@_codeSentTo</strong>. @ProfileText.T("Он действует около 10 минут.", "It is valid for about 10 minutes.")</p>
-                        <MudTextField T="string" @bind-Value="_code" Immediate="true" Label="@ProfileText.T("Код из письма", "Code from the email")" MaxLength="16" Variant="Variant.Outlined" autocomplete="@("one-time-code")" InputMode="InputMode.numeric" />
+                        <MudTextField T="string" @bind-Value="_code" Immediate="true" Label="@ProfileText.T("Код из письма", "Code from the email")" MaxLength="64" Variant="Variant.Outlined" autocomplete="@("one-time-code")" />
                         @if (_emailError is not null) { <MudAlert Severity="Severity.Error" Class="mt-3">@_emailError</MudAlert> }
                         <div class="fc-account-actions">
                             <MudButton OnClick="ChangeAddress" Disabled="@_busy">@ProfileText.T("Другой адрес", "Different address")</MudButton>
@@ -113,7 +114,11 @@
         _busy = true; _emailError = null;
         try
         {
-            await Me.RequestEmailChangeAsync(new RequestEmailChangeRequest(email, _password));
+            var scheme = await Me.GetPasswordSchemeAsync();
+            var passwordToSend = scheme.Version >= 1
+                ? await Hasher.DeriveVerifierAsync(_password, scheme.Salt)
+                : _password;
+            await Me.RequestEmailChangeAsync(new RequestEmailChangeRequest(email, passwordToSend));
             Snackbar.Add(ProfileText.T("Код отправлен", "Code sent"), Severity.Info);
             return true;
         }

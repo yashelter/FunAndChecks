@@ -17,7 +17,7 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -99,6 +99,13 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("ActiveByDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CompiledCss")
+                        .HasMaxLength(64000)
+                        .HasColumnType("character varying(64000)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -110,10 +117,24 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CreatedFromDraftId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CustomCss")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("EffectsJson")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<int>("EffectsVersion")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
@@ -128,11 +149,83 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedByUserId");
+                    b.HasIndex("CreatedByUserId", "CreatedFromDraftId")
+                        .IsUnique()
+                        .HasFilter("\"CreatedFromDraftId\" IS NOT NULL");
 
                     b.HasIndex("IsArchived", "Name");
 
                     b.ToTable("AchievementDefinitions", (string)null);
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.AchievementDraft", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OwnerId", "Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.ToTable("AchievementDrafts");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.AchievementDraftMedia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("DraftId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("DurationSeconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsAnimated")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PosterContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<byte[]>("PosterData")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("Slot")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "DraftId", "Slot")
+                        .IsUnique();
+
+                    b.ToTable("AchievementDraftMedia");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.AdminGroupAccess", b =>
@@ -154,6 +247,20 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.HasIndex("GroupId");
 
                     b.ToTable("AdminGroupAccesses");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.AdminPermissionGrant", b =>
+                {
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("AdminId", "Key");
+
+                    b.ToTable("AdminPermissionGrants");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.AdminSubjectAccess", b =>
@@ -398,6 +505,9 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("EditedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("ForwardedFromPostId")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -413,6 +523,9 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<long?>("ReplyToPostId")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("StickerId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("TopicId")
                         .HasColumnType("integer");
 
@@ -420,9 +533,13 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DeletedById");
 
+                    b.HasIndex("ForwardedFromPostId");
+
                     b.HasIndex("PinnedById");
 
                     b.HasIndex("ReplyToPostId");
+
+                    b.HasIndex("StickerId");
 
                     b.HasIndex("AuthorId", "IsDeleted");
 
@@ -439,14 +556,110 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("Kind")
+                    b.Property<int>("ReactionTypeId")
                         .HasColumnType("integer");
 
-                    b.HasKey("PostId", "UserId", "Kind");
+                    b.HasKey("PostId", "UserId", "ReactionTypeId");
+
+                    b.HasIndex("ReactionTypeId");
 
                     b.HasIndex("UserId");
 
                     b.ToTable("ForumReactions", (string)null);
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumReactionType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ImageContentType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<byte[]>("ImageData")
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("ImageVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ForumReactionTypes", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Emoji = "👍",
+                            ImageVersion = 0,
+                            IsEnabled = true,
+                            Name = "Нравится",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Emoji = "❤️",
+                            ImageVersion = 0,
+                            IsEnabled = true,
+                            Name = "Сердце",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Emoji = "😂",
+                            ImageVersion = 0,
+                            IsEnabled = true,
+                            Name = "Смешно",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Emoji = "🎉",
+                            ImageVersion = 0,
+                            IsEnabled = true,
+                            Name = "Праздник",
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Emoji = "🤔",
+                            ImageVersion = 0,
+                            IsEnabled = true,
+                            Name = "Думаю",
+                            SortOrder = 5
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Emoji = "👀",
+                            ImageVersion = 0,
+                            IsEnabled = true,
+                            Name = "Смотрю",
+                            SortOrder = 6
+                        });
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumReport", b =>
@@ -495,6 +708,77 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.ToTable("ForumReports", (string)null);
                 });
 
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumSticker", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("PackId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PackId", "SortOrder");
+
+                    b.ToTable("ForumStickers", (string)null);
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumStickerPack", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ForumStickerPacks", (string)null);
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumSubscription", b =>
                 {
                     b.Property<int>("TopicId")
@@ -535,6 +819,10 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("DeletedById")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("DirectKey")
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)");
+
                     b.Property<bool>("IsAnnouncement")
                         .HasColumnType("boolean");
 
@@ -546,6 +834,9 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsPinned")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("LastActivityAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -567,9 +858,27 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DeletedById");
 
+                    b.HasIndex("DirectKey")
+                        .IsUnique();
+
                     b.HasIndex("SubjectId", "IsDeleted", "IsPinned", "LastActivityAtUtc");
 
                     b.ToTable("ForumTopics", (string)null);
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumTopicMember", b =>
+                {
+                    b.Property<int>("TopicId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TopicId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ForumTopicMembers", (string)null);
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumTopicRead", b =>
@@ -697,28 +1006,6 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.ToTable("Notifications", (string)null);
                 });
 
-            modelBuilder.Entity("FunAndChecks.Domain.Entities.PinnedAchievement", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Position")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("AchievementAwardId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("UserId", "Position");
-
-                    b.HasIndex("AchievementAwardId")
-                        .IsUnique();
-
-                    b.ToTable("PinnedAchievements", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_PinnedAchievements_Position", "\"Position\" >= 1 AND \"Position\" <= 3");
-                        });
-                });
-
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ProfileMediaAsset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -754,6 +1041,9 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("bytea");
 
+                    b.Property<int>("Slot")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("UserProfileId")
                         .HasColumnType("uuid");
 
@@ -762,11 +1052,12 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AchievementDefinitionId")
-                        .IsUnique();
-
                     b.HasIndex("UserProfileId")
                         .IsUnique();
+
+                    b.HasIndex("AchievementDefinitionId", "Slot")
+                        .IsUnique()
+                        .HasFilter("\"AchievementDefinitionId\" IS NOT NULL");
 
                     b.ToTable("ProfileMediaAssets", null, t =>
                         {
@@ -785,10 +1076,19 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CurrentAdminId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("FinishedByAdminId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("JoinedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("LateExcused")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("QueueEventId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Round")
                         .HasColumnType("integer");
 
                     b.Property<int>("Status")
@@ -801,10 +1101,16 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CurrentAdminId");
 
+                    b.HasIndex("FinishedByAdminId");
+
                     b.HasIndex("StudentId");
 
                     b.HasIndex("QueueEventId", "StudentId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_QueueEntries_QueueEventId_StudentId_Active")
+                        .HasFilter("\"Status\" IN (0, 1)");
+
+                    b.HasIndex("QueueEventId", "StudentId", "Round");
 
                     b.ToTable("QueueEntries");
                 });
@@ -822,8 +1128,14 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("EventDateTime")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LateAfterMinutes")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -838,6 +1150,31 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.HasIndex("SubjectId");
 
                     b.ToTable("QueueEvents");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ReviewerIcon", b =>
+                {
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AdminId");
+
+                    b.HasIndex("Id")
+                        .IsUnique();
+
+                    b.ToTable("ReviewerIcons", (string)null);
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.StudentGrade", b =>
@@ -1277,6 +1614,9 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<int?>("ActiveAwardId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("GitHubUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1290,7 +1630,105 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.HasKey("UserId");
 
+                    b.HasIndex("ActiveAwardId");
+
                     b.ToTable("UserProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.Variant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("VariantSetId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VariantSetId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Variants");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.VariantAssignment", b =>
+                {
+                    b.Property<int>("VariantSetId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AssignedByAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("SelfClaimed")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("VariantId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("VariantSetId", "StudentId");
+
+                    b.HasIndex("AssignedByAdminId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("VariantId");
+
+                    b.ToTable("VariantAssignments");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.VariantSet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ClaimDeadline")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ClaimsOpen")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Uniqueness")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubjectId");
+
+                    b.ToTable("VariantSets");
                 });
 
             modelBuilder.Entity("FunAndChecks.Infrastructure.Identity.ApplicationRole", b =>
@@ -1329,6 +1767,10 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ClientSalt")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");
@@ -1356,6 +1798,11 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
+
+                    b.Property<int>("PasswordVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("text");
@@ -1423,6 +1870,19 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("RefreshTokens", (string)null);
+                });
+
+            modelBuilder.Entity("FunAndChecks.Infrastructure.Persistence.Seeding.AdminBootstrapState", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AdminBootstrapStates");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -1528,6 +1988,21 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("QueueEventAutoFillGroups", b =>
+                {
+                    b.Property<int>("AutoFillGroupsId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("QueueEventId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("AutoFillGroupsId", "QueueEventId");
+
+                    b.HasIndex("QueueEventId");
+
+                    b.ToTable("QueueEventAutoFillGroups");
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.Admin", b =>
                 {
                     b.HasBaseType("FunAndChecks.Domain.Entities.User");
@@ -1621,6 +2096,24 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.AchievementDraft", b =>
+                {
+                    b.HasOne("FunAndChecks.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.AchievementDraftMedia", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.AchievementDraft", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "DraftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.AdminGroupAccess", b =>
                 {
                     b.HasOne("FunAndChecks.Domain.Entities.Admin", "Admin")
@@ -1638,6 +2131,15 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Navigation("Admin");
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.AdminPermissionGrant", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.AdminSubjectAccess", b =>
@@ -1762,6 +2264,11 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .HasForeignKey("DeletedById")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("FunAndChecks.Domain.Entities.ForumPost", null)
+                        .WithMany()
+                        .HasForeignKey("ForwardedFromPostId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("FunAndChecks.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("PinnedById")
@@ -1770,6 +2277,11 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.HasOne("FunAndChecks.Domain.Entities.ForumPost", null)
                         .WithMany()
                         .HasForeignKey("ReplyToPostId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("FunAndChecks.Domain.Entities.ForumSticker", null)
+                        .WithMany()
+                        .HasForeignKey("StickerId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("FunAndChecks.Domain.Entities.ForumTopic", "Topic")
@@ -1789,6 +2301,12 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("FunAndChecks.Domain.Entities.ForumReactionType", "ReactionType")
+                        .WithMany()
+                        .HasForeignKey("ReactionTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("FunAndChecks.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -1796,6 +2314,8 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Post");
+
+                    b.Navigation("ReactionType");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumReport", b =>
@@ -1817,6 +2337,17 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumSticker", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.ForumStickerPack", "Pack")
+                        .WithMany("Stickers")
+                        .HasForeignKey("PackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pack");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumSubscription", b =>
@@ -1852,6 +2383,23 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumTopicMember", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.ForumTopic", "Topic")
+                        .WithMany("Members")
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Topic");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumTopicRead", b =>
@@ -1908,26 +2456,11 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("FunAndChecks.Domain.Entities.PinnedAchievement", b =>
-                {
-                    b.HasOne("FunAndChecks.Domain.Entities.AchievementAward", null)
-                        .WithMany()
-                        .HasForeignKey("AchievementAwardId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("FunAndChecks.Domain.Entities.UserProfile", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ProfileMediaAsset", b =>
                 {
                     b.HasOne("FunAndChecks.Domain.Entities.AchievementDefinition", null)
-                        .WithOne()
-                        .HasForeignKey("FunAndChecks.Domain.Entities.ProfileMediaAsset", "AchievementDefinitionId")
+                        .WithMany()
+                        .HasForeignKey("AchievementDefinitionId")
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("FunAndChecks.Domain.Entities.UserProfile", null)
@@ -1941,6 +2474,11 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.HasOne("FunAndChecks.Domain.Entities.Admin", "CurrentAdmin")
                         .WithMany()
                         .HasForeignKey("CurrentAdminId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", "FinishedByAdmin")
+                        .WithMany()
+                        .HasForeignKey("FinishedByAdminId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("FunAndChecks.Domain.Entities.QueueEvent", "QueueEvent")
@@ -1957,6 +2495,8 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     b.Navigation("CurrentAdmin");
 
+                    b.Navigation("FinishedByAdmin");
+
                     b.Navigation("QueueEvent");
 
                     b.Navigation("Student");
@@ -1971,6 +2511,15 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ReviewerIcon", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", null)
+                        .WithOne()
+                        .HasForeignKey("FunAndChecks.Domain.Entities.ReviewerIcon", "AdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.StudentGrade", b =>
@@ -2151,11 +2700,72 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.UserProfile", b =>
                 {
+                    b.HasOne("FunAndChecks.Domain.Entities.AchievementAward", null)
+                        .WithMany()
+                        .HasForeignKey("ActiveAwardId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("FunAndChecks.Infrastructure.Identity.ApplicationUser", null)
                         .WithOne()
                         .HasForeignKey("FunAndChecks.Domain.Entities.UserProfile", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.Variant", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.VariantSet", "VariantSet")
+                        .WithMany("Variants")
+                        .HasForeignKey("VariantSetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("VariantSet");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.VariantAssignment", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", "AssignedByAdmin")
+                        .WithMany()
+                        .HasForeignKey("AssignedByAdminId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("FunAndChecks.Domain.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Domain.Entities.Variant", "Variant")
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Domain.Entities.VariantSet", "VariantSet")
+                        .WithMany("Assignments")
+                        .HasForeignKey("VariantSetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AssignedByAdmin");
+
+                    b.Navigation("Student");
+
+                    b.Navigation("Variant");
+
+                    b.Navigation("VariantSet");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.VariantSet", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Subject");
                 });
 
             modelBuilder.Entity("FunAndChecks.Infrastructure.Identity.RefreshToken", b =>
@@ -2220,6 +2830,21 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("QueueEventAutoFillGroups", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Group", null)
+                        .WithMany()
+                        .HasForeignKey("AutoFillGroupsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Domain.Entities.QueueEvent", null)
+                        .WithMany()
+                        .HasForeignKey("QueueEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.Admin", b =>
                 {
                     b.HasOne("FunAndChecks.Infrastructure.Identity.ApplicationUser", null)
@@ -2262,8 +2887,15 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Navigation("Reactions");
                 });
 
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumStickerPack", b =>
+                {
+                    b.Navigation("Stickers");
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.ForumTopic", b =>
                 {
+                    b.Navigation("Members");
+
                     b.Navigation("Posts");
                 });
 
@@ -2315,6 +2947,13 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FunAndChecks.Domain.Entities.TaskGroup", b =>
                 {
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.VariantSet", b =>
+                {
+                    b.Navigation("Assignments");
+
+                    b.Navigation("Variants");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.Student", b =>

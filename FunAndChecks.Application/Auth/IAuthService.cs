@@ -11,6 +11,12 @@ public interface IAuthService
     /// <summary>Повторно отправляет код подтверждения. Не раскрывает существование почты.</summary>
     Task ResendConfirmationAsync(ResendConfirmationRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>Возвращает схему проверки пароля (v0/v1 и соль) перед входом.</summary>
+    Task<LoginSchemeResponse> GetLoginSchemeAsync(LoginSchemeRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Вспомогательный расчёт клиентского PBKDF2-хеша (v1) для тестирования API в Swagger/Scalar.</summary>
+    DerivePasswordVerifierResponse DeriveVerifier(DerivePasswordVerifierRequest request);
+
     /// <summary>Вход по email и паролю. Требует подтверждённую почту. Выдаёт access + refresh.</summary>
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
 

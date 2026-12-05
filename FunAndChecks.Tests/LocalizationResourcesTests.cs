@@ -6,6 +6,7 @@ using FluentAssertions;
 using Frontend.Shared.Resources;
 using FunAndChecks.Application;
 using FunAndChecks.Application.Auth;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -40,6 +41,26 @@ public partial class LocalizationResourcesTests
         english.Subject.Should().NotBe(russian.Subject);
         english.HtmlBody.Should().Contain("123456");
         russian.HtmlBody.Should().Contain("123456");
+    }
+
+    [Theory]
+    [InlineData(EmailTemplateKind.Confirmation, "/confirm-email")]
+    [InlineData(EmailTemplateKind.PasswordReset, "/reset-password")]
+    public void EmailRenderer_IncludesEncodedLinkAndManualCode(EmailTemplateKind kind, string route)
+    {
+        const string CODE = "7b6dcf42-6a1e-4e31-8c75-3f21d4e5a907";
+        const string ORIGIN = "https://funandchecks.example";
+        const string EMAIL = "student+test@example.com";
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Email:PublicUrl"] = ORIGIN }).Build();
+        using ServiceProvider services = new ServiceCollection()
+            .AddSingleton(configuration).AddApplication().BuildServiceProvider();
+        IEmailTemplateRenderer renderer = services.GetRequiredService<IEmailTemplateRenderer>();
+
+        EmailTemplate message = renderer.Render(kind, "ru-RU", CODE, EMAIL);
+
+        message.HtmlBody.Should().Contain($"href=\"{ORIGIN}{route}#code={CODE}&amp;email=student%2Btest%40example.com\"");
+        message.HtmlBody.Should().Contain($">{CODE}</p>");
     }
 
     private static void AssertResourceParity(ResourceManager manager)

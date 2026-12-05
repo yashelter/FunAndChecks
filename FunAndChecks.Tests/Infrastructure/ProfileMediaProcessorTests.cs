@@ -57,6 +57,26 @@ public sealed class ProfileMediaProcessorTests : IDisposable
     }
 
     [FfmpegFact]
+    public async Task Banner_IsRenderedWide_OnlyFromACropOfItsShape()
+    {
+        var source = await Fixture("wide.png", ["-f", "lavfi", "-i", "color=blue:s=800x400", "-frames:v", "1"]);
+        var session = await Prepare(source, "image/png");
+        // The profile banner is 4:1: the full width and the middle half of an 800x400 source.
+        var banner = new MediaRenderRequest(0, .25, 1, .5, 0, 0, 0, "Still");
+        await using (var render = await _processor.RenderAsync(_actor, session.Id, banner, 1600, 400))
+        {
+            render.Media.Width.Should().Be(1600);
+            render.Media.Height.Should().Be(400);
+            render.Media.ContentType.Should().Be("image/webp");
+        }
+        // A square selection would have to be stretched, and sizes outside the list are not rendered at all.
+        Func<Task> square = async () => await _processor.RenderAsync(_actor, session.Id, new MediaRenderRequest(0, 0, .5, 1, 0, 0, 0, "Still"), 1600, 400);
+        (await square.Should().ThrowAsync<ValidationException>()).Which.Message.Should().Contain("shape");
+        Func<Task> odd = async () => await _processor.RenderAsync(_actor, session.Id, banner, 4000, 1000);
+        await odd.Should().ThrowAsync<ValidationException>();
+    }
+
+    [FfmpegFact]
     public async Task JpegExifOrientation_IsAppliedBeforeCropDimensions()
     {
         var jpeg = await Fixture("image.jpg", ["-f", "lavfi", "-i", "color=red:s=80x40", "-frames:v", "1"]);
@@ -245,12 +265,39 @@ public sealed class ProfileMediaProcessorTests : IDisposable
         await mismatch.Should().ThrowAsync<ValidationException>();
         var session = await Prepare(source, "image/png");
         foreach (var bad in new[] { SquareStill() with { X = double.NaN }, SquareStill() with { X = .9 },
-                     SquareStill() with { Width = .5 }, SquareStill() with { Mode = "Animated", EndSeconds = 1 } })
+                     SquareStill() with { Width = .5 }, SquareStill() with { X = .5, Width = 2, Height = 2 },
+                     SquareStill() with { Mode = "Animated", EndSeconds = 1 } })
         {
             Func<Task> render = async () => await _processor.RenderAsync(_actor, session.Id, bad, 256);
             await render.Should().ThrowAsync<ValidationException>();
         }
         await _processor.CancelAsync(_actor, session.Id);
+    }
+
+    [FfmpegFact]
+    public async Task ZoomOut_WithOffset_PadsWithTransparentBackground()
+    {
+        var source = await Fixture("opaque.png", ["-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1"]);
+        var session = await Prepare(source, "image/png");
+        // Scale 0.25x and align to bottom-right corner: Width=4, Height=4, X=-3, Y=-3.
+        var request = new MediaRenderRequest(-3, -3, 4, 4, 0, 0, 0, "Still");
+        await using var render = await _processor.RenderAsync(_actor, session.Id, request, 256);
+        render.Media.ContentType.Should().Be("image/webp");
+        render.Media.Width.Should().Be(256);
+        render.Media.Height.Should().Be(256);
+
+        var output = Path.Combine(_directory, "padded.webp");
+        await File.WriteAllBytesAsync(output, render.Media.Data);
+        using var pixels = await Command("ffmpeg", ["-v", "error", "-i", output, "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"]);
+        var rgba = pixels.ToArray();
+        rgba.Length.Should().Be(256 * 256 * 4);
+        // Top-left corner (0,0) must be transparent.
+        rgba[3].Should().Be(0);
+        // Inside bottom-right quarter (e.g. pixel (224, 224)) must be opaque red.
+        var idx = (224 * 256 + 224) * 4;
+        rgba[idx].Should().BeGreaterThan(200);
+        rgba[idx + 3].Should().Be(255);
+        await render.CommitAsync();
     }
 
     private async Task<MediaEditorSessionDto> Prepare(byte[] source, string contentType)

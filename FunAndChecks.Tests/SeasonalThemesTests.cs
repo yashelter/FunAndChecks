@@ -45,7 +45,15 @@ public class SeasonalThemesTests
 
         var themes = provider.GetServices<ISeasonalTheme>().ToList();
         themes.Should().ContainSingle(t => t is HalloweenTheme);
+        themes.Should().ContainSingle(t => t is WinterTheme);
+        themes.Should().ContainSingle(t => t is SpringTheme);
+        themes.Should().ContainSingle(t => t is SummerTheme);
+        themes.Should().ContainSingle(t => t is AutumnTheme);
+        themes.Should().ContainSingle(t => t is March8Theme);
+        themes.Should().ContainSingle(t => t is MayHolidaysTheme);
         themes.Select(t => t.Id).Should().OnlyHaveUniqueItems();
+        themes.Select(t => t.BrandMark).Should().OnlyHaveUniqueItems();
+        themes.Select(t => t.Decorations).Should().OnlyHaveUniqueItems();
         provider.CreateScope().ServiceProvider.GetRequiredService<SeasonalThemes>().All.Should().HaveCount(themes.Count);
     }
 
@@ -57,6 +65,74 @@ public class SeasonalThemesTests
         Themes(appearance, new DateOnly(2026, 10, 24)).IsOn(HalloweenTheme.Key).Should().BeTrue();
         Themes(appearance, new DateOnly(2026, 11, 3)).IsOn(HalloweenTheme.Key).Should().BeFalse();
         Themes(appearance, new DateOnly(2026, 11, 3)).InSeason.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(11, 30, false)]
+    [InlineData(12, 1, true)]
+    [InlineData(12, 31, true)]
+    [InlineData(1, 31, true)]
+    [InlineData(2, 28, true)]
+    [InlineData(3, 1, false)]
+    public async Task Winter_RunsAcrossDecemberJanuaryAndFebruary(int month, int day, bool expected)
+    {
+        var appearance = await AppearanceAsync([]);
+        var themes = new SeasonalThemes([new HalloweenTheme(), new WinterTheme()], appearance, new FixedClock(new DateOnly(2027, month, day)));
+
+        themes.IsOn(WinterTheme.Key).Should().Be(expected);
+    }
+
+    [Fact]
+    public void BaseSeasonsCoverEveryDayOfYear_AndHolidaysDoNotOverlapEachOther()
+    {
+        // На каждый день года приходится ровно один базовый сезон и не больше одного праздника,
+        // поэтому две однотипные темы никогда не спорят за значок и украшения.
+        using var provider = new ServiceCollection().AddSeasonalThemes().BuildServiceProvider();
+        var all = provider.GetServices<ISeasonalTheme>().ToList();
+        for (var day = new DateOnly(2028, 1, 1); day.Year == 2028; day = day.AddDays(1))
+        {
+            all.Count(t => !t.IsHoliday && t.Window.Contains(day))
+                .Should().Be(1, $"{day:dd.MM} must belong to exactly one base season");
+            all.Count(t => t.IsHoliday && t.Window.Contains(day))
+                .Should().BeLessThanOrEqualTo(1, $"{day:dd.MM} can have at most one holiday");
+        }
+    }
+
+    [Theory]
+    [InlineData(2028, 2, 29, WinterTheme.Key)]
+    [InlineData(2028, 3, 8, March8Theme.Key)]
+    [InlineData(2028, 3, 20, SpringTheme.Key)]
+    [InlineData(2028, 4, 20, MayHolidaysTheme.Key)]
+    [InlineData(2028, 5, 15, MayHolidaysTheme.Key)]
+    [InlineData(2028, 5, 16, SpringTheme.Key)]
+    [InlineData(2028, 7, 15, SummerTheme.Key)]
+    [InlineData(2028, 9, 15, AutumnTheme.Key)]
+    [InlineData(2028, 10, 25, HalloweenTheme.Key)]
+    [InlineData(2028, 11, 10, AutumnTheme.Key)]
+    public async Task PrimaryTheme_SelectsHolidayOverSeason_AndEveryDateHasTheme(int year, int month, int day, string expectedId)
+    {
+        var all = new ISeasonalTheme[]
+        {
+            new WinterTheme(), new SpringTheme(), new SummerTheme(), new AutumnTheme(),
+            new March8Theme(), new MayHolidaysTheme(), new HalloweenTheme()
+        };
+        var themes = new SeasonalThemes(all, await AppearanceAsync([]), new FixedClock(new DateOnly(year, month, day)));
+
+        themes.PrimaryId.Should().Be(expectedId);
+        themes.IsOn(expectedId).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task DisablingHoliday_RevealsUnderlyingSeason_AndBothAreToggleable()
+    {
+        var all = new ISeasonalTheme[] { new SpringTheme(), new MayHolidaysTheme() };
+        var appearance = await AppearanceAsync([MayHolidaysTheme.Key]);
+        var themes = new SeasonalThemes(all, appearance, new FixedClock(new DateOnly(2028, 5, 1)));
+
+        themes.InSeason.Select(t => t.Id).Should().Equal(MayHolidaysTheme.Key, SpringTheme.Key);
+        themes.PrimaryId.Should().Be(SpringTheme.Key);
+        themes.IsOn(MayHolidaysTheme.Key).Should().BeFalse();
+        themes.IsOn(SpringTheme.Key).Should().BeTrue();
     }
 
     [Fact]
@@ -86,6 +162,62 @@ public class SeasonalThemesTests
 
         await appearance.SetSeasonEnabledAsync(HalloweenTheme.Key, true);
         js.Calls.Last(call => call.Identifier == "dashboardAppearance.apply").Args[5].Should().BeEquivalentTo(Array.Empty<string>());
+    }
+
+    [Theory]
+    [InlineData(12, 1, "new-year")]
+    [InlineData(12, 31, "new-year")]
+    [InlineData(1, 14, "new-year")]
+    [InlineData(1, 15, null)]
+    [InlineData(1, 30, null)]
+    public async Task Winter_ExposesNewYearPhase_UntilMidJanuary(int month, int day, string? expectedPhase)
+    {
+        var appearance = await AppearanceAsync([]);
+        var themes = new SeasonalThemes([new WinterTheme()], appearance, new FixedClock(new DateOnly(2027, month, day)));
+
+        themes.PrimaryId.Should().Be(WinterTheme.Key);
+        themes.PrimaryPhase.Should().Be(expectedPhase);
+    }
+
+    [Fact]
+    public async Task Themes_ProvidePrimaryButtonAndSeasonalTexts()
+    {
+        var appearance = await AppearanceAsync([]);
+
+        var halloween = Themes(appearance, new DateOnly(2026, 10, 31));
+        halloween.PrimaryButton.Should().NotBeNull();
+        halloween.PrimaryButton!.CssClass.Should().Be("fc-halloween-btn");
+
+        var newYearEve = new SeasonalThemes([new WinterTheme()], appearance, new FixedClock(new DateOnly(2026, 12, 31)));
+        newYearEve.PrimaryButton.Should().NotBeNull();
+        newYearEve.PrimaryButton!.CssClass.Should().Be("fc-winter-btn");
+        newYearEve.GetText(SeasonalTextSlot.EmptyAvailableQueues).Should().NotBeNullOrWhiteSpace();
+        newYearEve.GetText(SeasonalTextSlot.BrandCaption).Should().NotBeNullOrWhiteSpace();
+
+        var lateWinter = new SeasonalThemes([new WinterTheme()], appearance, new FixedClock(new DateOnly(2027, 1, 20)));
+        lateWinter.GetText(SeasonalTextSlot.EmptyAvailableQueues).Should().BeNull();
+        lateWinter.GetText(SeasonalTextSlot.BrandCaption).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Celebrate_FiresOnlyWhenAnyThemeIsEnabled()
+    {
+        var on = new SeasonalThemes([new WinterTheme()], await AppearanceAsync([]), new FixedClock(new DateOnly(2026, 12, 15)));
+        var received = new List<SeasonalCelebration>();
+        on.Celebrated += received.Add;
+        on.Celebrate(SeasonalCelebration.Milestone);
+        received.Should().Equal(SeasonalCelebration.Milestone);
+
+        var disabled = new SeasonalThemes([new WinterTheme()], await AppearanceAsync([WinterTheme.Key]), new FixedClock(new DateOnly(2026, 12, 15)));
+        var muted = new List<SeasonalCelebration>();
+        disabled.Celebrated += muted.Add;
+        disabled.Celebrate(SeasonalCelebration.Success);
+        muted.Should().BeEmpty();
+
+        var offSeason = new SeasonalThemes([new WinterTheme()], await AppearanceAsync([]), new FixedClock(new DateOnly(2026, 6, 1)));
+        offSeason.Celebrated += muted.Add;
+        offSeason.Celebrate(SeasonalCelebration.Success);
+        muted.Should().BeEmpty();
     }
 
     private static SeasonalThemes Themes(DashboardAppearanceService appearance, DateOnly today) =>

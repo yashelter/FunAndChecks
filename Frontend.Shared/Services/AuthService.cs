@@ -16,14 +16,46 @@ public record AuthResult(bool Success, string? Error = null, string? Code = null
 /// Сценарии аутентификации: вход, регистрация, подтверждение почты, сброс пароля.
 /// Хранит токен через <see cref="TokenStore"/>.
 /// </summary>
-public class AuthService(HttpClient http, TokenStore tokenStore, IStringLocalizer<AppStrings> loc)
+public class AuthService(
+    HttpClient http,
+    TokenStore tokenStore,
+    IStringLocalizer<AppStrings> loc,
+    TokenRefresher? refresher = null,
+    IClientPasswordHasher? hasher = null)
 {
-    public Task<string?> GetTokenAsync() => tokenStore.GetTokenAsync();
+    /// <summary>
+    /// Access-токен для SignalR (AccessTokenProvider). Хабы не ходят через AuthHeaderHandler, поэтому истекающий
+    /// токен обновляется здесь: иначе переподключение долго открытой страницы слало бы просроченный токен.
+    /// </summary>
+    public async Task<string?> GetTokenAsync()
+    {
+        var token = await tokenStore.GetTokenAsync();
+        if (refresher is not null && !string.IsNullOrEmpty(token) && AuthHeaderHandler.IsExpiredOrSoon(token))
+            token = await refresher.RefreshAsync() ?? token;
+        return token;
+    }
 
     public Task<AuthResult> LoginAsync(LoginRequest request, bool sharedComputer = false) =>
         ApiClientBase.GuardAsync(async () =>
         {
-            var response = await http.PostAsJsonAsync("api/auth/login", request);
+            var payload = request;
+            if (hasher is not null && !string.IsNullOrEmpty(request.Password) && request.MigratedPassword is null)
+            {
+                var schemeResponse = await http.PostAsJsonAsync("api/auth/login-scheme", new LoginSchemeRequest(request.Email));
+                if (!schemeResponse.IsSuccessStatusCode)
+                    return await ReadResultAsync(schemeResponse);
+
+                var scheme = await schemeResponse.Content.ReadFromJsonAsync<LoginSchemeResponse>();
+                if (scheme is null || string.IsNullOrWhiteSpace(scheme.Salt))
+                    return new AuthResult(false, loc["Auth_EmptyTokensError"]);
+
+                var verifier = await hasher.DeriveVerifierAsync(request.Password, scheme.Salt);
+                payload = scheme.Version >= 1
+                    ? new LoginRequest(request.Email, verifier)
+                    : new LoginRequest(request.Email, request.Password, verifier, scheme.Salt);
+            }
+
+            var response = await http.PostAsJsonAsync("api/auth/login", payload);
             if (!response.IsSuccessStatusCode)
             {
                 var (message, code) = await response.ReadErrorInfoAsync(loc);
@@ -42,7 +74,15 @@ public class AuthService(HttpClient http, TokenStore tokenStore, IStringLocalize
     public Task RegisterAsync(RegisterStudentRequest request) =>
         ApiClientBase.GuardAsync(async () =>
         {
-            var response = await http.PostAsJsonAsync("api/auth/register", request);
+            var payload = request;
+            if (hasher is not null && request.ClientSalt is null)
+            {
+                var salt = hasher.GenerateSalt();
+                var verifier = await hasher.DeriveVerifierAsync(request.Password, salt);
+                payload = request with { Password = verifier, ClientSalt = salt };
+            }
+
+            var response = await http.PostAsJsonAsync("api/auth/register", payload);
             await response.EnsureSuccessAsync(loc);
             return true;
         }, loc);
@@ -73,7 +113,15 @@ public class AuthService(HttpClient http, TokenStore tokenStore, IStringLocalize
     public Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request) =>
         ApiClientBase.GuardAsync(async () =>
         {
-            var response = await http.PostAsJsonAsync("api/auth/reset-password", request);
+            var payload = request;
+            if (hasher is not null && request.ClientSalt is null)
+            {
+                var salt = hasher.GenerateSalt();
+                var verifier = await hasher.DeriveVerifierAsync(request.NewPassword, salt);
+                payload = request with { NewPassword = verifier, ClientSalt = salt };
+            }
+
+            var response = await http.PostAsJsonAsync("api/auth/reset-password", payload);
             return await ReadResultAsync(response);
         }, loc);
 
@@ -93,6 +141,7 @@ public class AuthService(HttpClient http, TokenStore tokenStore, IStringLocalize
         }
 
         await tokenStore.ClearAsync();
+        await tokenStore.ClearDraftsAsync();
     }
 
     /// <summary>Получить статус согласия с политикой конфиденциальности и Пользовательским соглашением.</summary>

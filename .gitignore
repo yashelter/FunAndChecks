@@ -1,6 +1,6 @@
 graphify-out/
 AGENTS.md
-
+output/
 # Секреты приложения, включая InitialAdmins — реальный файл (шаблон рядом: secrets.template.json)
 **/secrets.json
 logs/

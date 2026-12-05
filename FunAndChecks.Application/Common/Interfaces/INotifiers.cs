@@ -15,6 +15,12 @@ public interface IQueueNotifier
     Task QueueEntryUpdatedAsync(QueueEntryUpdateDto update, CancellationToken cancellationToken = default);
 
     Task StudentColorUpdatedAsync(int eventId, StudentColorUpdateDto update, CancellationToken cancellationToken = default);
+
+    /// <summary>Изменилось само событие (например, флаг самозаписи): клиенты перечитывают очередь.</summary>
+    Task QueueChangedAsync(int eventId, CancellationToken cancellationToken = default);
+
+    /// <summary>Уведомление об изменении настроек очереди (AllowSelfJoin).</summary>
+    Task QueueSettingsChangedAsync(QueueSettingsUpdateDto update, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -42,4 +48,7 @@ public interface IUserNotifier
 public interface IForumNotifier
 {
     Task TopicChangedAsync(ForumTopicEventDto update, CancellationToken cancellationToken = default);
+
+    /// <summary>Подсказка перечитать список чатов: null — всем на форуме (тема раздела), иначе только участникам.</summary>
+    Task ChatsChangedAsync(IReadOnlyCollection<Guid>? userIds, CancellationToken cancellationToken = default);
 }

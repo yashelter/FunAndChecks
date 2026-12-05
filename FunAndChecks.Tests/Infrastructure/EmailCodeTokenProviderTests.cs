@@ -27,7 +27,7 @@ public class EmailCodeTokenProviderTests : IDisposable
             new UserStore<ApplicationUser, ApplicationRole, ApplicationDbContext, Guid>(db),
             Options.Create(new IdentityOptions()),
             new PasswordHasher<ApplicationUser>(),
-            null, null, null, null, null,
+            null!, null!, null!, null!, null!,
             NullLogger<UserManager<ApplicationUser>>.Instance);
 
     private EmailCodeTokenProvider CreateSut(TimeSpan? lifetime = null) =>
@@ -50,7 +50,7 @@ public class EmailCodeTokenProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task GenerateAsync_ReturnsSixDigitCode_ValidateAcceptsIt()
+    public async Task GenerateAsync_ReturnsGuidCode_ValidateAcceptsIt()
     {
         await using var ctx = _db.NewContext();
         var (manager, user) = await SeedAsync(ctx);
@@ -58,8 +58,10 @@ public class EmailCodeTokenProviderTests : IDisposable
 
         var code = await sut.GenerateAsync("EmailConfirmation", manager, user);
 
-        code.Should().MatchRegex("^\\d{6}$");
+        Guid.TryParseExact(code, "D", out _).Should().BeTrue();
         (await sut.ValidateAsync("EmailConfirmation", code, manager, user)).Should().BeTrue();
+        // Нормализация допускает верхний регистр и пробелы по краям.
+        (await sut.ValidateAsync("EmailConfirmation", $" {code.ToUpperInvariant()} ", manager, user)).Should().BeTrue();
     }
 
     [Fact]
@@ -69,12 +71,44 @@ public class EmailCodeTokenProviderTests : IDisposable
         var (manager, user) = await SeedAsync(ctx);
         var sut = CreateSut();
         var code = await sut.GenerateAsync("EmailConfirmation", manager, user);
-        // «Неверный» код выводим из правильного, чтобы исключить случайное совпадение.
-        var wrongCode = ((int.Parse(code) + 1) % 1_000_000).ToString("D6");
+        var wrongCode = Guid.NewGuid().ToString("D");
 
         (await sut.ValidateAsync("EmailConfirmation", wrongCode, manager, user)).Should().BeFalse();
-        // Код другого назначения не подходит (подтверждение почты ≠ сброс пароля).
+        // Код другого назначения не подходит (подтверждение почты ≠ сброс пароля) и не тратит попытки основного.
         (await sut.ValidateAsync("ResetPassword", code, manager, user)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_InvalidatesCodeAfterThreeFailedAttempts()
+    {
+        await using var ctx = _db.NewContext();
+        var (manager, user) = await SeedAsync(ctx);
+        var sut = CreateSut();
+        var code = await sut.GenerateAsync("ResetPassword", manager, user);
+
+        // 3 неверные попытки аннулируют код.
+        for (var i = 0; i < 3; i++)
+            (await sut.ValidateAsync("ResetPassword", Guid.NewGuid().ToString("D"), manager, user)).Should().BeFalse();
+
+        // После 3 ошибок даже правильный код больше не принимается.
+        (await sut.ValidateAsync("ResetPassword", code, manager, user)).Should().BeFalse();
+
+        // Генерация нового кода сбрасывает счётчик и снова даёт 3 попытки.
+        var nextCode = await sut.GenerateAsync("ResetPassword", manager, user);
+        (await sut.ValidateAsync("ResetPassword", nextCode, manager, user)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SucceedsOnThirdAttemptAfterTwoFailures()
+    {
+        await using var ctx = _db.NewContext();
+        var (manager, user) = await SeedAsync(ctx);
+        var sut = CreateSut();
+        var code = await sut.GenerateAsync("ResetPassword", manager, user);
+
+        (await sut.ValidateAsync("ResetPassword", Guid.NewGuid().ToString("D"), manager, user)).Should().BeFalse();
+        (await sut.ValidateAsync("ResetPassword", Guid.NewGuid().ToString("D"), manager, user)).Should().BeFalse();
+        (await sut.ValidateAsync("ResetPassword", code, manager, user)).Should().BeTrue();
     }
 
     [Fact]

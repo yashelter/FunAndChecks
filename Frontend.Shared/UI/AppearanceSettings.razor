@@ -7,10 +7,14 @@
            Width="360px" Elevation="0" Class="fc-settings-drawer" OverlayAutoClose="true">
     <MudFocusTrap>
         <div class="fc-settings-header">
-            <div><h2>@Text("Внешний вид", "Appearance")</h2><p>@Text("Настройте рабочее пространство под себя", "Make this workspace yours")</p></div>
+            <div><h2>@Text("Интерфейс", "Interface")</h2><p>@Text("Язык и вид рабочего пространства", "Language and look of the workspace")</p></div>
             <MudIconButton Icon="@Icons.Material.Outlined.Close" OnClick="CloseAsync" aria-label="@Text("Закрыть настройки", "Close settings")" />
         </div>
         <div class="fc-settings-body">
+            <section>
+                <h3>@Text("Язык интерфейса", "Interface language")</h3>
+                <LangSwitcher />
+            </section>
             <section>
                 <h3>@Text("Цветовая тема", "Color theme")</h3>
                 <div class="fc-theme-options">
@@ -46,14 +50,24 @@
                 <MudSwitch T="bool" Value="Appearance.IsCompact" ValueChanged="Appearance.SetCompactAsync" Color="Color.Primary" Label="@Text("Компактный вид", "Compact view")" />
                 <p class="fc-settings-hint">@Text("Помогает видеть больше студентов на одном экране.", "See more students on one screen.")</p>
             </section>
-            @* Сезонные темы, которые идут сейчас (окно по дате задаёт сама тема). *@
+            <section>
+                <h3>@Text("Достижения", "Achievements")</h3>
+                <MudSwitch T="bool" Value="Appearance.EffectsEnabled" ValueChanged="Appearance.SetEffectsEnabledAsync" Color="Color.Primary" Label="@Text("Эффекты достижений", "Achievement effects")" />
+                <p class="fc-settings-hint">@Text("Рамки аватаров, оформление имён и строк, декор сайта от активных достижений. Выключается только у вас.", "Avatar frames, styled names and rows, site decorations from active achievements. Turned off only for you.")</p>
+            </section>
+            @* Сезонные темы, которые идут сейчас (праздник перекрывает фоновый сезон, но оба переключаются отдельно). *@
             @foreach (var theme in Seasons.InSeason)
             {
+                var overridden = !theme.IsHoliday && Seasons.Primary is { IsHoliday: true } holiday;
                 <section @key="theme.Id">
                     <h3>@theme.Title</h3>
                     <MudSwitch T="bool" Value="Appearance.IsSeasonEnabled(theme.Id)" ValueChanged="@(on => Appearance.SetSeasonEnabledAsync(theme.Id, on))"
                                Color="Color.Primary" Label="@Text("Сезонное оформление", "Seasonal decorations")" />
                     <p class="fc-settings-hint">@theme.Description</p>
+                    @if (overridden)
+                    {
+                        <p class="fc-settings-hint">@Text($"Сейчас поверх активна праздничная тема «{Seasons.Primary!.Title}» — отключите её выше, чтобы увидеть эту.", $"Holiday theme \"{Seasons.Primary!.Title}\" is currently shown on top — turn it off above to show this season.")</p>
+                    }
                 </section>
             }
             <section>

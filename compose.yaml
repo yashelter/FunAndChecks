@@ -10,7 +10,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      # Только loopback хоста: API ходит в db по внутренней сети, снаружи порт не нужен.
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -21,7 +22,7 @@ services:
   # Собственный почтовый сервер (send-only). Письма с подтверждением/сбросом
   # пароля уходят через него — без внешних сервисов и лимитов.
   mail:
-    image: boky/postfix:latest
+    image: boky/postfix:5.1.0
     container_name: funandchecks-mail
     restart: always
     environment:
@@ -34,29 +35,6 @@ services:
       - maildkim:/etc/opendkim/keys
     expose:
       - "587"
-
-  caddy:
-    image: caddy:2.11.7
-    container_name: caddy-proxy
-    restart: always
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
-      API_INTERNAL_PORT: ${API_INTERNAL_PORT:-8080}
-      MONITORING_PROXY_KEY: ${MONITORING_PROXY_KEY:?Set MONITORING_PROXY_KEY}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - funandchecks-api
-      - grafana
-    networks:
-      - default
-      - caddy_net
-      - monitoring_net
 
   # Разовая подготовка прав существующих томов после перехода API с root на app.
   app-volume-init:
@@ -124,6 +102,7 @@ services:
       - Attachments__RootDirectory=/app/attachments
       # Разрешённые источники для CORS в проде (через запятую отображаются как массив).
       - Cors__AllowedOrigins__0=https://${APP_DOMAIN}
+      - Email__PublicUrl=https://${APP_DOMAIN}
       - Monitoring__Enabled=true
       - Monitoring__ProxyKey=${MONITORING_PROXY_KEY:?Set MONITORING_PROXY_KEY}
       - Monitoring__ScrapeKey=${METRICS_SCRAPE_KEY:?Set METRICS_SCRAPE_KEY}
@@ -152,9 +131,10 @@ services:
     networks:
       - default
       - monitoring_net
+      - caddy_net
 
   prometheus:
-    image: prom/prometheus:v3.15.0
+    image: prom/prometheus:v3.15.1
     restart: always
     user: "65534:65534"
     mem_limit: 768m
@@ -185,7 +165,7 @@ services:
     networks: [monitoring_net]
 
   loki:
-    image: grafana/loki:3.7.8
+    image: grafana/loki:3.7.9
     restart: always
     user: "10001:10001"
     mem_limit: 1g
@@ -203,7 +183,7 @@ services:
     networks: [monitoring_net]
 
   alloy:
-    image: grafana/alloy:v1.20.1
+    image: grafana/alloy:v1.21.2
     restart: always
     # Same numeric uid as .NET app; log volume is mounted read-only.
     user: "1654:1654"
@@ -265,7 +245,9 @@ services:
       - ./monitoring/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
-    networks: [monitoring_net]
+    networks: 
+      - monitoring_net
+      - caddy_net
 
   # Manual one-off tools; never run as part of normal `compose up`.
   log-import:
@@ -297,8 +279,6 @@ services:
 volumes:
   pgdata:
   dataprotection-keys:
-  caddy_data:
-  caddy_config:
   maildkim:
   backups:
   media-temp:

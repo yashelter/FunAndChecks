@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using FunAndChecks.Application.Submissions;
+using FunAndChecks.Application.Profiles;
 using FunAndChecks.Domain.Enums;
 
 namespace FunAndChecks.Application.Results;
@@ -12,9 +14,14 @@ public record GradeColumnDto(int ComponentId, string Name, int MaxPoints);
 /// Одна ячейка в таблице результатов:
 /// что написано ("+", буква админа, ""), цвет фона и статус.
 /// </summary>
-public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status);
+public record ResultCellDto(string DisplayValue, string? AdminColor, SubmissionStatus Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReviewerId = null);
 
-/// <summary>Строка таблицы результатов: студент, ячейки по TaskId и баллы по колонкам оценок.</summary>
+/// <summary>
+/// Строка таблицы результатов: студент, ячейки по TaskId и баллы по колонкам оценок.
+/// <see cref="Rank"/> — место по Σ среди всех строк предмета: 1 + число студентов со строго большим Σ
+/// (90, 80, 80, 60 → 1, 2, 2, 4). Считается при сборке полного снимка и не зависит от фильтров в UI.
+/// </summary>
 public record StudentResultRowDto(
     Guid StudentId,
     string FullName,
@@ -24,7 +31,9 @@ public record StudentResultRowDto(
     IReadOnlyDictionary<int, int> Grades,
     string? StudentColor,
     string LastName = "",
-    string FirstName = "");
+    string FirstName = "",
+    ActiveAchievementDto? ActiveAchievement = null,
+    int Rank = 0);
 
 /// <summary>Полная таблица результатов по предмету (кэшируется).</summary>
 public record SubjectResultsDto(

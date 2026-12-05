@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddSingleton<TokenRefresher>();
         services.AddScoped<LegalConsentState>();
         services.AddTransient<AuthHeaderHandler>();
+        services.AddScoped<IClientPasswordHasher, ClientPasswordHasher>();
         services.AddScoped<AuthService>();
         services.AddScoped<ThemeService>();
         services.AddScoped<DashboardAppearanceService>();
@@ -53,7 +54,7 @@ public static class DependencyInjection
         services.AddScoped<ProfileMediaCache>();
         services.AddScoped<AvatarDirectory>();
         services.AddScoped<CommunityRealtime>();
-        services.AddScoped<ForumListState>();
+        services.AddScoped<ForumCatalog>();
 
         services.AddAuthorizationCore();
         services.AddScoped<JwtAuthenticationStateProvider>();
@@ -75,6 +76,7 @@ public static class DependencyInjection
 
         // Типизированные клиенты.
         services.AddScoped<MeApi>();
+        services.AddScoped<Services.AdminPermissionReader>();
         services.AddScoped<StudentsApi>();
         services.AddScoped<SubjectsApi>();
         services.AddScoped<GroupsApi>();
@@ -85,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<AdminsApi>();
         services.AddScoped<BackupApi>();
         services.AddScoped<AttendanceApi>();
+        services.AddScoped<VariantsApi>();
         services.AddScoped<NotificationApi>();
         services.AddScoped<ForumApi>();
         services.AddScoped<SurveyApi>();

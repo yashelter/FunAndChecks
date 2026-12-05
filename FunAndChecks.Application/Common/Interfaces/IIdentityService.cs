@@ -36,17 +36,48 @@ public interface IIdentityService
         bool emailConfirmed,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Создаёт учётную запись с клиентским pre-hash (версия 1) и солью клиента.</summary>
+    Task<AccountResult> CreateAccountAsync(
+        Guid id,
+        string email,
+        string password,
+        string clientSalt,
+        IEnumerable<string> roles,
+        bool emailConfirmed,
+        CancellationToken cancellationToken = default) =>
+        CreateAccountAsync(id, email, password, roles, emailConfirmed, cancellationToken);
+
     /// <summary>Удаляет учётную запись (компенсация при неудачной регистрации, удаление админа).</summary>
     Task DeleteAccountAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>Находит учётную запись по email; null — если нет.</summary>
     Task<AccountInfo?> FindByEmailAsync(string email);
 
+    /// <summary>Возвращает версию схемы пароля и соль для входа (для несуществующих — имитацию v1 без раскрытия наличия).</summary>
+    Task<FunAndChecks.Application.Auth.LoginSchemeResponse> GetLoginSchemeAsync(string email, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new FunAndChecks.Application.Auth.LoginSchemeResponse(
+            FunAndChecks.Application.Auth.PasswordPreHash.LegacyVersion,
+            FunAndChecks.Application.Auth.PasswordPreHash.GenerateSalt()));
+
+    /// <summary>Возвращает схему пароля и соль для авторизованного пользователя.</summary>
+    Task<FunAndChecks.Application.Auth.LoginSchemeResponse?> GetAccountPasswordSchemeAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<FunAndChecks.Application.Auth.LoginSchemeResponse?>(new FunAndChecks.Application.Auth.LoginSchemeResponse(
+            FunAndChecks.Application.Auth.PasswordPreHash.LegacyVersion,
+            FunAndChecks.Application.Auth.PasswordPreHash.GenerateSalt()));
+
     /// <summary>
     /// Проверяет пару email/пароль с учётом lockout-а (защита от перебора)
     /// и обязательного подтверждения почты.
     /// </summary>
     Task<LoginResult> ValidateCredentialsAsync(string email, string password);
+
+    /// <summary>Проверяет учётные данные и при необходимости мигрирует legacy-пароль (v0) в клиентский pre-hash (v1).</summary>
+    Task<LoginResult> ValidateCredentialsAsync(
+        string email,
+        string password,
+        string? migratedPassword,
+        string? migratedSalt) =>
+        ValidateCredentialsAsync(email, password);
 
     Task<string?> GetEmailAsync(Guid userId);
 
@@ -72,6 +103,10 @@ public interface IIdentityService
     /// </summary>
     Task<AccountResult> ResetPasswordAsync(string email, string code, string newPassword);
 
+    /// <summary>Сбрасывает пароль по коду с сохранением клиентского pre-hash (v1).</summary>
+    Task<AccountResult> ResetPasswordAsync(string email, string code, string newPassword, string? clientSalt) =>
+        ResetPasswordAsync(email, code, newPassword);
+
     /// <summary>Проверяет пароль пользователя (без блокировки за неудачи — запрос уже под лимитом).</summary>
     Task<bool> CheckPasswordAsync(Guid userId, string password);
 
@@ -89,15 +124,25 @@ public interface IIdentityService
     /// </summary>
     Task UpdateAccountAdminAsync(Guid userId, string email, string? newPassword);
 
+    /// <summary>Редактирование учётки админом с обновлением клиентской соли (если передан новый v1-пароль).</summary>
+    Task UpdateAccountAdminAsync(Guid userId, string email, string? newPassword, string? clientSalt) =>
+        UpdateAccountAdminAsync(userId, email, newPassword);
+
     /// <summary>Страничный поиск всех учётных записей без роли и профиля администратора; только для супер-админа.</summary>
     Task<FunAndChecks.Application.Students.UserAccountPageDto> GetNonAdminAccountsAsync(
-        Guid actingAdminId, string? query, int page, int pageSize, CancellationToken cancellationToken = default);
+        Guid actingAdminId, string? query, int page, int pageSize,
+        FunAndChecks.Application.Students.UserAccountStatus? status = null, CancellationToken cancellationToken = default);
 
     /// <summary>Атомарно удаляет учётную запись, не принадлежащую администратору; только для супер-админа.</summary>
     Task DeleteNonAdminAccountAsync(Guid actingAdminId, Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>Current database roles, independent of potentially stale token claims.</summary>
     Task<IReadOnlyCollection<string>> GetCurrentRolesAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Выдаёт или снимает роль; отзывает refresh-токены, чтобы роль из старого JWT не пережила access-токен.
+    /// </summary>
+    Task SetRoleAsync(Guid userId, string role, bool enabled, CancellationToken cancellationToken = default);
 
     /// <summary>Accounts currently holding the role in the database.</summary>
     Task<IReadOnlyCollection<Guid>> GetUserIdsInRoleAsync(string role, CancellationToken cancellationToken = default);

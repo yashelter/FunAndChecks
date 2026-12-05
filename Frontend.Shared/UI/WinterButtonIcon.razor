@@ -1,0 +1,20 @@
+@inject Frontend.Shared.Seasons.SeasonalThemes Seasons
+
+@* Новогодний подарок или снежинка для кнопки записи в очередь — подключается темой WinterTheme. *@
+@if (Seasons.PrimaryPhase == Frontend.Shared.Seasons.WinterTheme.NewYearPhase)
+{
+    <svg class="fc-wt-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="3.5" y="10" width="17" height="10.5" rx="2" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="1.8" />
+        <rect x="2.5" y="6.5" width="19" height="4" rx="1.2" fill="currentColor" opacity=".28" stroke="currentColor" stroke-width="1.8" />
+        <path d="M12 6.5 V20.5 M8 6.5 C6.2 4.3 8 2.2 10.2 3.8 C11.1 4.5 11.7 5.5 12 6.5 C12.3 5.5 12.9 4.5 13.8 3.8 C16 2.2 17.8 4.3 16 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+}
+else
+{
+    <svg class="fc-wt-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M12 2.5 V21.5 M3.8 7.25 L20.2 16.75 M3.8 16.75 L20.2 7.25" />
+            <path d="M12 6 L9.8 4 M12 6 L14.2 4 M12 18 L9.8 20 M12 18 L14.2 20" />
+        </g>
+    </svg>
+}

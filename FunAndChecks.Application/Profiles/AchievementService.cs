@@ -1,3 +1,5 @@
+using FunAndChecks.Application.Common;
+using FunAndChecks.Application.Admins.Interfaces;
 using FluentValidation;
 using FunAndChecks.Application.Common.Exceptions;
 using FunAndChecks.Application.Common.Interfaces;
@@ -9,9 +11,121 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FunAndChecks.Application.Profiles;
 
-public class AchievementService(IApplicationDbContext db, IIdentityService identity, IProfileMediaProcessor processor,
-    IValidator<UpsertAchievementRequest> validator, INotificationService? notifications = null) : IAchievementService
+public sealed partial class AchievementService(IApplicationDbContext db, IIdentityService identity, IProfileMediaProcessor processor,
+    IValidator<UpsertAchievementRequest> validator, IAdminPermissionService permissions, INotificationService? notifications = null,
+    IResultsCacheService? resultsCache = null) : IAchievementService
 {
+    public async Task<string> GetEffectsStylesheetAsync(CancellationToken ct = default)
+    {
+        var styles = await db.AchievementDefinitions.AsNoTracking()
+            .Where(a => a.CompiledCss != null && a.CompiledCss != "")
+            .OrderBy(a => a.Id).Select(a => new { a.Id, a.CompiledCss }).ToListAsync(ct);
+        if (styles.Count == 0) return "";
+        var ids = styles.Select(s => s.Id).ToList();
+        var media = await db.ProfileMediaAssets.AsNoTracking()
+            .Where(m => m.AchievementDefinitionId.HasValue && ids.Contains(m.AchievementDefinitionId.Value))
+            .Select(m => new { AchievementId = m.AchievementDefinitionId!.Value, m.Slot, m.Id, m.ContentType })
+            .ToListAsync(ct);
+        var pictures = media.ToLookup(m => m.AchievementId);
+        var css = new System.Text.StringBuilder();
+        foreach (var style in styles)
+        {
+            css.Append(EffectCssGenerator.ImageVariables(Scope(style.Id),
+                pictures[style.Id].Select(m => (m.Slot, m.Id, IsVideo(m.ContentType)))));
+            css.Append(style.CompiledCss).Append('\n');
+        }
+        return css.ToString();
+    }
+
+    public async Task<EffectPreviewDto> PreviewEffectsAsync(Guid adminId, EffectPreviewRequest request, CancellationToken ct = default)
+    {
+        await EnsureAdminAsync(adminId, false, ct);
+        var result = EffectCssGenerator.Build(PreviewScope, request.Effects, request.CustomCss);
+        if (!result.Ok) return new("", result.Errors);
+        var media = request.AchievementId is int id
+            ? await db.ProfileMediaAssets.AsNoTracking().Where(m => m.AchievementDefinitionId == id)
+                .Select(m => new { m.Slot, m.Id, m.ContentType }).ToListAsync(ct)
+            : [];
+        return new(EffectCssGenerator.ImageVariables(PreviewScope, media.Select(m => (m.Slot, m.Id, IsVideo(m.ContentType)))) + result.Css, []);
+    }
+
+    public async Task<AchievementEditDto> GetForEditAsync(Guid adminId, int id, CancellationToken ct = default)
+    {
+        await EnsureAdminAsync(adminId, false, ct);
+        var achievement = await GetByIdAsync(id, ct);
+        var media = await db.ProfileMediaAssets.AsNoTracking().Where(m => m.AchievementDefinitionId == id)
+            .Select(m => new { m.Slot, Media = new MediaAssetDto(m.Id, m.ContentType, m.Width, m.Height, m.DurationSeconds, m.IsAnimated, m.PosterData.Length > 0) })
+            .ToListAsync(ct);
+        return new(achievement, media.ToDictionary(m => m.Slot.ToString().ToLowerInvariant(), m => m.Media));
+    }
+
+    public async Task<MediaAssetDto> SetMediaAsync(Guid adminId, int id, AchievementMediaSlot slot,
+        SetAchievementMediaRequest request, CancellationToken ct = default)
+    {
+        await EnsureAdminAsync(adminId, true, ct);
+        if (!Enum.IsDefined(slot) || request.MediaSessionId == Guid.Empty || request.Media is null)
+            throw new ValidationException("Choose a picture slot, a media session and its edit settings.");
+        await RequireDefinitionAsync(id, ct);
+        var (width, height) = SlotSize(slot);
+        await using var lease = await processor.RenderAsync(adminId, request.MediaSessionId, request.Media, width, height, ct);
+        var assetId = Guid.NewGuid();
+        await db.ExecuteSerializableAsync(async token =>
+        {
+            await EnsureAdminAsync(adminId, true, token);
+            var definition = await RequireDefinitionAsync(id, token);
+            var previous = await db.ProfileMediaAssets.Where(a => a.AchievementDefinitionId == id && a.Slot == slot).ToListAsync(token);
+            db.ProfileMediaAssets.RemoveRange(previous);
+            // The slot is unique per achievement: free it before the new picture takes it.
+            await db.SaveChangesAsync(token);
+            var asset = ProfileService.FromProcessed(assetId, lease.Media);
+            asset.AchievementDefinitionId = id;
+            asset.Slot = slot;
+            db.ProfileMediaAssets.Add(asset);
+            definition.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(token);
+        }, ct);
+        await lease.CommitAsync(ct);
+        // The badge is shown in cached results tables of everyone who wears the achievement.
+        if (slot == AchievementMediaSlot.Badge) resultsCache?.Clear();
+        return ProfileService.Metadata(assetId, lease.Media);
+    }
+
+    public async Task RemoveMediaAsync(Guid adminId, int id, AchievementMediaSlot slot, CancellationToken ct = default)
+    {
+        await db.ExecuteSerializableAsync(async token =>
+        {
+            await EnsureAdminAsync(adminId, true, token);
+            await RequireDefinitionAsync(id, token);
+            var previous = await db.ProfileMediaAssets.Where(a => a.AchievementDefinitionId == id && a.Slot == slot).ToListAsync(token);
+            db.ProfileMediaAssets.RemoveRange(previous);
+            await db.SaveChangesAsync(token);
+        }, ct);
+        if (slot == AchievementMediaSlot.Badge) resultsCache?.Clear();
+    }
+
+    public async Task<MediaFileDto> GetPublicMediaAsync(Guid mediaId, bool poster, CancellationToken ct = default)
+    {
+        var file = await db.ProfileMediaAssets.AsNoTracking()
+            .Where(a => a.Id == mediaId && a.AchievementDefinitionId != null)
+            .Select(a => new MediaFileDto(poster ? a.PosterData : a.Data, poster ? a.PosterContentType : a.ContentType))
+            .SingleOrDefaultAsync(ct);
+        return file ?? throw new NotFoundException("Media not found.", "media.not_found");
+    }
+
+    internal const string PreviewScope = "preview";
+
+    private static string Scope(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static bool IsVideo(string contentType) => contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Rendered size of each picture. Only the banner is not square.</summary>
+    internal static (int Width, int Height) SlotSize(AchievementMediaSlot slot) => slot switch
+    {
+        AchievementMediaSlot.Banner => (1600, 400),
+        AchievementMediaSlot.Pattern or AchievementMediaSlot.Decor => (256, 256),
+        _ => (512, 512)
+    };
+
     public async Task<AchievementPageDto> GetAsync(string? query, int page, int pageSize, bool includeArchived, CancellationToken ct = default)
     {
         ProfileValidation.Page(page, pageSize);
@@ -50,52 +164,119 @@ public class AchievementService(IApplicationDbContext db, IIdentityService ident
     public async Task<AchievementDto> CreateAsync(Guid adminId, UpsertAchievementRequest request, CancellationToken ct = default)
     {
         await EnsureAdminAsync(adminId, true, ct);
-        await validator.ValidateAndThrowAsync(request, ct);
-        var account = await RequireAccountAsync(adminId, ct);
-        await using var lease = request.MediaSessionId.HasValue
-            ? await processor.RenderAsync(adminId, request.MediaSessionId.Value, request.Media!, 512, ct) : null;
-        var id = 0;
-        await db.ExecuteSerializableAsync(async token =>
+        if (request.DraftId is Guid replayId && replayId != Guid.Empty)
         {
-            await EnsureAdminAsync(adminId, true, token);
-            var definition = new AchievementDefinition
+            int? existingId = await FindCreatedDraftAsync(adminId, replayId, ct);
+            if (existingId.HasValue)
             {
-                Name = request.Name!.Trim(), Description = request.Description?.Trim() ?? "",
-                CreatedByUserId = adminId, CreatedByName = account.FullName,
-                CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
-            };
-            db.AchievementDefinitions.Add(definition);
-            await db.SaveChangesAsync(token);
-            id = definition.Id;
-            if (lease is not null)
-            {
-                var asset = ProfileService.FromProcessed(Guid.NewGuid(), lease.Media);
-                asset.AchievementDefinitionId = id;
-                db.ProfileMediaAssets.Add(asset);
-                await db.SaveChangesAsync(token);
+                return await GetByIdAsync(existingId.Value, ct);
             }
-        }, ct);
-        if (lease is not null) await lease.CommitAsync(ct);
+        }
+
+        await validator.ValidateAndThrowAsync(request, ct);
+        IReadOnlyDictionary<AchievementMediaSlot, Guid> slots = ValidateDraftSlots(request);
+        ProfileAccountInfo account = await RequireAccountAsync(adminId, ct);
+        await using IProfileMediaRenderLease? lease = request.MediaSessionId.HasValue
+            ? await processor.RenderAsync(adminId, request.MediaSessionId.Value, request.Media!, 512, ct) : null;
+        int id = 0;
+        try
+        {
+            await db.ExecuteSerializableAsync(async token =>
+            {
+                await EnsureAdminAsync(adminId, true, token);
+                AchievementDraft? draft = null;
+                if (request.DraftId is Guid draftId)
+                {
+                    int? existingId = await FindCreatedDraftAsync(adminId, draftId, token);
+                    if (existingId.HasValue)
+                    {
+                        id = existingId.Value;
+                        return;
+                    }
+                    draft = await FindDraftAsync(adminId, draftId, token);
+                }
+
+                IReadOnlyList<AchievementDraftMedia> staged = await ResolveDraftSlotsAsync(draft, slots, token);
+                AchievementDefinition definition = new()
+                {
+                    Name = request.Name!.Trim(), Description = request.Description?.Trim() ?? "",
+                    ActiveByDefault = request.ActiveByDefault,
+                    CreatedByUserId = adminId, CreatedByName = account.FullName,
+                    CreatedFromDraftId = request.DraftId,
+                    CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
+                };
+                db.AchievementDefinitions.Add(definition);
+                await db.SaveChangesAsync(token);
+                id = definition.Id;
+                ApplyEffects(definition, request);
+
+                if (lease is not null)
+                {
+                    ProfileMediaAsset asset = ProfileService.FromProcessed(Guid.NewGuid(), lease.Media);
+                    asset.AchievementDefinitionId = id;
+                    db.ProfileMediaAssets.Add(asset);
+                }
+
+                foreach (AchievementDraftMedia media in staged)
+                {
+                    db.ProfileMediaAssets.Add(new ProfileMediaAsset
+                    {
+                        Id = media.Id, AchievementDefinitionId = id, Slot = media.Slot,
+                        Data = media.Data, ContentType = media.ContentType,
+                        PosterData = media.PosterData, PosterContentType = media.PosterContentType,
+                        Width = media.Width, Height = media.Height,
+                        DurationSeconds = media.DurationSeconds, IsAnimated = media.IsAnimated
+                    });
+                }
+
+                if (draft is not null)
+                {
+                    db.AchievementDrafts.Remove(draft);
+                }
+                await db.SaveChangesAsync(token);
+            }, ct);
+        }
+        catch (DbUpdateException ex) when (request.DraftId.HasValue && DatabaseErrors.IsUniqueViolation(ex))
+        {
+            int? existingId = await FindCreatedDraftAsync(adminId, request.DraftId.Value, ct);
+            if (!existingId.HasValue)
+            {
+                throw;
+            }
+            id = existingId.Value;
+        }
+        if (lease is not null)
+        {
+            await lease.CommitAsync(ct);
+        }
         return await GetByIdAsync(id, ct);
     }
 
     public async Task<AchievementDto> UpdateAsync(Guid adminId, int id, UpsertAchievementRequest request, CancellationToken ct = default)
     {
         await EnsureAdminAsync(adminId, true, ct);
+        if (request.DraftId.HasValue || request.DraftSlots is not null)
+        {
+            throw new ValidationException("Draft media is only supported when creating an achievement.");
+        }
         await validator.ValidateAndThrowAsync(request, ct);
         await RequireDefinitionAsync(id, ct);
         await using var lease = request.MediaSessionId.HasValue
             ? await processor.RenderAsync(adminId, request.MediaSessionId.Value, request.Media!, 512, ct) : null;
+        var badgeChanged = false;
         await db.ExecuteSerializableAsync(async token =>
         {
             await EnsureAdminAsync(adminId, true, token);
             var definition = await RequireDefinitionAsync(id, token);
+            badgeChanged = definition.Name != request.Name!.Trim() || lease is not null || request.RemoveImage
+                || definition.ActiveByDefault != request.ActiveByDefault;
+            ApplyEffects(definition, request);
             definition.Name = request.Name!.Trim();
             definition.Description = request.Description?.Trim() ?? "";
             definition.UpdatedAtUtc = DateTime.UtcNow;
             if (lease is not null || request.RemoveImage)
             {
-                var previous = await db.ProfileMediaAssets.Where(a => a.AchievementDefinitionId == id).ToListAsync(token);
+                var previous = await db.ProfileMediaAssets.Where(a => a.AchievementDefinitionId == id && a.Slot == FunAndChecks.Domain.Enums.AchievementMediaSlot.Badge).ToListAsync(token);
                 db.ProfileMediaAssets.RemoveRange(previous);
                 await db.SaveChangesAsync(token);
                 if (lease is not null)
@@ -108,6 +289,8 @@ public class AchievementService(IApplicationDbContext db, IIdentityService ident
             await db.SaveChangesAsync(token);
         }, ct);
         if (lease is not null) await lease.CommitAsync(ct);
+        // Название, значок и «активно по умолчанию» видны в таблицах результатов всех, кто носит это достижение.
+        if (badgeChanged) resultsCache?.Clear();
         return await GetByIdAsync(id, ct);
     }
 
@@ -129,6 +312,11 @@ public class AchievementService(IApplicationDbContext db, IIdentityService ident
             await db.ExecuteSerializableAsync(async token =>
             {
                 await EnsureAdminAsync(adminId, false, token);
+                if (request.UserId == adminId)
+                {
+                    await permissions.EnsureAsync(adminId, AdminPermissions.GRANT_SELF, token);
+                }
+
                 var definition = await RequireDefinitionAsync(id, token);
                 if (definition.IsArchived) throw new ConflictException("Archived achievements cannot be awarded.", "achievement.archived");
                 await RequireAccountAsync(request.UserId, token);
@@ -144,40 +332,49 @@ public class AchievementService(IApplicationDbContext db, IIdentityService ident
                 await db.SaveChangesAsync(token);
             }, ct);
         }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { throw DuplicateAward(); }
+        catch (DbUpdateException ex) when (DatabaseErrors.IsUniqueViolation(ex)) { throw DuplicateAward(); }
         var awardedDefinition = await RequireDefinitionAsync(id, ct);
-        var image = await ProfileService.MediaMetadata(db.ProfileMediaAssets.Where(a => a.AchievementDefinitionId == id))
+        var image = await ProfileService.MediaMetadata(db.ProfileMediaAssets.Where(a => a.AchievementDefinitionId == id && a.Slot == FunAndChecks.Domain.Enums.AchievementMediaSlot.Badge))
             .SingleOrDefaultAsync(ct);
+        await ProfileService.InvalidateResultsAsync(db, resultsCache, request.UserId, ct);
         if (notifications is not null)
             await notifications.NotifyAsync([request.UserId], new(NotificationType.AchievementGranted, awardedDefinition.Name,
                 award!.IssuedByName, "profile"), ct);
         return new(award!.Id, id, awardedDefinition.Name, awardedDefinition.Description, image,
-            award.GrantedAtUtc, award.IssuedByUserId, award.IssuedByName, null, true);
+            award.GrantedAtUtc, award.IssuedByUserId, award.IssuedByName, false, true);
     }
 
     public async Task RevokeAsync(Guid adminId, int awardId, CancellationToken ct = default)
     {
+        Guid? affectedUserId = null;
         try
         {
             await db.ExecuteSerializableAsync(async token =>
             {
-                var roles = await EnsureAdminAsync(adminId, false, token);
+                await EnsureAdminAsync(adminId, false, token);
                 var award = await db.AchievementAwards.SingleOrDefaultAsync(a => a.Id == awardId, token)
                     ?? throw new NotFoundException("Award not found.", "achievement.award_not_found");
-                if (award.IssuedByUserId != adminId && !roles.Contains(Roles.SuperAdmin))
-                    throw new ForbiddenException("Only the issuing administrator or a super administrator can revoke an award.", "achievement.revoke_forbidden");
+                if (award.IssuedByUserId != adminId)
+                {
+                    await permissions.EnsureAsync(adminId, AdminPermissions.REVOKE_OTHERS, token);
+                }
                 if (award.RevokedAtUtc.HasValue) return;
                 var actor = await RequireAccountAsync(adminId, token);
                 award.RevokedAtUtc = DateTime.UtcNow;
                 award.RevokedByUserId = adminId;
                 award.RevokedByName = actor.FullName;
                 award.Version = Guid.NewGuid();
-                var pins = await db.PinnedAchievements.Where(p => p.AchievementAwardId == awardId).ToListAsync(token);
-                db.PinnedAchievements.RemoveRange(pins);
+                List<UserProfile> profiles = await db.UserProfiles.Where(p => p.ActiveAwardId == awardId).ToListAsync(token);
+                foreach (UserProfile profile in profiles)
+                {
+                    profile.ActiveAwardId = null;
+                }
                 await db.SaveChangesAsync(token);
+                affectedUserId = award.UserId;
             }, ct);
         }
         catch (DbUpdateConcurrencyException) { throw new ConflictException("Award changed. Refresh and try again.", "achievement.changed"); }
+        if (affectedUserId is Guid userId) await ProfileService.InvalidateResultsAsync(db, resultsCache, userId, ct);
     }
 
     public async Task<AchievementRecipientAccountPageDto> SearchRecipientsAsync(Guid adminId, string? query, int page,
@@ -188,12 +385,19 @@ public class AchievementService(IApplicationDbContext db, IIdentityService ident
         return await identity.SearchAchievementRecipientsAsync(query, page, pageSize, ct);
     }
 
-    private async Task<IReadOnlyCollection<string>> EnsureAdminAsync(Guid adminId, bool superOnly, CancellationToken ct)
+    private async Task EnsureAdminAsync(Guid adminId, bool catalogWrite, CancellationToken ct)
     {
-        var roles = await identity.GetCurrentRolesAsync(adminId, ct);
-        if (superOnly ? !roles.Contains(Roles.SuperAdmin) : !roles.Contains(Roles.Admin) && !roles.Contains(Roles.SuperAdmin))
+        if (catalogWrite)
+        {
+            await permissions.EnsureAsync(adminId, AdminPermissions.ACHIEVEMENT_CATALOG, ct);
+            return;
+        }
+
+        IReadOnlyCollection<string> roles = await identity.GetCurrentRolesAsync(adminId, ct);
+        if (!roles.Contains(Roles.Admin) && !roles.Contains(Roles.SuperAdmin))
+        {
             throw new ForbiddenException("You do not have permission to manage achievements.");
-        return roles;
+        }
     }
 
     private async Task<ProfileAccountInfo> RequireAccountAsync(Guid userId, CancellationToken ct) =>
@@ -206,25 +410,33 @@ public class AchievementService(IApplicationDbContext db, IIdentityService ident
     private async Task<List<AchievementDto>> ToDtosAsync(IReadOnlyList<AchievementDefinition> definitions, CancellationToken ct)
     {
         var ids = definitions.Select(d => d.Id).ToArray();
-        var images = await db.ProfileMediaAssets.AsNoTracking().Where(a => a.AchievementDefinitionId.HasValue && ids.Contains(a.AchievementDefinitionId.Value))
+        var images = await db.ProfileMediaAssets.AsNoTracking().Where(a => a.Slot == AchievementMediaSlot.Badge && a.AchievementDefinitionId.HasValue && ids.Contains(a.AchievementDefinitionId.Value))
             .Select(a => new { AchievementId = a.AchievementDefinitionId!.Value,
                 Image = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.PosterData.Length > 0) })
             .ToDictionaryAsync(a => a.AchievementId, a => a.Image, ct);
         var counts = await db.AchievementAwards.AsNoTracking().Where(a => ids.Contains(a.AchievementId) && a.RevokedAtUtc == null)
             .GroupBy(a => a.AchievementId).Select(g => new { Id = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Id, g => g.Count, ct);
         return definitions.Select(d => new AchievementDto(d.Id, d.Name, d.Description, images.GetValueOrDefault(d.Id),
-            d.IsArchived, counts.GetValueOrDefault(d.Id), d.CreatedAtUtc)).ToList();
+            d.IsArchived, counts.GetValueOrDefault(d.Id), d.CreatedAtUtc, d.ActiveByDefault,
+            AchievementEffects.Parse(d.EffectsJson), d.CustomCss)).ToList();
     }
 
     private static ConflictException DuplicateAward() => new("This user already has the achievement.", "achievement.already_awarded");
 
-    private static bool IsUniqueViolation(Exception exception)
+    private static void ApplyEffects(AchievementDefinition definition, UpsertAchievementRequest request)
     {
-        for (Exception? current = exception; current is not null; current = current.InnerException)
+        EffectCssResult result = EffectCssGenerator.Build(
+            definition.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), request.Effects, request.CustomCss);
+        if (!result.Ok)
         {
-            if (current.GetType().GetProperty("SqlState")?.GetValue(current) as string == "23505") return true;
-            if (current.GetType().GetProperty("SqliteExtendedErrorCode")?.GetValue(current) is int code && code is 2067 or 1555) return true;
+            throw new ValidationException(result.Errors.Select(error => new FluentValidation.Results.ValidationFailure(
+                nameof(request.CustomCss), $"Строка {error.Line}. {error.Message}") { ErrorCode = "achievement.effects_invalid" }));
         }
-        return false;
+        definition.ActiveByDefault = request.ActiveByDefault;
+        definition.EffectsJson = request.Effects?.ToJson();
+        definition.CustomCss = request.CustomCss;
+        definition.CompiledCss = result.Css;
+        definition.EffectsVersion++;
     }
+
 }

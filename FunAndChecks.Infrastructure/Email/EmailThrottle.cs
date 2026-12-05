@@ -20,7 +20,7 @@ public class EmailThrottle : IEmailThrottle
 
     public bool TryAcquire(string email, out TimeSpan retryAfter)
     {
-        var key = email.Trim().ToLowerInvariant();
+        var key = $"email-throttle:{email.Trim().ToLowerInvariant()}";
 
         lock (_lock)
         {

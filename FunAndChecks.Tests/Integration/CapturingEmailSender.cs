@@ -5,7 +5,7 @@ using FunAndChecks.Application.Common.Interfaces;
 
 namespace FunAndChecks.Tests.Integration;
 
-/// <summary>Перехватывает письма и достаёт из них 6-значный код для проверок флоу.</summary>
+/// <summary>Перехватывает письма и достаёт из них GUID-код для проверок флоу.</summary>
 public class CapturingEmailSender : IEmailSender
 {
     public record SentEmail(string To, string Subject, string Body);
@@ -32,7 +32,7 @@ public class CapturingEmailSender : IEmailSender
         if (last == null)
             return null;
 
-        var match = Regex.Match(last.Body, @"\b(\d{6})\b");
+        var match = Regex.Match(last.Body, @"\b([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\b");
         return match.Success ? match.Groups[1].Value : null;
     }
 }

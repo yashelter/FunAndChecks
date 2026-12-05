@@ -24,4 +24,34 @@ public interface ISeasonalTheme
 
     /// <summary>Компонент вместо значка FunAndChecks в шапке; null — обычный значок.</summary>
     Type? BrandMark { get; }
+
+    /// <summary>Праздничная тема перекрывает фоновый сезон (например, 8 Марта или Хэллоуин поверх весны/осени).</summary>
+    bool IsHoliday => false;
+
+    /// <summary>Необязательная внутренняя фаза внутри окна темы (например, <c>new-year</c> внутри зимы).</summary>
+    string? Phase(DateOnly today) => null;
+
+    /// <summary>Сезонное оформление главной кнопки действия (например, записи в очередь); null — обычная кнопка.</summary>
+    SeasonalButtonStyle? GetPrimaryButton(DateOnly today) => null;
+
+    /// <summary>Необязательная замена текстового слота на праздничный вариант; null — стандартный текст.</summary>
+    string? GetText(SeasonalTextSlot slot, DateOnly today) => null;
+}
+
+/// <summary>Оформление сезонной кнопки действия: CSS-класс и необязательный компонент иконки вместо стандартной.</summary>
+public sealed record SeasonalButtonStyle(string CssClass, Type? Icon = null);
+
+/// <summary>Текстовые места интерфейса, которые сезонная тема может мягко перекрасить.</summary>
+public enum SeasonalTextSlot
+{
+    BrandCaption,
+    EmptyMyQueues,
+    EmptyAvailableQueues,
+}
+
+/// <summary>Повод для короткого праздничного эффекта, на который откликаются активные декорации.</summary>
+public enum SeasonalCelebration
+{
+    Success,
+    Milestone,
 }

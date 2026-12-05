@@ -1,5 +1,6 @@
 using FunAndChecks.Application.Common.Interfaces;
 using FunAndChecks.Domain.Entities;
+using FunAndChecks.Infrastructure.Persistence.Seeding;
 using FunAndChecks.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -80,6 +81,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     }
     public DbSet<Student> Students => Set<Student>();
     public DbSet<Admin> Admins => Set<Admin>();
+    public DbSet<ReviewerIcon> ReviewerIcons => Set<ReviewerIcon>();
+    public DbSet<AdminBootstrapState> AdminBootstrapStates => Set<AdminBootstrapState>();
+    public DbSet<AdminPermissionGrant> AdminPermissionGrants => Set<AdminPermissionGrant>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<CourseTask> Tasks => Set<CourseTask>();
@@ -94,12 +98,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<AdminGroupAccess> AdminGroupAccesses => Set<AdminGroupAccess>();
     public DbSet<AttendanceSession> AttendanceSessions => Set<AttendanceSession>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<VariantSet> VariantSets => Set<VariantSet>();
+    public DbSet<Variant> Variants => Set<Variant>();
+    public DbSet<VariantAssignment> VariantAssignments => Set<VariantAssignment>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<ProfileMediaAsset> ProfileMediaAssets => Set<ProfileMediaAsset>();
+    public DbSet<AchievementDraft> AchievementDrafts => Set<AchievementDraft>();
+    public DbSet<AchievementDraftMedia> AchievementDraftMedia => Set<AchievementDraftMedia>();
     public DbSet<AchievementDefinition> AchievementDefinitions => Set<AchievementDefinition>();
     public DbSet<AchievementAward> AchievementAwards => Set<AchievementAward>();
-    public DbSet<PinnedAchievement> PinnedAchievements => Set<PinnedAchievement>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ForumTopic> ForumTopics => Set<ForumTopic>();
@@ -109,6 +117,10 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ForumSubscription> ForumSubscriptions => Set<ForumSubscription>();
     public DbSet<ForumReport> ForumReports => Set<ForumReport>();
     public DbSet<ForumBan> ForumBans => Set<ForumBan>();
+    public DbSet<ForumTopicMember> ForumTopicMembers => Set<ForumTopicMember>();
+    public DbSet<ForumReactionType> ForumReactionTypes => Set<ForumReactionType>();
+    public DbSet<ForumStickerPack> ForumStickerPacks => Set<ForumStickerPack>();
+    public DbSet<ForumSticker> ForumStickers => Set<ForumSticker>();
     public DbSet<Survey> Surveys => Set<Survey>();
     public DbSet<SurveyTargetGroup> SurveyTargetGroups => Set<SurveyTargetGroup>();
     public DbSet<SurveyQuestion> SurveyQuestions => Set<SurveyQuestion>();
@@ -168,10 +180,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         base.OnModelCreating(builder); // обязательно для Identity
 
         builder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
-        builder.Entity<ApplicationUser>()
-            .Property(user => user.PreferredCulture)
-            .HasMaxLength(5)
-            .HasDefaultValue("en-US");
+        builder.Entity<ApplicationUser>(entity =>
+        {
+            entity.Property(user => user.PreferredCulture)
+                .HasMaxLength(5)
+                .HasDefaultValue("en-US");
+            entity.Property(user => user.PasswordVersion)
+                .HasDefaultValue(0);
+            entity.Property(user => user.ClientSalt)
+                .HasMaxLength(32);
+        });
 
         var dateTimeConverter = new ValueConverter<DateTime, DateTime>(
             v => v,

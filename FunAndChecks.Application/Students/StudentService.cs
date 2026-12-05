@@ -1,4 +1,5 @@
 using FluentValidation;
+using FunAndChecks.Domain.Constants;
 using FunAndChecks.Application.Admins;
 using FunAndChecks.Application.Common;
 using FunAndChecks.Application.Common.Exceptions;
@@ -20,14 +21,12 @@ public class StudentService(
     IValidator<UpdateStudentAccountRequest> updateAccountValidator,
     IResultsNotifier resultsNotifier,
     IQueueNotifier queueNotifier,
-    ILogger<StudentService> logger)
+    ILogger<StudentService> logger,
+    IQueueAutoFillService? queueAutoFill = null)
     : IStudentService
 {
     /// <summary>Защитный предел глобального поиска (фактически все похожие).</summary>
     private const int SearchLimit = 500;
-
-    /// <summary>Окно, в котором событие очереди считается актуальным для студента.</summary>
-    private static readonly TimeSpan UpcomingEventGracePeriod = TimeSpan.FromDays(1);
 
     public async Task<StudentDto> GetAsync(Guid studentId, CancellationToken cancellationToken = default)
     {
@@ -216,12 +215,11 @@ public class StudentService(
         if (groupId == null)
             return [];
 
-        var threshold = DateTime.UtcNow - UpcomingEventGracePeriod;
         return await db.QueueEvents
-            .Where(qe => includePast || qe.EventDateTime > threshold)
+            .InScope(includePast ? QueueListScope.All : QueueListScope.Current, DateTime.UtcNow)
             .Where(qe => qe.Participants.Any(p => p.StudentId == studentId))
             .OrderBy(qe => qe.EventDateTime)
-            .Select(qe => new QueueEventDto(qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin))
+            .Select(qe => new QueueEventDto(qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin, null, null, null, null, qe.ArchivedAt))
             .ToListAsync(cancellationToken);
     }
 
@@ -231,12 +229,12 @@ public class StudentService(
         if (groupId == null)
             return [];
 
-        var threshold = DateTime.UtcNow - UpcomingEventGracePeriod;
+        // Без includePast — только текущие (QueueVisibility): вручную архивированные сюда не попадают.
         return await db.QueueEvents
-            .Where(qe => includePast || qe.EventDateTime > threshold)
+            .InScope(includePast ? QueueListScope.All : QueueListScope.Current, DateTime.UtcNow)
             .Where(qe => qe.Subject.GroupSubjects.Any(gs => gs.GroupId == groupId))
             .OrderBy(qe => qe.EventDateTime)
-            .Select(qe => new QueueEventDto(qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin))
+            .Select(qe => new QueueEventDto(qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin, null, null, null, null, qe.ArchivedAt))
             .ToListAsync(cancellationToken);
     }
 
@@ -260,7 +258,7 @@ public class StudentService(
 
         var currentStudent = await db.Students
             .Where(s => s.Id == studentId)
-            .Select(s => new { s.GroupId })
+            .Select(s => new { s.GroupId, s.IsActive })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("Student profile not found.");
         var initialGroupId = currentStudent.GroupId;
@@ -278,18 +276,35 @@ public class StudentService(
 
         await db.ExecuteSerializableAsync(async ct =>
         {
-            var student = await db.Students.FirstAsync(s => s.Id == studentId, ct);
+            await accessService.EnsurePermissionAsync(adminId, AdminPermissions.STUDENT_ACCOUNTS, ct);
+            FunAndChecks.Domain.Entities.Student student = await db.Students.FirstAsync(s => s.Id == studentId, ct);
+            if (student.GroupId is int currentGroupId)
+            {
+                await accessService.EnsureGroupAllowedAsync(adminId, currentGroupId, ct);
+            }
+            if (request.GroupId is int targetGroupId)
+            {
+                await accessService.EnsureGroupAllowedAsync(adminId, targetGroupId, ct);
+            }
+
             student.FirstName = request.FirstName;
             student.LastName = request.LastName;
             student.GroupId = request.GroupId;
             student.IsActive = true;
 
-            await identityService.UpdateAccountAdminAsync(studentId, request.Email, request.NewPassword);
+            if (!string.IsNullOrEmpty(request.NewPassword) && request.ClientSalt is { } clientSalt)
+                await identityService.UpdateAccountAdminAsync(studentId, request.Email, request.NewPassword, clientSalt);
+            else
+                await identityService.UpdateAccountAdminAsync(studentId, request.Email, request.NewPassword);
             await db.SaveChangesAsync(ct);
         }, cancellationToken);
 
         foreach (var subjectId in affectedSubjects)
             cache.Invalidate(subjectId);
+
+        // Перевод в группу или активация преподавателем — студент встаёт в авто-очереди новой группы.
+        if (queueAutoFill is not null && (initialGroupId != request.GroupId || !currentStudent.IsActive))
+            await queueAutoFill.EnrollAsync(studentId, cancellationToken);
     }
 
     public Task SetPreferredCultureAsync(Guid userId, string culture, CancellationToken cancellationToken = default)

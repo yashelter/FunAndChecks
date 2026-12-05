@@ -111,6 +111,9 @@
   <data name="ResetPassword_SubmitButton" xml:space="preserve"><value>Reset Password</value></data>
   <data name="ResetPassword_BackToLogin" xml:space="preserve"><value>Back to sign in</value></data>
   <data name="ResetPassword_Subtitle" xml:space="preserve"><value>Enter the code from the email and a new password.</value></data>
+  <data name="ResetPassword_ResendButton" xml:space="preserve"><value>Resend code</value></data>
+  <data name="ResetPassword_ResendNoEmail" xml:space="preserve"><value>Enter email to resend the code</value></data>
+  <data name="ResetPassword_ResendSuccess" xml:space="preserve"><value>If the account exists, a new reset code has been sent.</value></data>
 
   <!-- ==================== Errors / API ==================== -->
   <data name="Error_TooManyRequests" xml:space="preserve"><value>Too many requests. Please try again later.</value></data>
@@ -329,9 +332,14 @@
   <data name="QueueDetails_LoadError" xml:space="preserve"><value>Failed to load queue data.</value></data>
   <data name="QueueDetails_LoadErrorPrefix" xml:space="preserve"><value>Error loading queue: {0}</value></data>
   <data name="QueueDetails_WorkTitle" xml:space="preserve"><value>Work with student</value></data>
+  <data name="QueueDetails_SettingsChangedBy" xml:space="preserve"><value>Queue settings changed by {0}</value></data>
+  <data name="QueueDetails_RegistrationNowOpen" xml:space="preserve"><value>Registration is now open — students can join the queue.</value></data>
+  <data name="QueueDetails_RegistrationNowClosed" xml:space="preserve"><value>Registration is now closed — students can no longer join the queue.</value></data>
+  <data name="StudentQueues_RegistrationNowOpen" xml:space="preserve"><value>Registration for {0} is now open — you can join the queue.</value></data>
+  <data name="StudentQueues_RegistrationNowClosed" xml:space="preserve"><value>Registration for {0} is now closed — you can no longer join the queue.</value></data>
 
   <!-- ==================== Student Grading (extra) ==================== -->
-  <data name="Grading_SearchLabel" xml:space="preserve"><value>Search student by last name</value></data>
+  <data name="Grading_SearchLabel" xml:space="preserve"><value>Search by name or email</value></data>
   <data name="Grading_SelectSubjectHint" xml:space="preserve"><value>Select a subject to see students and grade them.</value></data>
   <data name="Grading_NoStudents" xml:space="preserve"><value>No students found.</value></data>
   <data name="Grading_SelectSubjectFirst" xml:space="preserve"><value>Select a subject first.</value></data>
@@ -340,19 +348,70 @@
   <data name="StudentGrading_ProfileUpdated" xml:space="preserve"><value>Profile updated successfully.</value></data>
 
   <!-- ==================== Admin Management (extra) ==================== -->
-  <data name="AdminMgmt_CreateTitle" xml:space="preserve"><value>Create administrator</value></data>
-  <data name="AdminMgmt_ColorLabel" xml:space="preserve"><value>Color #RRGGBB</value></data>
+  <data name="AdminMgmt_ColorLabel" xml:space="preserve"><value>Color</value></data>
   <data name="AdminMgmt_LetterLabel" xml:space="preserve"><value>Letter label</value></data>
-  <data name="AdminMgmt_ListTitle" xml:space="preserve"><value>List</value></data>
+  <data name="AdminMgmt_ReviewerIcon" xml:space="preserve"><value>Result icon</value></data>
+  <data name="AdminMgmt_ReviewerIconHint" xml:space="preserve"><value>Replaces the letter in the results table on the site.</value></data>
+  <data name="AdminMgmt_ReviewerIconUpload" xml:space="preserve"><value>Upload image</value></data>
+  <data name="AdminMgmt_ReviewerIconReplace" xml:space="preserve"><value>Replace image</value></data>
+  <data name="AdminMgmt_ReviewerIconDeleteName" xml:space="preserve"><value>result icon</value></data>
   <data name="AdminMgmt_RestrictionsTitle" xml:space="preserve"><value>Restrictions: {0} {1}</value></data>
   <data name="AdminMgmt_SubjectsTitle" xml:space="preserve"><value>Subjects</value></data>
   <data name="AdminMgmt_GroupsTitle" xml:space="preserve"><value>Groups</value></data>
-  <data name="AdminMgmt_Restricted" xml:space="preserve"><value>(restricted)</value></data>
-  <data name="AdminMgmt_EmailPasswordRequired" xml:space="preserve"><value>Enter email and password.</value></data>
   <data name="AdminMgmt_Created" xml:space="preserve"><value>Administrator created.</value></data>
-  <data name="AdminMgmt_DeleteTitle" xml:space="preserve"><value>Delete administrator</value></data>
-  <data name="AdminMgmt_DeleteConfirm" xml:space="preserve"><value>Delete administrator {0} {1}?</value></data>
   <data name="AdminMgmt_Deleted" xml:space="preserve"><value>Administrator deleted.</value></data>
+  <data name="AdminMgmt_Eyebrow" xml:space="preserve"><value>Team</value></data>
+  <data name="AdminMgmt_ListCount" xml:space="preserve"><value>Administrators · {0}</value></data>
+  <data name="AdminMgmt_NewAdmin" xml:space="preserve"><value>New administrator</value></data>
+  <data name="AdminMgmt_CancelCreateTitle" xml:space="preserve"><value>Discard the new administrator?</value></data>
+  <data name="AdminMgmt_CancelCreateText" xml:space="preserve"><value>The entered data will not be saved.</value></data>
+  <data name="AdminMgmt_CancelCreateConfirm" xml:space="preserve"><value>Discard</value></data>
+  <data name="AdminMgmt_CloseDialog" xml:space="preserve"><value>Close</value></data>
+  <data name="AdminMgmt_LoadFailed" xml:space="preserve"><value>Could not load administrators.</value></data>
+  <data name="AdminMgmt_Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="AdminMgmt_SearchLabel" xml:space="preserve"><value>Search by name or email</value></data>
+  <data name="AdminMgmt_YouBadge" xml:space="preserve"><value>You</value></data>
+  <data name="AdminMgmt_NoMatches" xml:space="preserve"><value>No administrators found.</value></data>
+  <data name="AdminMgmt_SelectHint" xml:space="preserve"><value>Select an administrator on the left to edit their data.</value></data>
+  <data name="AdminMgmt_OpenProfile" xml:space="preserve"><value>Open profile</value></data>
+  <data name="AdminMgmt_ProfileSection" xml:space="preserve"><value>Profile</value></data>
+  <data name="AdminMgmt_ProfileHint" xml:space="preserve"><value>The name, letter and color are shown in results tables, history and queues.</value></data>
+  <data name="AdminMgmt_AccountSection" xml:space="preserve"><value>Sign-in and role</value></data>
+  <data name="AdminMgmt_AccountHint" xml:space="preserve"><value>Changing the email, password or role ends the administrator's sessions: they will need to sign in again.</value></data>
+  <data name="AdminMgmt_NewPasswordLabel" xml:space="preserve"><value>New password</value></data>
+  <data name="AdminMgmt_NewPasswordHint" xml:space="preserve"><value>Leave empty to keep the current password</value></data>
+  <data name="AdminMgmt_ShowPassword" xml:space="preserve"><value>Show password</value></data>
+  <data name="AdminMgmt_SuperAdminHint" xml:space="preserve"><value>Full access to every subject and group, administrators, backups and statistics.</value></data>
+  <data name="AdminMgmt_SelfSuperAdminHint" xml:space="preserve"><value>You cannot remove the super admin role from yourself.</value></data>
+  <data name="AdminMgmt_UnsavedHint" xml:space="preserve"><value>There are unsaved changes</value></data>
+  <data name="AdminMgmt_NoChanges" xml:space="preserve"><value>No changes</value></data>
+  <data name="AdminMgmt_Revert" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="AdminMgmt_Saving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="AdminMgmt_AccessSuperAdmin" xml:space="preserve"><value>Super administrators have all permissions. Personal hiding and group restrictions still apply.</value></data>
+  <data name="AdminMgmt_AccessSummary" xml:space="preserve"><value>Allowed subjects: {0} of {1} · restricted groups: {2}</value></data>
+  <data name="AdminMgmt_AccessLoadFailed" xml:space="preserve"><value>Could not load the access summary.</value></data>
+  <data name="AdminMgmt_AccessConfigure" xml:space="preserve"><value>Configure access</value></data>
+  <data name="AdminMgmt_DangerSection" xml:space="preserve"><value>Deletion</value></data>
+  <data name="AdminMgmt_DeleteHint" xml:space="preserve"><value>Only an administrator who has not marked submissions or grades can be deleted.</value></data>
+  <data name="AdminMgmt_DeleteButton" xml:space="preserve"><value>Delete administrator</value></data>
+  <data name="AdminMgmt_Required" xml:space="preserve"><value>Required field</value></data>
+  <data name="AdminMgmt_EmailInvalid" xml:space="preserve"><value>Enter a valid email</value></data>
+  <data name="AdminMgmt_PasswordTooShort" xml:space="preserve"><value>At least {0} characters</value></data>
+  <data name="AdminMgmt_LetterHint" xml:space="preserve"><value>Up to 8 characters, shown in result cells</value></data>
+  <data name="AdminMgmt_Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="AdminMgmt_ColorReset" xml:space="preserve"><value>No color</value></data>
+  <data name="AdminMgmt_WheelLabel" xml:space="preserve"><value>Hue and saturation</value></data>
+  <data name="AdminMgmt_BrightnessLabel" xml:space="preserve"><value>Brightness</value></data>
+  <data name="AdminMgmt_QuickColors" xml:space="preserve"><value>Quick colors</value></data>
+  <data name="AdminMgmt_CreateHint" xml:space="preserve"><value>The account is ready right away: no email confirmation is needed. Send the password to the administrator yourself.</value></data>
+  <data name="AdminMgmt_GeneratePassword" xml:space="preserve"><value>Generate</value></data>
+  <data name="AdminMgmt_Creating" xml:space="preserve"><value>Creating…</value></data>
+  <data name="AdminMgmt_CreateButton" xml:space="preserve"><value>Create administrator</value></data>
+  <data name="AdminMgmt_FixErrors" xml:space="preserve"><value>Check the highlighted fields.</value></data>
+  <data name="AdminMgmt_UnsavedTitle" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="AdminMgmt_UnsavedText" xml:space="preserve"><value>Changes for {0} are not saved. Discard them?</value></data>
+  <data name="Error_AdminCannotDemoteSelf" xml:space="preserve"><value>You cannot remove the super admin role from yourself.</value></data>
+  <data name="Error_AdminLastSuperAdmin" xml:space="preserve"><value>At least one super admin must remain.</value></data>
 
   <!-- ==================== Maintenance (extra) ==================== -->
   <data name="Maintenance_Intro" xml:space="preserve"><value>Entity management (create, edit, delete) is on the Management page.</value></data>
@@ -433,8 +492,8 @@
   <data name="Error_EmailNotConfirmed" xml:space="preserve"><value>Email is not confirmed. Check your inbox for the confirmation code.</value></data>
   <data name="Error_AccountLocked" xml:space="preserve"><value>The account is temporarily locked due to too many failed attempts. Try again later.</value></data>
   <data name="Error_InvalidCredentials" xml:space="preserve"><value>Invalid email or password.</value></data>
-  <data name="Error_InvalidResetCode" xml:space="preserve"><value>The reset code is invalid or expired, or the password does not meet requirements.</value></data>
-  <data name="Error_InvalidConfirmationCode" xml:space="preserve"><value>The confirmation code is invalid or expired.</value></data>
+  <data name="Error_InvalidResetCode" xml:space="preserve"><value>The reset code is invalid, expired, or has exceeded maximum attempts, or the password does not meet requirements.</value></data>
+  <data name="Error_InvalidConfirmationCode" xml:space="preserve"><value>The confirmation code is invalid, expired, or has exceeded maximum attempts.</value></data>
   <data name="Error_MethodNotAllowed" xml:space="preserve"><value>This request method is not allowed.</value></data>
   <data name="Error_GenericRequestFailed" xml:space="preserve"><value>The request could not be completed.</value></data>
   <data name="Error_Internal" xml:space="preserve"><value>An unexpected server error occurred.</value></data>
@@ -512,7 +571,7 @@
   <data name="Maintenance_BackupNotFound" xml:space="preserve"><value>This backup no longer exists on the server. Refresh the list.</value></data>
   <data name="Maintenance_BackupInvalidName" xml:space="preserve"><value>Invalid backup file name.</value></data>
   <data name="ProfileError_ProfileNotFound" xml:space="preserve"><value>This profile is unavailable.</value></data>
-  <data name="ProfileError_PinsInvalid" xml:space="preserve"><value>Choose up to three of your current awards.</value></data>
+  <data name="ProfileError_ActiveAwardInvalid" xml:space="preserve"><value>Choose one of your current awards.</value></data>
   <data name="ProfileError_UrlInvalid" xml:space="preserve"><value>Use an HTTPS link; GitHub links must use github.com.</value></data>
   <data name="ProfileError_Archived" xml:space="preserve"><value>This achievement is archived and cannot be granted.</value></data>
   <data name="ProfileError_AlreadyAwarded" xml:space="preserve"><value>This user already has this achievement.</value></data>
@@ -538,7 +597,7 @@
   <data name="Dialog_ColorSaturationBrightness" xml:space="preserve"><value>Saturation and brightness</value></data>
   <data name="Monitoring_Title" xml:space="preserve"><value>Monitoring</value></data>
   <data name="Monitoring_Opening" xml:space="preserve"><value>Opening metrics and logs…</value></data>
-  <data name="Monitoring_SuperAdminOnly" xml:space="preserve"><value>Monitoring is available only to super administrators.</value></data>
+  <data name="Monitoring_SuperAdminOnly" xml:space="preserve"><value>You do not have permission to view monitoring.</value></data>
   <data name="Monitoring_Disabled" xml:space="preserve"><value>Monitoring is not enabled on this server.</value></data>
   <data name="Monitoring_Retry" xml:space="preserve"><value>Try again</value></data>
   <data name="Dialog_Undo" xml:space="preserve"><value>Undo</value></data>
@@ -565,6 +624,21 @@
   <data name="Dashboard_AttendanceUnmarked" xml:space="preserve"><value>Not marked: {0}</value></data>
   <data name="Dashboard_TotalPoints" xml:space="preserve"><value>Total</value></data>
   <data name="Grading_ManageAccounts" xml:space="preserve"><value>Manage accounts</value></data>
+  <data name="Grading_Accounts" xml:space="preserve"><value>Accounts</value></data>
+  <data name="Grading_AcceptedTasks" xml:space="preserve"><value>Accepted tasks</value></data>
+  <data name="Grading_Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="Grading_ReworkFilter" xml:space="preserve"><value>Needs rework · {0}</value></data>
+  <data name="Grading_ReworkCount" xml:space="preserve"><value>{0} to rework</value></data>
+  <data name="Grading_Found" xml:space="preserve"><value>Found: {0}</value></data>
+  <data name="Grading_AccountStatus" xml:space="preserve"><value>Account status</value></data>
+  <data name="Grading_AllAccounts" xml:space="preserve"><value>All accounts</value></data>
+  <data name="Grading_AccountActive" xml:space="preserve"><value>Active</value></data>
+  <data name="Grading_AccountPending" xml:space="preserve"><value>Email unconfirmed</value></data>
+  <data name="Grading_AccountNoProfile" xml:space="preserve"><value>No student profile</value></data>
+  <data name="Grading_AccountInactive" xml:space="preserve"><value>Inactive</value></data>
+  <data name="Grading_LoadingAccounts" xml:space="preserve"><value>Loading accounts</value></data>
+  <data name="Grading_NoAccounts" xml:space="preserve"><value>No users found</value></data>
+  <data name="Grading_AccountRange" xml:space="preserve"><value>{0}–{1} of {2}</value></data>
   <data name="Grading_Progress" xml:space="preserve"><value>accepted {0}/{1}</value></data>
   <data name="Grading_ProgressWithRework" xml:space="preserve"><value>accepted {0}/{1}, rework {2}</value></data>
   <data name="Attendance_RollCallTitle" xml:space="preserve"><value>Roll call · attendance</value></data>
@@ -624,7 +698,7 @@
   <data name="Management_TaskSetCreated" xml:space="preserve"><value>Tasks created: {0}, existing skipped: {1}</value></data>
   <data name="Management_InvalidDate" xml:space="preserve"><value>Enter the date and time as {0}.</value></data>
   <data name="StudentQueues_MyPlace" xml:space="preserve"><value>You are #{0} of {1} waiting</value></data>
-  <data name="StudentQueues_OrderHint" xml:space="preserve"><value>Order: more points first, then who joined earlier.</value></data>
+  <data name="StudentQueues_OrderHint" xml:space="preserve"><value>Order: more points first, then who joined earlier. If the teacher set a late threshold, late students wait after those on time. Students who rejoined wait after everyone on their first round.</value></data>
   <data name="StudentQueues_Leave" xml:space="preserve"><value>Leave the queue</value></data>
   <data name="StudentQueues_Left" xml:space="preserve"><value>You left the queue</value></data>
   <data name="StudentStatus_Title" xml:space="preserve"><value>Where you are</value></data>
@@ -700,7 +774,7 @@
   <data name="Login_SharedComputerHint" xml:space="preserve"><value>You will be signed out when this tab is closed; a new tab asks to sign in again.</value></data>
   <data name="Dialog_GradeNotSaved" xml:space="preserve"><value>The grade was not saved. Fix it or clear the field, then try again.</value></data>
   <data name="StudentQueues_LeaveTitle" xml:space="preserve"><value>Leave the queue?</value></data>
-  <data name="StudentQueues_LeaveText" xml:space="preserve"><value>Your place will be lost: if you join again, you will be placed by your points and the new join time.</value></data>
+  <data name="StudentQueues_LeaveText" xml:space="preserve"><value>Your place will be lost: if you join again, you will be placed by your points and the new join time. If this is a repeat round, your previous result stays.</value></data>
   <data name="Dialog_TabAchievements" xml:space="preserve"><value>Achievements</value></data>
   <data name="TaskGroup_None" xml:space="preserve"><value>No group</value></data>
   <data name="TaskGroup_Progress" xml:space="preserve"><value>{0}/{1} accepted · {2}/{3} pts</value></data>
@@ -750,6 +824,8 @@
   <data name="Maintenance_RestoreErrorTools" xml:space="preserve"><value>PostgreSQL client tools (pg_restore, psql) are unavailable on the server. Nothing was changed.</value></data>
   <data name="Maintenance_RestoreErrorDatabase" xml:space="preserve"><value>The database could not be restored; the transaction was rolled back and the data is unchanged.</value></data>
   <data name="Maintenance_RestoreErrorMigration" xml:space="preserve"><value>The database was restored, but updating its schema failed. Check the server logs; the backup of the previous state is listed below.</value></data>
+  <data name="Maintenance_RestoreErrorMigrationRolledBack" xml:space="preserve"><value>The backup was restored, but updating its schema failed, so the previous state was brought back automatically. Check the server logs.</value></data>
+  <data name="Maintenance_RestoreErrorRollbackFailed" xml:space="preserve"><value>Updating the schema of the restored database failed and the automatic rollback failed too. The service stays in maintenance mode: check the server logs and restart it after fixing the database.</value></data>
   <data name="Maintenance_RestoreErrorGeneric" xml:space="preserve"><value>The restore failed. Check the server logs.</value></data>
   <data name="Maintenance_RestoreWarningNoAttachments" xml:space="preserve"><value>The backup has no attachments archive: forum files were left as they are.</value></data>
   <data name="Maintenance_RestoreWarningAttachments" xml:space="preserve"><value>The database was restored, but forum attachments could not be restored. Check the server logs.</value></data>
@@ -794,4 +870,252 @@
   <data name="Error_InvalidCurrentPassword" xml:space="preserve"><value>The current password is incorrect.</value></data>
   <data name="Login_PrivacyConsentDecline" xml:space="preserve"><value>Decline and sign out</value></data>
   <data name="Dialog_FinishAndNextShort" xml:space="preserve"><value>Next</value></data>
+  <data name="Nav_Variants" xml:space="preserve"><value>Variants</value></data>
+  <data name="Variants_Subtitle" xml:space="preserve"><value>Variant pools for the subject: students claim them first come, first served; you can assign any variant yourself.</value></data>
+  <data name="Variants_NewSet" xml:space="preserve"><value>New set</value></data>
+  <data name="Variants_EditSet" xml:space="preserve"><value>Edit set</value></data>
+  <data name="Variants_DeleteSet" xml:space="preserve"><value>Delete set</value></data>
+  <data name="Variants_DeleteSetConfirm" xml:space="preserve"><value>Delete the set «{0}» with all its variants and assignments?</value></data>
+  <data name="Variants_Empty" xml:space="preserve"><value>No variant sets in this subject yet</value></data>
+  <data name="Variants_EmptyHint" xml:space="preserve"><value>Create a set: for example «Labs 1–4» with variants 1–30.</value></data>
+  <data name="Variants_SetName" xml:space="preserve"><value>Set name</value></data>
+  <data name="Variants_Uniqueness" xml:space="preserve"><value>Repeats</value></data>
+  <data name="Variants_UniqAllowRepeats" xml:space="preserve"><value>Repeats allowed</value></data>
+  <data name="Variants_UniqSubject" xml:space="preserve"><value>Unique within the subject</value></data>
+  <data name="Variants_UniqGroup" xml:space="preserve"><value>Unique within a group</value></data>
+  <data name="Variants_UniqAllowRepeatsHint" xml:space="preserve"><value>Any number of students can take the same variant.</value></data>
+  <data name="Variants_UniqSubjectHint" xml:space="preserve"><value>A variant goes to one student of the whole subject.</value></data>
+  <data name="Variants_UniqGroupHint" xml:space="preserve"><value>A variant goes to one student in each group.</value></data>
+  <data name="Variants_ClaimsOpen" xml:space="preserve"><value>Students choose variants themselves</value></data>
+  <data name="Variants_DeadlineDate" xml:space="preserve"><value>Choose until (date)</value></data>
+  <data name="Variants_DeadlineTime" xml:space="preserve"><value>Time, Moscow</value></data>
+  <data name="Variants_DeadlineHint" xml:space="preserve"><value>Leave the date empty to close choosing manually. After the deadline only teachers assign variants.</value></data>
+  <data name="Variants_RangeFrom" xml:space="preserve"><value>Numbers from</value></data>
+  <data name="Variants_RangeTo" xml:space="preserve"><value>to</value></data>
+  <data name="Variants_RangeHint" xml:space="preserve"><value>Fills the pool at once, up to {0} variants. Leave empty to add variants later.</value></data>
+  <data name="Variants_StatusOpen" xml:space="preserve"><value>Choosing is open</value></data>
+  <data name="Variants_StatusOpenUntil" xml:space="preserve"><value>Choosing is open until {0} (Moscow)</value></data>
+  <data name="Variants_StatusClosed" xml:space="preserve"><value>Choosing is closed</value></data>
+  <data name="Variants_StatusExpired" xml:space="preserve"><value>Deadline {0} has passed</value></data>
+  <data name="Variants_Open" xml:space="preserve"><value>Open choosing</value></data>
+  <data name="Variants_Close" xml:space="preserve"><value>Close choosing</value></data>
+  <data name="Variants_TabPool" xml:space="preserve"><value>Variants ({0})</value></data>
+  <data name="Variants_TabStudents" xml:space="preserve"><value>Students ({0}/{1})</value></data>
+  <data name="Variants_ColNumber" xml:space="preserve"><value>No.</value></data>
+  <data name="Variants_ColTitle" xml:space="preserve"><value>Title</value></data>
+  <data name="Variants_ColDescription" xml:space="preserve"><value>Description</value></data>
+  <data name="Variants_ColAssigned" xml:space="preserve"><value>Assigned</value></data>
+  <data name="Variants_AddRange" xml:space="preserve"><value>Add numbers</value></data>
+  <data name="Variants_AddOne" xml:space="preserve"><value>Add variant</value></data>
+  <data name="Variants_Number" xml:space="preserve"><value>Number</value></data>
+  <data name="Variants_EditVariant" xml:space="preserve"><value>Edit variant {0}</value></data>
+  <data name="Variants_NewVariant" xml:space="preserve"><value>New variant</value></data>
+  <data name="Variants_DeleteVariantConfirm" xml:space="preserve"><value>variant {0}</value></data>
+  <data name="Variants_RangeAdded" xml:space="preserve"><value>Variants added: {0}</value></data>
+  <data name="Variants_PoolEmpty" xml:space="preserve"><value>The pool is empty: add variant numbers.</value></data>
+  <data name="Variants_ColStudent" xml:space="preserve"><value>Student</value></data>
+  <data name="Variants_ColVariant" xml:space="preserve"><value>Variant</value></data>
+  <data name="Variants_AllGroups" xml:space="preserve"><value>All groups</value></data>
+  <data name="Variants_Search" xml:space="preserve"><value>Search by name</value></data>
+  <data name="Variants_OnlyWithout" xml:space="preserve"><value>Without a variant</value></data>
+  <data name="Variants_NotAssigned" xml:space="preserve"><value>— not assigned —</value></data>
+  <data name="Variants_TakenMark" xml:space="preserve"><value>{0} · taken</value></data>
+  <data name="Variants_SelfClaimed" xml:space="preserve"><value>chosen by the student</value></data>
+  <data name="Variants_ByTeacher" xml:space="preserve"><value>assigned by a teacher</value></data>
+  <data name="Variants_Assigned" xml:space="preserve"><value>Variant {0} assigned</value></data>
+  <data name="Variants_Unassigned" xml:space="preserve"><value>Variant removed</value></data>
+  <data name="Variants_NoStudents" xml:space="preserve"><value>No students of linked groups</value></data>
+  <data name="Variants_ColumnHeader" xml:space="preserve"><value>Var.: {0}</value></data>
+  <data name="Variants_StudentPanelEmpty" xml:space="preserve"><value>The subject has no variant sets.</value></data>
+  <data name="Variants_StudentPanelHint" xml:space="preserve"><value>A teacher can assign any variant: repeat rules and the deadline do not apply.</value></data>
+  <data name="Dialog_TabVariants" xml:space="preserve"><value>Variants</value></data>
+  <data name="MyVariants_Subtitle" xml:space="preserve"><value>Pick a variant: whoever is first gets it. The choice is final — only a teacher can change it.</value></data>
+  <data name="MyVariants_Empty" xml:space="preserve"><value>No variant sets in this subject</value></data>
+  <data name="MyVariants_EmptyHint" xml:space="preserve"><value>When a teacher opens variant choosing, it will appear here.</value></data>
+  <data name="MyVariants_Yours" xml:space="preserve"><value>Your variant</value></data>
+  <data name="MyVariants_ChosenByYou" xml:space="preserve"><value>You chose it yourself</value></data>
+  <data name="MyVariants_AssignedByTeacher" xml:space="preserve"><value>Assigned by a teacher</value></data>
+  <data name="MyVariants_Take" xml:space="preserve"><value>Take</value></data>
+  <data name="MyVariants_TakeTitle" xml:space="preserve"><value>Take variant {0}?</value></data>
+  <data name="MyVariants_TakeText" xml:space="preserve"><value>The choice is final: only a teacher can change the variant later.</value></data>
+  <data name="MyVariants_Taken" xml:space="preserve"><value>Taken</value></data>
+  <data name="MyVariants_Claimed" xml:space="preserve"><value>Variant {0} is yours</value></data>
+  <data name="MyVariants_ClosedNoVariant" xml:space="preserve"><value>Choosing is closed. A teacher will assign your variant.</value></data>
+  <data name="MyVariants_AllTaken" xml:space="preserve"><value>All variants are taken. Ask your teacher.</value></data>
+  <data name="MyVariants_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Error_VariantClaimsClosed" xml:space="preserve"><value>Choosing is closed: now only a teacher can assign a variant.</value></data>
+  <data name="Error_VariantAlreadyChosen" xml:space="preserve"><value>You already have a variant in this set.</value></data>
+  <data name="Error_VariantTaken" xml:space="preserve"><value>Someone has just taken this variant. Choose another one.</value></data>
+  <data name="Error_VariantInUse" xml:space="preserve"><value>The variant is assigned to students: remove it from them first.</value></data>
+  <data name="Error_VariantNumberTaken" xml:space="preserve"><value>Variant {0} already exists in this set.</value></data>
+  <data name="Error_VariantNotFound" xml:space="preserve"><value>The variant was not found. Refresh the page.</value></data>
+  <data name="Error_VariantSetNotFound" xml:space="preserve"><value>The variant set was not found. Refresh the page.</value></data>
+  <data name="Queue_RejoinBadge" xml:space="preserve"><value>again</value></data>
+  <data name="Queue_RoundHint" xml:space="preserve"><value>Round {0}, rejoined at {1}</value></data>
+  <data name="Queue_PastRound" xml:space="preserve"><value>round {0}</value></data>
+  <data name="StudentQueues_Rejoin" xml:space="preserve"><value>Join again</value></data>
+  <data name="StudentQueues_RejoinTitle" xml:space="preserve"><value>Join the queue again?</value></data>
+  <data name="StudentQueues_RejoinText" xml:space="preserve"><value>You will be placed at the end, after everyone who has not been checked yet. Your previous result stays in the queue.</value></data>
+  <data name="QueueDetails_SelfJoin" xml:space="preserve"><value>Students can join</value></data>
+  <data name="QueueDetails_SelfJoinHint" xml:space="preserve"><value>Students join and rejoin the queue themselves</value></data>
+  <data name="Error_QueueSelfJoinDisabled" xml:space="preserve"><value>Self-joining is turned off for this queue: ask the teacher.</value></data>
+  <data name="Halloween_SpiderLabel" xml:space="preserve"><value>Poke the spider</value></data>
+  <data name="Halloween_LanternLabel" xml:space="preserve"><value>Release the bats</value></data>
+  <data name="Winter_AriaLabel" xml:space="preserve"><value>Winter decorations</value></data>
+  <data name="Winter_GarlandLabel" xml:space="preserve"><value>Switch the garland</value></data>
+  <data name="Winter_SnowmanLabel" xml:space="preserve"><value>Start a snowstorm</value></data>
+  <data name="Winter_TreeLabel" xml:space="preserve"><value>Launch holiday confetti</value></data>
+  <data name="Winter_SurpriseLabel" xml:space="preserve"><value>Catch a holiday surprise</value></data>
+  <data name="Spring_AriaLabel" xml:space="preserve"><value>Spring decorations</value></data>
+  <data name="Spring_BloomLabel" xml:space="preserve"><value>Bloom spring flowers</value></data>
+  <data name="Spring_ButterflyLabel" xml:space="preserve"><value>Flutter the butterfly</value></data>
+  <data name="Summer_AriaLabel" xml:space="preserve"><value>Summer decorations</value></data>
+  <data name="Summer_SunLabel" xml:space="preserve"><value>Shine brighter</value></data>
+  <data name="Summer_BoatLabel" xml:space="preserve"><value>Sail the paper boat</value></data>
+  <data name="Summer_BubbleLabel" xml:space="preserve"><value>Pop a soap bubble</value></data>
+  <data name="Autumn_AriaLabel" xml:space="preserve"><value>Autumn decorations</value></data>
+  <data name="Autumn_HedgehogLabel" xml:space="preserve"><value>Swirl autumn leaves</value></data>
+  <data name="Autumn_TeaLabel" xml:space="preserve"><value>Warm up with tea</value></data>
+  <data name="March8_AriaLabel" xml:space="preserve"><value>March 8 decorations</value></data>
+  <data name="March8_BouquetLabel" xml:space="preserve"><value>Bloom the bouquet</value></data>
+  <data name="March8_HeartLabel" xml:space="preserve"><value>Send spring sparkles</value></data>
+  <data name="May_AriaLabel" xml:space="preserve"><value>May holiday decorations</value></data>
+  <data name="May_BuntingLabel" xml:space="preserve"><value>Switch the bunting</value></data>
+  <data name="May_KiteLabel" xml:space="preserve"><value>Fly the kite</value></data>
+  <data name="May_CampfireLabel" xml:space="preserve"><value>Stoke the campfire</value></data>
+  <data name="Winter_GarlandMode_chase" xml:space="preserve"><value>Running lights</value></data>
+  <data name="Winter_GarlandMode_twinkle" xml:space="preserve"><value>Twinkle</value></data>
+  <data name="Winter_GarlandMode_rainbow" xml:space="preserve"><value>Rainbow</value></data>
+  <data name="Winter_GarlandMode_steady" xml:space="preserve"><value>Steady</value></data>
+  <data name="Management_TabStatistics" xml:space="preserve"><value>Statistics</value></data>
+  <data name="Stats_Title" xml:space="preserve"><value>Reviewer statistics</value></data>
+  <data name="Stats_Subtitle" xml:space="preserve"><value>How many attempts each reviewer marked and how many students they finished in queues.</value></data>
+  <data name="Stats_AllSubjects" xml:space="preserve"><value>All subjects</value></data>
+  <data name="Stats_Reviewer" xml:space="preserve"><value>Reviewer</value></data>
+  <data name="Stats_Accepted" xml:space="preserve"><value>Accepted</value></data>
+  <data name="Stats_Rejected" xml:space="preserve"><value>Not accepted</value></data>
+  <data name="Stats_Attempts" xml:space="preserve"><value>Attempts</value></data>
+  <data name="Stats_AcceptedShare" xml:space="preserve"><value>Accepted, %</value></data>
+  <data name="Stats_StudentsFinished" xml:space="preserve"><value>Finished in queue</value></data>
+  <data name="Stats_StudentsFinishedHint" xml:space="preserve"><value>Different students this reviewer led last and finished in a queue</value></data>
+  <data name="Stats_Note" xml:space="preserve"><value>Attempts are counted for all time, including repeated ones; undone marks are not counted. Students finished in a queue are counted since the update that added this section.</value></data>
+  <data name="Stats_TabReviewers" xml:space="preserve"><value>Reviewers</value></data>
+  <data name="Stats_TabActivity" xml:space="preserve"><value>Admin activity</value></data>
+  <data name="Stats_ActivityTitle" xml:space="preserve"><value>Admin activity summary</value></data>
+  <data name="Stats_ActivitySubtitle" xml:space="preserve"><value>Actions performed by administrators across tasks, queues, grades, attendance, variants, and achievements.</value></data>
+  <data name="Stats_Period" xml:space="preserve"><value>Period</value></data>
+  <data name="Stats_PeriodAll" xml:space="preserve"><value>All time</value></data>
+  <data name="Stats_PeriodToday" xml:space="preserve"><value>Today</value></data>
+  <data name="Stats_Period7Days" xml:space="preserve"><value>Last 7 days</value></data>
+  <data name="Stats_Period30Days" xml:space="preserve"><value>Last 30 days</value></data>
+  <data name="Stats_PeriodCustom" xml:space="preserve"><value>Custom range</value></data>
+  <data name="Stats_DateFrom" xml:space="preserve"><value>From</value></data>
+  <data name="Stats_DateTo" xml:space="preserve"><value>To</value></data>
+  <data name="Stats_ColChecks" xml:space="preserve"><value>Checks</value></data>
+  <data name="Stats_ColGrades" xml:space="preserve"><value>Grades</value></data>
+  <data name="Stats_ColSessions" xml:space="preserve"><value>Roll calls</value></data>
+  <data name="Stats_ColAttendance" xml:space="preserve"><value>Attendance</value></data>
+  <data name="Stats_ColVariants" xml:space="preserve"><value>Variants</value></data>
+  <data name="Stats_ColAchievements" xml:space="preserve"><value>Achievements</value></data>
+  <data name="Stats_ColTotal" xml:space="preserve"><value>Total</value></data>
+  <data name="Stats_ColLastActivity" xml:space="preserve"><value>Last activity</value></data>
+  <data name="Stats_AchievementsGlobalHint" xml:space="preserve"><value>Achievements are global and only counted when All subjects is selected.</value></data>
+  <data name="Stats_Empty" xml:space="preserve"><value>No reviewers yet</value></data>
+  <data name="Queue_LateBadge" xml:space="preserve"><value>Late by {0} min</value></data>
+  <data name="QueueDetails_LateExcusedBadge" xml:space="preserve"><value>Late by {0} min, excused</value></data>
+  <data name="QueueDetails_LateExcuse" xml:space="preserve"><value>Excuse</value></data>
+  <data name="QueueDetails_LateExcuseHint" xml:space="preserve"><value>Valid reason: the student returns to the usual place</value></data>
+  <data name="QueueDetails_LateRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="QueueDetails_LateRestoreHint" xml:space="preserve"><value>Mark the student as late again</value></data>
+  <data name="QueueDetails_LateRule" xml:space="preserve"><value>Late after, min</value></data>
+  <data name="QueueDetails_LateRuleHint" xml:space="preserve"><value>Students who join later wait after those on time. Empty: off</value></data>
+  <data name="QueueDetails_LateRuleSaved" xml:space="preserve"><value>Late threshold saved</value></data>
+  <data name="QueueDetails_LateRuleOff" xml:space="preserve"><value>Lateness is no longer tracked</value></data>
+  <data name="StudentQueues_LateHint" xml:space="preserve"><value>You joined {0} min after the start: late students wait after those on time.</value></data>
+  <data name="Results_ColRank" xml:space="preserve"><value>Rank</value></data>
+  <data name="Results_You" xml:space="preserve"><value>You</value></data>
+  <data name="Results_SheetTitle" xml:space="preserve"><value>Gradebook</value></data>
+  <data name="Results_MyRank" xml:space="preserve"><value>Place {0} of {1}</value></data>
+  <data name="Results_RankShared" xml:space="preserve"><value>Shared place {0} of {1}</value></data>
+  <data name="Results_JumpToMyRow" xml:space="preserve"><value>Go to my row</value></data>
+  <data name="Results_RowHiddenByFilter" xml:space="preserve"><value>Your row is hidden by the table filter.</value></data>
+  <data name="Results_ResetFilter" xml:space="preserve"><value>Reset filter</value></data>
+  <data name="StudentDashboard_SwitchSubject" xml:space="preserve"><value>Switch subject</value></data>
+  <data name="StudentStrip_DoneOne" xml:space="preserve"><value>{0} of {1} task done</value></data>
+  <data name="StudentStrip_DoneFew" xml:space="preserve"><value>{0} of {1} tasks done</value></data>
+  <data name="StudentStrip_DoneMany" xml:space="preserve"><value>{0} of {1} tasks done</value></data>
+  <data name="StudentStrip_PointsOne" xml:space="preserve"><value>{0} point</value></data>
+  <data name="StudentStrip_PointsFew" xml:space="preserve"><value>{0} points</value></data>
+  <data name="StudentStrip_PointsMany" xml:space="preserve"><value>{0} points</value></data>
+  <data name="StudentStrip_PointsMax" xml:space="preserve"><value>of {0}</value></data>
+  <data name="StudentStrip_OpenRework" xml:space="preserve"><value>Open rework</value></data>
+  <data name="StudentStrip_OpenReworkCount" xml:space="preserve"><value>Open rework · {0}</value></data>
+  <data name="StudentQueues_AheadOne" xml:space="preserve"><value>{0} person ahead of you</value></data>
+  <data name="StudentQueues_AheadFew" xml:space="preserve"><value>{0} people ahead of you</value></data>
+  <data name="StudentQueues_AheadMany" xml:space="preserve"><value>{0} people ahead of you</value></data>
+  <data name="StudentQueues_YouAreNext" xml:space="preserve"><value>You are next</value></data>
+  <data name="StudentQueues_PlaceOf" xml:space="preserve"><value>Place {0} of {1} in the queue</value></data>
+  <data name="StudentQueues_NoArchive" xml:space="preserve"><value>No archived queues you took part in yet.</value></data>
+  <data name="Queue_RegistrationOpen" xml:space="preserve"><value>Registration open</value></data>
+  <data name="Queue_RegistrationClosed" xml:space="preserve"><value>Registration closed</value></data>
+  <data name="Queues_TabCurrent" xml:space="preserve"><value>Current</value></data>
+  <data name="Queues_TabArchive" xml:space="preserve"><value>Archive</value></data>
+  <data name="Queues_ArchiveEmpty" xml:space="preserve"><value>The archive is empty for now.</value></data>
+  <data name="Queue_Archived" xml:space="preserve"><value>Archived</value></data>
+  <data name="Queue_ArchivedOn" xml:space="preserve"><value>Archived · {0}</value></data>
+  <data name="Queue_Past" xml:space="preserve"><value>Past</value></data>
+  <data name="QueueArchive_Action" xml:space="preserve"><value>Finish and archive</value></data>
+  <data name="QueueArchive_ConfirmTitle" xml:space="preserve"><value>Finish the queue?</value></data>
+  <data name="QueueArchive_ConfirmText" xml:space="preserve"><value>The queue leaves the current lists of teachers and students. Its entries stay in the history.</value></data>
+  <data name="QueueArchive_ConfirmWaiting" xml:space="preserve"><value>Still waiting: {0}. The queue ends for them too; all entries stay in the history.</value></data>
+  <data name="QueueArchive_CheckingHint" xml:space="preserve"><value>A review is in progress: finish it to archive the queue.</value></data>
+  <data name="QueueArchive_Done" xml:space="preserve"><value>The queue is finished and moved to the archive.</value></data>
+  <data name="Error_QueueArchived" xml:space="preserve"><value>The queue is archived: you can't join, leave or change it.</value></data>
+  <data name="Error_QueueArchiveChecking" xml:space="preserve"><value>A review is in progress: finish it before archiving the queue.</value></data>
+  <data name="Results_Search" xml:space="preserve"><value>Search by name</value></data>
+  <data name="Results_AllGroups" xml:space="preserve"><value>All groups</value></data>
+  <data name="Results_NothingFound" xml:space="preserve"><value>No students found</value></data>
+  <data name="AdminPermission.admins.manage" xml:space="preserve"><value>Manage administrators</value></data>
+  <data name="AdminPermission.students.accounts.manage" xml:space="preserve"><value>Manage student accounts</value></data>
+  <data name="AdminPermission.subjects.all" xml:space="preserve"><value>All subjects</value></data>
+  <data name="AdminPermission.catalog.delete" xml:space="preserve"><value>Delete course items</value></data>
+  <data name="AdminPermission.achievements.catalog.manage" xml:space="preserve"><value>Manage achievement catalog</value></data>
+  <data name="AdminPermission.achievements.awards.grant_self" xml:space="preserve"><value>Award achievements to yourself</value></data>
+  <data name="AdminPermission.achievements.awards.revoke_others" xml:space="preserve"><value>Revoke awards issued by other administrators</value></data>
+  <data name="AdminPermission.forum.moderate_staff" xml:space="preserve"><value>Moderate teachers</value></data>
+  <data name="AdminPermission.forum.catalog.manage" xml:space="preserve"><value>Manage reactions and stickers</value></data>
+  <data name="AdminPermission.forum.announcements.send" xml:space="preserve"><value>Send system announcements</value></data>
+  <data name="AdminPermission.statistics.read" xml:space="preserve"><value>View reviewer statistics</value></data>
+  <data name="AdminPermission.monitoring.read" xml:space="preserve"><value>View monitoring</value></data>
+  <data name="AdminPermission.backups.manage" xml:space="preserve"><value>Manage backups</value></data>
+  <data name="AdminPermissions_Baseline" xml:space="preserve"><value>Basic access covers queues, submissions, grading, attendance and variants within allowed subjects and groups.</value></data>
+  <data name="AdminPermissions_AllFuture" xml:space="preserve"><value>All permissions, including future permissions</value></data>
+  <data name="AdminPermissions_AfterDemotion" xml:space="preserve"><value>Explicit permissions after removal of the super admin role</value></data>
+  <data name="AdminPermissions_ManageHint" xml:space="preserve"><value>This permission allows granting any special permission to regular administrators, including yourself, and changing their account details.</value></data>
+  <data name="AdminPermissions_MyTitle" xml:space="preserve"><value>My permissions</value></data>
+  <data name="AdminPermissions_Subjects" xml:space="preserve"><value>Subjects</value></data>
+  <data name="AdminPermissions_Groups" xml:space="preserve"><value>Restricted groups</value></data>
+  <data name="AdminPermissions_None" xml:space="preserve"><value>None</value></data>
+  <data name="AdminPermissions_Special" xml:space="preserve"><value>Special permissions</value></data>
+  <data name="AdminPermissions_SelectAll" xml:space="preserve"><value>Select all special permissions</value></data>
+  <data name="AdminPermissions_Save" xml:space="preserve"><value>Save permissions</value></data>
+  <data name="AdminPermissions_Changed" xml:space="preserve"><value>Permissions have been updated. Reload, review your selection, and save again.</value></data>
+  <data name="Maintenance_RestoreStatusUnavailable" xml:space="preserve"><value>Restore status is unavailable. Sign in again to check the result.</value></data>
+  <data name="AdminPermissions_HiddenSubjects" xml:space="preserve"><value>Hidden subjects</value></data>
+  <data name="AdminPermissions_HiddenGroups" xml:space="preserve"><value>Hidden groups</value></data>
+  <data name="AdminPermissions_Tab" xml:space="preserve"><value>Permissions</value></data>
+  <data name="AdminPermissions_EditorHint" xml:space="preserve"><value>Permissions by category, subject access, and group restrictions.</value></data>
+  <data name="AdminPermissions_CategoryTeaching" xml:space="preserve"><value>Teaching</value></data>
+  <data name="AdminPermissions_CategoryAchievements" xml:space="preserve"><value>Achievements</value></data>
+  <data name="AdminPermissions_CategoryCommunity" xml:space="preserve"><value>Chats</value></data>
+  <data name="AdminPermissions_CategoryAdministration" xml:space="preserve"><value>Administration</value></data>
+  <data name="AdminPermissions_CategoryOther" xml:space="preserve"><value>Other permissions</value></data>
+  <data name="AdminPermissions_SubjectsHint" xml:space="preserve"><value>Select the allowed subjects. New subjects require a separate grant.</value></data>
+  <data name="AdminPermissions_GroupsHint" xml:space="preserve"><value>Select the groups this administrator cannot manage.</value></data>
+  <data name="AdminPermissions_SubjectsOverrideHint" xml:space="preserve"><value>This administrator currently has access to all subjects. This list takes effect when access to all subjects is removed.</value></data>
+  <data name="AdminPermissions_CatalogUnavailable" xml:space="preserve"><value>The server did not return the permission catalog. Update the server to a version that supports special permissions.</value></data>
+  <data name="AdminPermissions_SaveScopes" xml:space="preserve"><value>Save subjects and groups</value></data>
+  <data name="AdminPermissions_AllScopes" xml:space="preserve"><value>All subjects and groups</value></data>
+  <data name="AdminPermissions_RestrictAllScopes" xml:space="preserve"><value>Restrict all</value></data>
+  <data name="AdminPermissions_AllowAllScopes" xml:space="preserve"><value>Allow all</value></data>
 </root>

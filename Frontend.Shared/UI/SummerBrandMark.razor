@@ -1,0 +1,12 @@
+@* Солнце вместо значка FunAndChecks — подключается темой SummerTheme. *@
+<span class="fc-brand-mark fc-summer-logo">
+    <svg class="fc-summer-sun-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            @for (var i = 0; i < 8; i++)
+            {
+                <line x1="12" y1="2.2" x2="12" y2="4.8" transform="rotate(@(i * 45) 12 12)" />
+            }
+        </g>
+        <circle cx="12" cy="12" r="4.8" fill="currentColor" />
+    </svg>
+</span>

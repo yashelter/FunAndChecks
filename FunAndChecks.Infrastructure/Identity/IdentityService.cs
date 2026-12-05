@@ -2,32 +2,59 @@ using FunAndChecks.Application.Common.Interfaces;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using FunAndChecks.Infrastructure.Persistence;
+using FunAndChecks.Application.Admins;
+using FunAndChecks.Application.Auth;
 using FunAndChecks.Application.Common.Exceptions;
 using FunAndChecks.Application.Students;
 using FunAndChecks.Domain.Constants;
 using FunAndChecks.Application.Profiles;
+using Microsoft.Extensions.Options;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace FunAndChecks.Infrastructure.Identity;
 
 public class IdentityService(
     UserManager<ApplicationUser> userManager,
     IRefreshTokenService refreshTokenService,
-    ApplicationDbContext dbContext) : IIdentityService
+    ApplicationDbContext dbContext,
+    IOptions<JwtOptions>? jwtOptions = null) : IIdentityService
 {
-    // Назначения токенов (провайдер «Email» — EmailCodeTokenProvider — даёт короткие
-    // 6-значные коды со сроком жизни 10 минут).
+    private static readonly byte[] EphemeralFallbackKey = RandomNumberGenerator.GetBytes(32);
+    // Назначения токенов (провайдер «Email» — EmailCodeTokenProvider — выдаёт одноразовые
+    // GUID-коды со сроком жизни 10 минут и лимитом в 3 неверные попытки).
     private const string EmailConfirmationPurpose = "EmailConfirmation";
     private const string PasswordResetPurpose = "ResetPassword";
     // Код смены почты действует только для того адреса, на который его отправили.
     private static string EmailChangePurpose(string newEmail) => "ChangeEmail:" + newEmail.Trim().ToUpperInvariant();
 
-    public async Task<AccountResult> CreateAccountAsync(
+    public Task<AccountResult> CreateAccountAsync(
         Guid id,
         string email,
         string password,
         IEnumerable<string> roles,
         bool emailConfirmed,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CreateAccountCoreAsync(id, email, password, clientSalt: null, roles, emailConfirmed, cancellationToken);
+
+    public Task<AccountResult> CreateAccountAsync(
+        Guid id,
+        string email,
+        string password,
+        string clientSalt,
+        IEnumerable<string> roles,
+        bool emailConfirmed,
+        CancellationToken cancellationToken = default) =>
+        CreateAccountCoreAsync(id, email, password, clientSalt, roles, emailConfirmed, cancellationToken);
+
+    private async Task<AccountResult> CreateAccountCoreAsync(
+        Guid id,
+        string email,
+        string password,
+        string? clientSalt,
+        IEnumerable<string> roles,
+        bool emailConfirmed,
+        CancellationToken cancellationToken)
     {
         var user = new ApplicationUser
         {
@@ -35,6 +62,8 @@ public class IdentityService(
             UserName = email,
             Email = email,
             EmailConfirmed = emailConfirmed,
+            PasswordVersion = clientSalt is null ? PasswordPreHash.LegacyVersion : PasswordPreHash.CurrentVersion,
+            ClientSalt = clientSalt,
         };
 
         var createResult = await userManager.CreateAsync(user, password);
@@ -55,13 +84,16 @@ public class IdentityService(
     {
         var user = await userManager.FindByIdAsync(id.ToString());
         if (user != null)
-            await userManager.DeleteAsync(user);
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureSucceeded(await userManager.DeleteAsync(user), "Account");
+        }
     }
 
     public async Task<UserAccountPageDto> GetNonAdminAccountsAsync(Guid actingAdminId, string? query,
-        int page, int pageSize, CancellationToken cancellationToken = default)
+        int page, int pageSize, UserAccountStatus? status = null, CancellationToken cancellationToken = default)
     {
-        await EnsureSuperAdminAsync(actingAdminId, cancellationToken);
+        await EnsureStudentAccountsPermissionAsync(actingAdminId, cancellationToken);
         if (page < 1 || pageSize is < 1 or > 100 || page > int.MaxValue / pageSize)
             throw new FluentValidation.ValidationException("Page must be positive and page size must be between 1 and 100.");
 
@@ -86,6 +118,16 @@ public class IdentityService(
                 ((a.LastName ?? "") + " " + (a.FirstName ?? "")).ToLower().Contains(term) ||
                 ((a.FirstName ?? "") + " " + (a.LastName ?? "")).ToLower().Contains(term));
 
+        accounts = status switch
+        {
+            null => accounts,
+            UserAccountStatus.Active => accounts.Where(a => a.EmailConfirmed && a.HasStudentProfile && a.IsActive),
+            UserAccountStatus.PendingEmail => accounts.Where(a => !a.EmailConfirmed),
+            UserAccountStatus.NoProfile => accounts.Where(a => a.EmailConfirmed && !a.HasStudentProfile),
+            UserAccountStatus.Inactive => accounts.Where(a => a.EmailConfirmed && a.HasStudentProfile && !a.IsActive),
+            _ => throw new FluentValidation.ValidationException("Unknown account status.")
+        };
+
         var total = await accounts.CountAsync(cancellationToken);
         var items = await accounts.OrderBy(a => a.LastName).ThenBy(a => a.FirstName).ThenBy(a => a.Email).ThenBy(a => a.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
@@ -97,7 +139,7 @@ public class IdentityService(
     public Task DeleteNonAdminAccountAsync(Guid actingAdminId, Guid userId, CancellationToken cancellationToken = default) =>
         dbContext.ExecuteSerializableAsync(async ct =>
         {
-            await EnsureSuperAdminAsync(actingAdminId, ct);
+            await EnsureStudentAccountsPermissionAsync(actingAdminId, ct);
             var isProtected = await dbContext.Admins.AnyAsync(a => a.Id == userId, ct) ||
                 await dbContext.UserRoles.AnyAsync(ur => ur.UserId == userId && dbContext.Roles.Any(r =>
                     r.Id == ur.RoleId && (r.Name == Roles.Admin || r.Name == Roles.SuperAdmin)), ct);
@@ -110,13 +152,8 @@ public class IdentityService(
             EnsureSucceeded(deleted, "Account");
         }, cancellationToken);
 
-    private async Task EnsureSuperAdminAsync(Guid actingAdminId, CancellationToken cancellationToken)
-    {
-        var allowed = await dbContext.UserRoles.AnyAsync(ur => ur.UserId == actingAdminId &&
-            dbContext.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.SuperAdmin), cancellationToken);
-        if (!allowed)
-            throw new ForbiddenException("Only a super administrator can manage user accounts.");
-    }
+    private Task EnsureStudentAccountsPermissionAsync(Guid actingAdminId, CancellationToken cancellationToken) =>
+        AdminPermissionService.EnsureAsync(dbContext, this, actingAdminId, AdminPermissions.STUDENT_ACCOUNTS, cancellationToken);
 
     public async Task<AccountInfo?> FindByEmailAsync(string email)
     {
@@ -124,7 +161,34 @@ public class IdentityService(
         return user is null ? null : new AccountInfo(user.Id, user.EmailConfirmed);
     }
 
-    public async Task<LoginResult> ValidateCredentialsAsync(string email, string password)
+    public async Task<LoginSchemeResponse> GetLoginSchemeAsync(string email, CancellationToken cancellationToken = default)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        if (user is null)
+            return new LoginSchemeResponse(PasswordPreHash.CurrentVersion, PasswordPreHash.DeriveFakeSalt(email, FakeSaltKey()));
+
+        if (user.PasswordVersion == PasswordPreHash.CurrentVersion && PasswordPreHash.IsValidSalt(user.ClientSalt))
+            return new LoginSchemeResponse(PasswordPreHash.CurrentVersion, user.ClientSalt!);
+
+        return new LoginSchemeResponse(PasswordPreHash.LegacyVersion, PasswordPreHash.GenerateSalt());
+    }
+
+    public async Task<LoginSchemeResponse?> GetAccountPasswordSchemeAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+            return null;
+
+        if (user.PasswordVersion == PasswordPreHash.CurrentVersion && PasswordPreHash.IsValidSalt(user.ClientSalt))
+            return new LoginSchemeResponse(PasswordPreHash.CurrentVersion, user.ClientSalt!);
+
+        return new LoginSchemeResponse(PasswordPreHash.LegacyVersion, PasswordPreHash.GenerateSalt());
+    }
+
+    public Task<LoginResult> ValidateCredentialsAsync(string email, string password) =>
+        ValidateCredentialsAsync(email, password, migratedPassword: null, migratedSalt: null);
+
+    public async Task<LoginResult> ValidateCredentialsAsync(string email, string password, string? migratedPassword, string? migratedSalt)
     {
         var user = await userManager.FindByEmailAsync(email);
         if (user == null)
@@ -145,8 +209,32 @@ public class IdentityService(
         if (!await userManager.IsEmailConfirmedAsync(user))
             return new LoginResult(LoginStatus.EmailNotConfirmed, null);
 
+        // Тихая ленивая миграция legacy-аккаунта (v0 -> v1): один раз после успешной проверки исходного пароля.
+        if (user.PasswordVersion == PasswordPreHash.LegacyVersion
+            && PasswordPreHash.IsValidVerifier(migratedPassword)
+            && PasswordPreHash.IsValidSalt(migratedSalt))
+        {
+            await dbContext.ExecuteSerializableAsync(async _ =>
+            {
+                var tracked = await userManager.FindByIdAsync(user.Id.ToString());
+                if (tracked is not { PasswordVersion: PasswordPreHash.LegacyVersion })
+                    return;
+
+                tracked.PasswordHash = userManager.PasswordHasher.HashPassword(tracked, migratedPassword!);
+                tracked.PasswordVersion = PasswordPreHash.CurrentVersion;
+                tracked.ClientSalt = migratedSalt;
+                EnsureSucceeded(await userManager.UpdateAsync(tracked), "Password");
+            });
+        }
+
         await userManager.ResetAccessFailedCountAsync(user);
         return new LoginResult(LoginStatus.Success, user.Id);
+    }
+
+    private byte[] FakeSaltKey()
+    {
+        var configured = jwtOptions?.Value.Key;
+        return string.IsNullOrEmpty(configured) ? EphemeralFallbackKey : Encoding.UTF8.GetBytes(configured);
     }
 
     public async Task<string?> GetEmailAsync(Guid userId)
@@ -221,7 +309,10 @@ public class IdentityService(
             user, TokenOptions.DefaultEmailProvider, PasswordResetPurpose);
     }
 
-    public async Task<AccountResult> ResetPasswordAsync(string email, string code, string newPassword)
+    public Task<AccountResult> ResetPasswordAsync(string email, string code, string newPassword) =>
+        ResetPasswordAsync(email, code, newPassword, clientSalt: null);
+
+    public async Task<AccountResult> ResetPasswordAsync(string email, string code, string newPassword, string? clientSalt)
     {
         var user = await userManager.FindByEmailAsync(email);
         if (user == null)
@@ -243,6 +334,8 @@ public class IdentityService(
             }
 
             user.EmailConfirmed = true;
+            user.PasswordVersion = clientSalt is null ? PasswordPreHash.LegacyVersion : PasswordPreHash.CurrentVersion;
+            user.ClientSalt = clientSalt;
             var updateResult = await userManager.UpdateAsync(user);
             if (!updateResult.Succeeded)
                 throw new InvalidOperationException(string.Join("; ", updateResult.Errors.Select(e => e.Description)));
@@ -296,7 +389,10 @@ public class IdentityService(
         return oldEmail;
     }
 
-    public async Task UpdateAccountAdminAsync(Guid userId, string email, string? newPassword)
+    public Task UpdateAccountAdminAsync(Guid userId, string email, string? newPassword) =>
+        UpdateAccountAdminAsync(userId, email, newPassword, clientSalt: null);
+
+    public async Task UpdateAccountAdminAsync(Guid userId, string email, string? newPassword, string? clientSalt)
     {
         await dbContext.ExecuteSerializableAsync(async _ =>
         {
@@ -315,6 +411,11 @@ public class IdentityService(
             }
 
             user.EmailConfirmed = true;
+            if (!string.IsNullOrEmpty(newPassword))
+            {
+                user.PasswordVersion = clientSalt is null ? PasswordPreHash.LegacyVersion : PasswordPreHash.CurrentVersion;
+                user.ClientSalt = clientSalt;
+            }
             var updateResult = await userManager.UpdateAsync(user);
             EnsureSucceeded(updateResult, "Account");
 
@@ -345,6 +446,21 @@ public class IdentityService(
             join role in dbContext.Roles.AsNoTracking() on membership.RoleId equals role.Id
             where membership.UserId == userId && role.Name != null
             select role.Name!).ToListAsync(cancellationToken);
+
+    public async Task SetRoleAsync(Guid userId, string role, bool enabled, CancellationToken cancellationToken = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString())
+                   ?? throw new FunAndChecks.Application.Common.Exceptions.NotFoundException($"User {userId} not found.");
+
+        if (await userManager.IsInRoleAsync(user, role) == enabled)
+            return;
+
+        var result = enabled
+            ? await userManager.AddToRoleAsync(user, role)
+            : await userManager.RemoveFromRoleAsync(user, role);
+        EnsureSucceeded(result, "Role");
+        await refreshTokenService.RevokeAllAsync(userId);
+    }
 
     public async Task<IReadOnlyCollection<Guid>> GetUserIdsInRoleAsync(string role, CancellationToken cancellationToken = default) =>
         await (from membership in dbContext.UserRoles.AsNoTracking()

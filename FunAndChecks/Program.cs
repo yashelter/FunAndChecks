@@ -46,10 +46,23 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
 
 // Секреты (ConnectionStrings, Jwt:Key, Smtp, InitialAdmins) — реальный файл не в репозитории,
 // шаблон рядом: secrets.template.json. Можно заменить user-secrets/переменными окружения.
+// Файл встаёт сразу после appsettings*.json, а не в конец: user-secrets, переменные окружения и
+// аргументы командной строки должны его перекрывать (порядок описан в docs/configuration.md).
 builder.Configuration.AddJsonFile(
     "secrets.json",
     optional: true,
     reloadOnChange: true);
+{
+    var sources = builder.Configuration.Sources;
+    var secrets = sources[^1];
+    sources.RemoveAt(sources.Count - 1);
+    var lastAppSettings = -1;
+    for (var i = 0; i < sources.Count; i++)
+        if (sources[i] is Microsoft.Extensions.Configuration.Json.JsonConfigurationSource { Path: { } path }
+            && path.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase))
+            lastAppSettings = i;
+    sources.Insert(lastAppSettings + 1, secrets);
+}
 
 // Слои приложения
 builder.Services.AddApplication();
@@ -135,15 +148,20 @@ builder.Services.AddMonitoringAuthentication(builder.Configuration);
 builder.Services.AddAuthentication()
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, MetricsScrapeHandler>(MetricsScrapeHandler.SchemeName, _ => { });
 
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, AdminPermissionHandler>();
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(AuthorizationPolicies.SuperAdmin,
-        policy => policy.RequireRole(Roles.SuperAdmin));
+        policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminPermissionRequirement(null)));
+    foreach (string key in AdminPermissions.All)
+    {
+        options.AddPolicy(key, policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminPermissionRequirement(key)));
+    }
     options.AddPolicy(MetricsScrapeHandler.SchemeName, policy =>
         policy.AddAuthenticationSchemes(MetricsScrapeHandler.SchemeName).RequireAuthenticatedUser());
 });
 
-// Защита эндпоинтов аутентификации от перебора: лимит по IP.
+// Защита эндпоинтов аутентификации от перебора: лимит по IP (для IPv6 — по подсети /64 и потолок на /48).
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -154,9 +172,29 @@ builder.Services.AddRateLimiter(options =>
         await ApiProblemDetails.WriteAsync(context.HttpContext, StatusCodes.Status429TooManyRequests,
             "Too many requests. Try again later.", "rate_limit.exceeded");
     };
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        if (ClientIpAddress.IsAuthRateLimitedEndpoint(httpContext)
+            && ClientIpAddress.TryGetIpv6PrefixKey(
+                httpContext.Connection.RemoteIpAddress,
+                ClientIpAddress.WideIpv6PrefixLength,
+                out var prefix48))
+        {
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: prefix48,
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 100,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                });
+        }
+
+        return RateLimitPartition.GetNoLimiter("none");
+    });
     options.AddPolicy(RateLimitPolicies.Auth, httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: ClientIpAddress.NormalizeForRateLimit(httpContext.Connection.RemoteIpAddress),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
@@ -167,10 +205,22 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(RateLimitPolicies.ForumWrite, httpContext =>
         RateLimitPartition.GetSlidingWindowLimiter(
             partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                          ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                          ?? ClientIpAddress.NormalizeForRateLimit(httpContext.Connection.RemoteIpAddress),
             factory: _ => new SlidingWindowRateLimiterOptions
             {
                 PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0,
+            }));
+    // Редактор медиа: каждый запрос запускает FFmpeg; кадры берутся по действию пользователя, 60 в минуту с запасом.
+    options.AddPolicy(RateLimitPolicies.MediaProcessing, httpContext =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                          ?? ClientIpAddress.NormalizeForRateLimit(httpContext.Connection.RemoteIpAddress),
+            factory: _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
                 Window = TimeSpan.FromMinutes(1),
                 SegmentsPerWindow = 6,
                 QueueLimit = 0,
@@ -222,7 +272,7 @@ var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
 };
-forwardedHeadersOptions.KnownNetworks.Clear();
+forwardedHeadersOptions.KnownIPNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
 app.UseForwardedHeaders(forwardedHeadersOptions);
 app.UseMiddleware<RequestCorrelationMiddleware>();

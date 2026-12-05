@@ -19,7 +19,8 @@
                     <MudTextField @bind-Value="_model.FirstName" For="@(() => _model.FirstName)" Label="@Loc["EditStudent_FirstNameLabel"]" Required="true" RequiredError="@Loc["EditStudent_FirstNameRequired"]" Variant="Variant.Outlined" />
                     <MudTextField @bind-Value="_model.LastName" For="@(() => _model.LastName)" Label="@Loc["EditStudent_LastNameLabel"]" Required="true" RequiredError="@Loc["EditStudent_LastNameRequired"]" Variant="Variant.Outlined" />
                     <MudTextField @bind-Value="_model.Email" For="@(() => _model.Email)" Label="@Loc["EditStudent_EmailLabel"]" Required="true" RequiredError="@Loc["Common_EmailRequired"]" InputType="InputType.Email" Variant="Variant.Outlined" />
-                    <MudTextField @bind-Value="_model.NewPassword" For="@(() => _model.NewPassword)" Label="@Loc["EditStudent_PasswordLabel"]" InputType="InputType.Password" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="_model.NewPassword" For="@(() => _model.NewPassword)" Label="@Loc["EditStudent_PasswordLabel"]" InputType="InputType.Password" Variant="Variant.Outlined"
+                                  Validation="@(new Func<string?, string?>(ValidatePassword))" />
 
                     <MudSelect T="int?" @bind-Value="_model.GroupId" For="@(() => _model.GroupId)" Label="@Loc["EditStudent_GroupLabel"]" Variant="Variant.Outlined">
                         <MudSelectItem T="int?" Value="null">@Loc["EditStudent_NoGroup"]</MudSelectItem>

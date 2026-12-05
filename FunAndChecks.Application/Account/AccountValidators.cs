@@ -26,6 +26,6 @@ public class ConfirmEmailChangeRequestValidator : AbstractValidator<ConfirmEmail
     public ConfirmEmailChangeRequestValidator()
     {
         RuleFor(x => x.NewEmail).NotEmpty().EmailAddress().MaximumLength(256);
-        RuleFor(x => x.Code).NotEmpty().MaximumLength(16);
+        RuleFor(x => x.Code).NotEmpty().MaximumLength(64);
     }
 }

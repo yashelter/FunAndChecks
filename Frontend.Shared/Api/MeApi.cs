@@ -25,6 +25,10 @@ public class MeApi(HttpClient http, IStringLocalizer<AppStrings> loc) : ApiClien
     public Task<List<QueueEventDto>> GetMyQueueEventsAsync(bool includePast = false, CancellationToken ct = default) =>
         GetAsync<List<QueueEventDto>>($"api/me/queue-events?includePast={includePast}", ct);
 
+    /// <summary>Архив студента: завершённые и прошедшие очереди, в которых он участвовал.</summary>
+    public Task<List<QueueEventDto>> GetMyArchivedQueueEventsAsync(CancellationToken ct = default) =>
+        GetAsync<List<QueueEventDto>>("api/me/queue-events?scope=archive", ct);
+
     public Task<List<QueueEventDto>> GetAvailableQueueEventsAsync(bool includePast = false, CancellationToken ct = default) =>
         GetAsync<List<QueueEventDto>>($"api/me/available-queue-events?includePast={includePast}", ct);
 
@@ -51,6 +55,10 @@ public class MeApi(HttpClient http, IStringLocalizer<AppStrings> loc) : ApiClien
     /// <summary>Студент: сменить фамилию и имя.</summary>
     public Task ChangeNameAsync(ChangeNameRequest request, CancellationToken ct = default) =>
         PutAsync("api/me/account/name", request, ct);
+
+    /// <summary>Схема проверки пароля (v0/v1 и соль) перед сменой почты.</summary>
+    public Task<LoginSchemeResponse> GetPasswordSchemeAsync(CancellationToken ct = default) =>
+        GetAsync<LoginSchemeResponse>("api/me/account/password-scheme", ct);
 
     /// <summary>Студент: отправить код на новую почту (нужен текущий пароль).</summary>
     public Task RequestEmailChangeAsync(RequestEmailChangeRequest request, CancellationToken ct = default) =>

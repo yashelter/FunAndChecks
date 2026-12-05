@@ -24,19 +24,22 @@ internal static class AdminAuditCapture
             [typeof(GradeComponent)] = ("grade_component", ["Id", "SubjectId", "Name", "MinPoints", "MaxPoints"]),
             [typeof(StudentGrade)] = ("grade", ["Id", "GradeComponentId", "StudentId", "Points", "Comment", "AdminId", "UpdatedAt"]),
             [typeof(Submission)] = ("submission", ["Id", "TaskId", "StudentId", "Status", "Comment", "AdminId", "SubmittedAt", "QueueEventId"]),
-            [typeof(QueueEvent)] = ("queue", ["Id", "SubjectId", "Name", "EventDateTime", "AllowSelfJoin"]),
-            [typeof(QueueEntry)] = ("queue_entry", ["Id", "QueueEventId", "StudentId", "Status", "CurrentAdminId", "JoinedAt"]),
+            [typeof(QueueEvent)] = ("queue", ["Id", "SubjectId", "Name", "EventDateTime", "AllowSelfJoin", "LateAfterMinutes", "ArchivedAt"]),
+            [typeof(QueueEntry)] = ("queue_entry", ["Id", "QueueEventId", "StudentId", "Status", "CurrentAdminId", "FinishedByAdminId", "JoinedAt", "Round", "LateExcused"]),
             [typeof(AttendanceSession)] = ("attendance_session", ["Id", "SubjectId", "Name", "StartsAt", "CreatedAt", "CreatedByAdminId"]),
             [typeof(AttendanceRecord)] = ("attendance_record", ["SessionId", "StudentId", "GroupId", "GroupName", "Status", "MarkedByAdminId", "UpdatedAt"]),
+            [typeof(VariantSet)] = ("variant_set", ["Id", "SubjectId", "Name", "Uniqueness", "ClaimsOpen", "ClaimDeadline"]),
+            [typeof(Variant)] = ("variant", ["Id", "VariantSetId", "Number", "Title", "Description"]),
+            [typeof(VariantAssignment)] = ("variant_assignment", ["VariantSetId", "StudentId", "VariantId", "AssignedByAdminId", "SelfClaimed", "AssignedAt"]),
             [typeof(Student)] = ("student", ["Id", "FirstName", "LastName", "Color", "GroupId", "IsActive"]),
+            [typeof(AdminPermissionGrant)] = ("admin_permission", ["AdminId", "Key"]),
             [typeof(Admin)] = ("admin", ["Id", "FirstName", "LastName", "Color", "Letter"]),
             [typeof(AdminSubjectAccess)] = ("subject_permission", ["AdminId", "SubjectId", "IsRestricted", "IsHidden"]),
             [typeof(AdminGroupAccess)] = ("group_permission", ["AdminId", "GroupId", "IsRestricted", "IsHidden"]),
-            [typeof(AchievementDefinition)] = ("achievement", ["Id", "Name", "Description", "IsArchived", "CreatedByUserId", "CreatedByName", "CreatedAtUtc", "UpdatedAtUtc"]),
+            [typeof(AchievementDefinition)] = ("achievement", ["Id", "Name", "Description", "IsArchived", "ActiveByDefault", "CreatedByUserId", "CreatedByName", "CreatedAtUtc", "UpdatedAtUtc"]),
             [typeof(AchievementAward)] = ("achievement_award", ["Id", "AchievementId", "UserId", "IssuedByUserId", "IssuedByName", "GrantedAtUtc", "RevokedAtUtc", "RevokedByUserId", "RevokedByName"]),
-            [typeof(ProfileMediaAsset)] = ("media", ["Id", "UserProfileId", "AchievementDefinitionId", "ContentType", "Width", "Height", "DurationSeconds", "IsAnimated"]),
-            [typeof(UserProfile)] = ("profile", ["UserId", "AboutMe", "GitHubUrl", "PortfolioUrl"]),
-            [typeof(PinnedAchievement)] = ("pinned_achievement", ["UserId", "Position", "AchievementAwardId"]),
+            [typeof(ProfileMediaAsset)] = ("media", ["Id", "UserProfileId", "AchievementDefinitionId", "Slot", "ContentType", "Width", "Height", "DurationSeconds", "IsAnimated"]),
+            [typeof(UserProfile)] = ("profile", ["UserId", "AboutMe", "GitHubUrl", "PortfolioUrl", "ActiveAwardId"]),
             [typeof(ApplicationUser)] = ("account", ["Id", "Email", "EmailConfirmed", "LockoutEnd", "PreferredCulture"]),
             [typeof(IdentityUserRole<Guid>)] = ("account_role", ["UserId", "RoleId"]),
             // Форум и опросы: модерация и настройки, без текстов сообщений и ответов.
@@ -56,8 +59,14 @@ internal static class AdminAuditCapture
             (string ObjectType, string[] Fields) spec;
             if (!Allowed.TryGetValue(entry.Metadata.ClrType, out spec))
             {
-                if (entry.Metadata.Name != "AttendanceSessionGroups") continue;
-                spec = ("attendance_session_group", entry.Metadata.FindPrimaryKey()!.Properties.Select(p => p.Name).ToArray());
+                var joinType = entry.Metadata.Name switch
+                {
+                    "AttendanceSessionGroups" => "attendance_session_group",
+                    "QueueEventAutoFillGroups" => "queue_autofill_group",
+                    _ => null,
+                };
+                if (joinType is null) continue;
+                spec = (joinType, entry.Metadata.FindPrimaryKey()!.Properties.Select(p => p.Name).ToArray());
             }
             var passwordChanged = entry.Entity is ApplicationUser && entry.State == EntityState.Modified && HasChanged(entry, "PasswordHash");
             if (entry.State == EntityState.Modified && !passwordChanged && !spec.Fields.Any(field => HasChanged(entry, field))) continue;

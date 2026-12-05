@@ -11,6 +11,8 @@ public interface IApplicationDbContext
 {
     DbSet<Student> Students { get; }
     DbSet<Admin> Admins { get; }
+    DbSet<ReviewerIcon> ReviewerIcons { get; }
+    DbSet<AdminPermissionGrant> AdminPermissionGrants { get; }
     DbSet<Group> Groups { get; }
     DbSet<Subject> Subjects { get; }
     DbSet<CourseTask> Tasks { get; }
@@ -25,11 +27,15 @@ public interface IApplicationDbContext
     DbSet<AdminGroupAccess> AdminGroupAccesses { get; }
     DbSet<AttendanceSession> AttendanceSessions { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<VariantSet> VariantSets { get; }
+    DbSet<Variant> Variants { get; }
+    DbSet<VariantAssignment> VariantAssignments { get; }
     DbSet<UserProfile> UserProfiles { get; }
     DbSet<ProfileMediaAsset> ProfileMediaAssets { get; }
+    DbSet<AchievementDraft> AchievementDrafts { get; }
+    DbSet<AchievementDraftMedia> AchievementDraftMedia { get; }
     DbSet<AchievementDefinition> AchievementDefinitions { get; }
     DbSet<AchievementAward> AchievementAwards { get; }
-    DbSet<PinnedAchievement> PinnedAchievements { get; }
     DbSet<Attachment> Attachments { get; }
     DbSet<Notification> Notifications { get; }
     DbSet<ForumTopic> ForumTopics { get; }
@@ -39,6 +45,10 @@ public interface IApplicationDbContext
     DbSet<ForumSubscription> ForumSubscriptions { get; }
     DbSet<ForumReport> ForumReports { get; }
     DbSet<ForumBan> ForumBans { get; }
+    DbSet<ForumTopicMember> ForumTopicMembers { get; }
+    DbSet<ForumReactionType> ForumReactionTypes { get; }
+    DbSet<ForumStickerPack> ForumStickerPacks { get; }
+    DbSet<ForumSticker> ForumStickers { get; }
     DbSet<Survey> Surveys { get; }
     DbSet<SurveyTargetGroup> SurveyTargetGroups { get; }
     DbSet<SurveyQuestion> SurveyQuestions { get; }

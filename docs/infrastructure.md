@@ -55,9 +55,9 @@
 - Настройки Identity (`AddInfrastructure`): пароль от 6 символов, **уникальный email**,
   **обязательное подтверждение почты** (`SignIn.RequireConfirmedEmail`), lockout — 5 неудач /
   15 минут.
-- **Коды подтверждения и сброса** — короткие 6-значные TOTP через `EmailTokenProvider`
-  (`AddTokenProvider<EmailTokenProvider>`), без DataProtection. Покрытие безопасности — в
-  [docs/security.md](security.md).
+- **Коды подтверждения и сброса** — одноразовые GUID-коды через `EmailCodeTokenProvider`
+  (`AddTokenProvider<EmailCodeTokenProvider>`), срок жизни 10 минут, максимум 3 неверные попытки ввода,
+  без DataProtection. Покрытие безопасности — в [docs/security.md](security.md).
 
 ## JWT
 

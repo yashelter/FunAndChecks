@@ -1,0 +1,5 @@
+@* Таблица результатов преподавателя: общая ResultsTable с кликабельными ячейками и колонками вариантов и посещаемости.
+   Она перерисовывается только при смене данных: на больших предметах (100+ студентов × 100+ задач) любой лишний
+   рендер страницы замораживал интерфейс. *@
+<ResultsTable Results="Results" StateKey="/admin" ShowRank="true" Interactive="true" OnCellClick="OnCellClick"
+              LeadingColumns="_variantColumns" TrailingColumns="_attendanceColumns" />

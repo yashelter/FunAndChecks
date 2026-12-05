@@ -1,4 +1,5 @@
 using FunAndChecks.Application.Account;
+using FunAndChecks.Application.Auth;
 using FunAndChecks.Common;
 using FunAndChecks.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -21,6 +22,12 @@ public class AccountController(IAccountService accountService) : ControllerBase
         await accountService.ChangeNameAsync(User.GetUserId(), request, cancellationToken);
         return NoContent();
     }
+
+    /// <summary>Схема проверки пароля текущего пользователя (v0/v1 и соль) для подтверждения смены почты.</summary>
+    [HttpGet("password-scheme")]
+    [ProducesResponseType(typeof(LoginSchemeResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<LoginSchemeResponse>> GetPasswordScheme(CancellationToken cancellationToken) =>
+        Ok(await accountService.GetPasswordSchemeAsync(User.GetUserId(), cancellationToken));
 
     /// <summary>Шаг 1 смены почты: проверить пароль и отправить код на новый адрес.</summary>
     [HttpPost("email/change")]
