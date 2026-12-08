@@ -77,18 +77,13 @@ public class ResultsService(
             : await profiles.GetActiveAchievementsAsync(studentIds, cancellationToken);
 
         var allSubmissions = await db.Submissions
+            .AsNoTracking()
             .Where(s => s.Task.SubjectId == subjectId && studentIds.Contains(s.StudentId))
-            // Последняя попытка (StudentId, TaskId) с детерминированным тай-брейком по Id.
-            .Where(s => s.Id == db.Submissions
-                .Where(s2 => s2.StudentId == s.StudentId && s2.TaskId == s.TaskId)
-                .OrderByDescending(s2 => s2.SubmittedAt)
-                .ThenByDescending(s2 => s2.Id)
-                .Select(s2 => (int?)s2.Id)
-                .FirstOrDefault())
             .Select(s => new
             {
                 s.StudentId,
                 s.TaskId,
+                s.Id,
                 s.Status,
                 s.SubmittedAt,
                 s.AdminId,
@@ -104,7 +99,9 @@ public class ResultsService(
                 g => g.GroupBy(s => s.TaskId)
                       .ToDictionary(
                           tg => tg.Key,
-                          tg => tg.OrderByDescending(s => s.SubmittedAt).First()
+                          tg => tg.OrderByDescending(s => s.SubmittedAt)
+                                  .ThenByDescending(s => s.Id)
+                                  .First()
                       )
             );
 

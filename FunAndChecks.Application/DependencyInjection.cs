@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IAchievementService, AchievementService>();
         services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IPushSubscriptionService, PushSubscriptionService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<IForumAccess, ForumAccess>();
         services.AddScoped<IForumService, ForumService>();

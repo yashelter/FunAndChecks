@@ -4,12 +4,26 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1220" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>FunAndChecks</title>
     <base href="/" />
-    <link rel="icon" type="image/png" href="favicon.png?v=2" />
-    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png?v=2" />
-    <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="favicon.png?v=3" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png?v=3" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;550;600;650;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="stylesheet" href="/css/dashboard.css?v=nav-1" />
+    <link rel="stylesheet" href="/Frontend.styles.css?v=color-wheel-1" />
+    <link rel="stylesheet" href="/_content/Frontend.Shared/dashboard-content.css?v=24" />
+    <link rel="stylesheet" href="/_content/Frontend.Shared/profiles.css?v=effects-2" />
+    <link rel="stylesheet" href="/_content/Frontend.Shared/profile-navigation.css?v=2" />
+    <link rel="stylesheet" href="/_content/Frontend.Shared/community.css?v=16" />
+    <link rel="stylesheet" href="/_content/Frontend.Admin/admin-dashboard.css?v=ux-15" />
+    <link rel="stylesheet" href="/_content/Frontend.Admin/management-dashboard.css?v=ux-9" />
     <script>
         const preference = (() => { try { return localStorage.getItem('fc-theme'); } catch { return null; } })();
         const isLightTheme = preference === 'light';
@@ -28,15 +42,6 @@
             if (isLightTheme && lightShades[accent]) accent = lightShades[accent];
             document.documentElement.style.setProperty('--fc-accent', accent);
         })();
-        const uiStyles = [
-            'css/app.css', 'css/dashboard.css?v=nav-1', 'Frontend.styles.css?v=color-wheel-1', '_content/Frontend.Shared/dashboard-content.css?v=24',
-            '_content/Frontend.Shared/profiles.css?v=effects-2', '_content/Frontend.Shared/profile-navigation.css?v=2', '_content/Frontend.Shared/community.css?v=16',
-            '_content/Frontend.Admin/admin-dashboard.css?v=ux-15', '_content/Frontend.Admin/management-dashboard.css?v=ux-9'
-        ];
-        for (const href of uiStyles) {
-            const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = '/' + href;
-            document.head.appendChild(link);
-        }
         // Оформление активных достижений: правила привязаны к [data-fx="id достижения"]; идёт после стилей интерфейса.
         {
             const effects = document.createElement('link'); effects.id = 'fc-fx'; effects.rel = 'stylesheet'; effects.href = '/api/achievements/effects.css';
@@ -44,7 +49,6 @@
             document.head.appendChild(effects);
         }
     </script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;550;600;650;700&display=swap" rel="stylesheet" />
     <style>
         /* Экран загрузки в цветах темы: стили здесь, а не в dashboard.css — таблицы стилей подключаются скриптом
            и могут прийти позже, чем экран покажется. Цвета совпадают с токенами --fc-* в dashboard.css. */
@@ -81,7 +85,6 @@
         }
     </style>
     <script src="js/dashboard-bootstrap.js"></script>
-    <link id="fc-fx" rel="stylesheet" href="api/achievements/effects.css" />
 </head>
 
 <body>
@@ -143,6 +146,7 @@
 
     <script src="js/dashboard-appearance.js"></script>
     <script src="js/snackbar-swipe.js"></script>
+    <script src="js/pwa.js"></script>
     <script src="_content/Frontend.Shared/profile-navigation.js"></script>
     <script src="_content/Frontend.Shared/results-scroll.js?v=4"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>

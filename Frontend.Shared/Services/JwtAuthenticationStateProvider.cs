@@ -1,4 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 
@@ -20,16 +19,15 @@ public class JwtAuthenticationStateProvider(TokenStore tokenStore, TokenRefreshe
             if (string.IsNullOrEmpty(token))
                 return new AuthenticationState(Anonymous);
 
-            if (IsExpired(token))
+            if (!JwtPayloadParser.TryParse(token, out var jwt) || jwt!.ValidTo < DateTime.UtcNow)
             {
                 // Access истёк — пробуем обновить по refresh; иначе аноним (токены очищены внутри).
                 token = await refresher.RefreshAsync();
-                if (string.IsNullOrEmpty(token))
+                if (string.IsNullOrEmpty(token) || !JwtPayloadParser.TryParse(token, out jwt))
                     return new AuthenticationState(Anonymous);
             }
 
-            var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
-            return new AuthenticationState(new ClaimsPrincipal(CreateIdentity(jwt.Claims)));
+            return new AuthenticationState(new ClaimsPrincipal(CreateIdentity(jwt!.Claims)));
         }
         catch
         {
@@ -42,7 +40,7 @@ public class JwtAuthenticationStateProvider(TokenStore tokenStore, TokenRefreshe
         NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
 
     /// <summary>
-    /// ReadJwtToken не переименовывает короткие типы claim'ов, а сервер кладёт id пользователя в «nameid».
+    /// JwtPayloadParser не переименовывает короткие типы claim'ов, а сервер кладёт id пользователя в «nameid».
     /// Интерфейс ищет его как <see cref="ClaimTypes.NameIdentifier"/> — добавляем стандартный claim,
     /// иначе «я» не определяется: своя строка, место в очереди, текущий предмет.
     /// </summary>
@@ -53,17 +51,5 @@ public class JwtAuthenticationStateProvider(TokenStore tokenStore, TokenRefreshe
             (identity.FindFirst("nameid") ?? identity.FindFirst("sub")) is { } id)
             identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, id.Value));
         return identity;
-    }
-
-    private static bool IsExpired(string token)
-    {
-        try
-        {
-            return new JwtSecurityTokenHandler().ReadJwtToken(token).ValidTo < DateTime.UtcNow;
-        }
-        catch
-        {
-            return true;
-        }
     }
 }

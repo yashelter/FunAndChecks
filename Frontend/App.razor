@@ -1,9 +1,10 @@
 @using System.Reflection
+@using Microsoft.AspNetCore.Components.WebAssembly.Services
 @using Microsoft.Extensions.Localization
 @using Frontend.Shared.Resources
 
 <CascadingAuthenticationState>
-    <Router AppAssembly="@typeof(App).Assembly" AdditionalAssemblies="_additionalAssemblies">
+    <Router AppAssembly="@typeof(App).Assembly" AdditionalAssemblies="_additionalAssemblies" OnNavigateAsync="OnNavigateAsync">
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@DefaultLayout">
                 <NotAuthorized>
@@ -25,13 +26,49 @@
 
 @code {
     [Inject] private IStringLocalizer<AppStrings> Loc { get; set; } = null!;
+    [Inject] private LazyAssemblyLoader AssemblyLoader { get; set; } = null!;
     private static readonly Type DefaultLayout = typeof(MainLayout);
 
-    // Маршруты собираются из общих (вход/регистрация), админских и студенческих страниц.
-    private readonly Assembly[] _additionalAssemblies =
+    // Общие страницы грузятся сразу; админские и студенческие сборки подгружаются лениво при переходе.
+    private readonly List<Assembly> _additionalAssemblies =
     [
         typeof(Frontend.Shared.Pages.Login).Assembly,
-        typeof(Frontend.Admin.AdminAssemblyMarker).Assembly,
-        typeof(Frontend.Student.StudentAssemblyMarker).Assembly,
     ];
+    private bool _adminLoaded;
+    private bool _studentLoaded;
+
+    private async Task OnNavigateAsync(Microsoft.AspNetCore.Components.Routing.NavigationContext args)
+    {
+        var path = args.Path.TrimStart('/').Split('?', '#')[0];
+        if (IsAdminRoute(path) && !_adminLoaded)
+        {
+            await LoadAssemblyAsync("Frontend.Admin.wasm");
+            _adminLoaded = true;
+        }
+        else if (IsStudentRoute(path) && !_studentLoaded)
+        {
+            await LoadAssemblyAsync("Frontend.Student.wasm");
+            _studentLoaded = true;
+        }
+    }
+
+    private async Task LoadAssemblyAsync(string assemblyFile)
+    {
+        var assemblies = await AssemblyLoader.LoadAssembliesAsync([assemblyFile]);
+        foreach (var assembly in assemblies)
+        {
+            if (!_additionalAssemblies.Contains(assembly))
+                _additionalAssemblies.Add(assembly);
+        }
+    }
+
+    private static bool IsAdminRoute(string path) =>
+        path.Equals("admin", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("admin/", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("metrics", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("metrics/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStudentRoute(string path) =>
+        path.Equals("student", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("student/", StringComparison.OrdinalIgnoreCase);
 }

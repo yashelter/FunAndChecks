@@ -7,6 +7,7 @@ using FunAndChecks.Infrastructure.Caching;
 using FunAndChecks.Infrastructure.Email;
 using FunAndChecks.Infrastructure.Files;
 using FunAndChecks.Infrastructure.Identity;
+using FunAndChecks.Infrastructure.Notifications;
 using FunAndChecks.Infrastructure.Persistence;
 using FunAndChecks.Infrastructure.Persistence.Seeding;
 using FunAndChecks.Infrastructure.Workers;
@@ -59,9 +60,11 @@ public static class DependencyInjection
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
         services.Configure<BackupOptions>(configuration.GetSection(BackupOptions.SectionName));
         services.Configure<ProfileMediaOptions>(configuration.GetSection("ProfileMedia"));
+        services.Configure<WebPushOptions>(configuration.GetSection(WebPushOptions.SectionName));
         services.AddOptions<EmailCodeTokenProviderOptions>();
 
         services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<IWebPushSender, WebPushSender>();
         services.AddScoped<IDatabaseBackupService, PgDumpBackupService>();
         services.AddSingleton<IBackupDownloadLinks, HmacBackupDownloadLinks>();
         services.AddSingleton<MaintenanceModeState>();

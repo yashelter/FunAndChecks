@@ -15,6 +15,7 @@
         <section @ref="_panel" class="fc-bell-panel" role="dialog" tabindex="-1" aria-label="@CommunityText.T("Уведомления", "Notifications")">
             <header><strong>@CommunityText.T("Уведомления", "Notifications")</strong>
                 <span class="fc-bell-actions">
+                    <PushNotificationToggle />
                     @if (_unread > 0) { <button type="button" class="fc-link-button" @onclick="ReadAllAsync">@CommunityText.T("Прочитать все", "Mark all read")</button> }
                     @if (_page?.Items.Any(i => i.IsRead) == true) { <button type="button" class="fc-link-button" @onclick="DeleteReadAsync">@CommunityText.T("Убрать прочитанные", "Clear read")</button> }
                 </span>
@@ -69,8 +70,7 @@
     {
         Realtime.NotificationReceived += Received;
         Realtime.Reconnected += Refresh;
-        await Realtime.EnsureStartedAsync();
-        await LoadAsync();
+        await Task.WhenAll(Realtime.EnsureStartedAsync(), LoadAsync());
     }
 
     private async Task LoadAsync()

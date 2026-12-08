@@ -7,7 +7,11 @@ using Microsoft.Extensions.Logging;
 
 namespace FunAndChecks.Application.Notifications;
 
-public class NotificationService(IApplicationDbContext db, IUserNotifier notifier, ILogger<NotificationService> logger)
+public class NotificationService(
+    IApplicationDbContext db,
+    IUserNotifier notifier,
+    ILogger<NotificationService> logger,
+    IPushSubscriptionService? push = null)
     : INotificationService
 {
     /// <summary>Уведомления не копятся бесконечно: храним последние на пользователя.</summary>
@@ -67,6 +71,22 @@ public class NotificationService(IApplicationDbContext db, IUserNotifier notifie
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Notification {Id} was stored, but realtime delivery failed.", notification.Id);
+            }
+        }
+
+        if (push is not null && !ct.IsCancellationRequested)
+        {
+            try
+            {
+                await push.SendToUsersAsync(created, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Notifications were stored, but Web Push delivery failed.");
             }
         }
     }

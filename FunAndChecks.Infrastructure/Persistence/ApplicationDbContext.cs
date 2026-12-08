@@ -110,6 +110,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<AchievementAward> AchievementAwards => Set<AchievementAward>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ForumTopic> ForumTopics => Set<ForumTopic>();
     public DbSet<ForumPost> ForumPosts => Set<ForumPost>();
     public DbSet<ForumReaction> ForumReactions => Set<ForumReaction>();

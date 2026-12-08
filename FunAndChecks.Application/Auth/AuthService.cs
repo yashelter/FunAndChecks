@@ -27,7 +27,8 @@ public class AuthService(
     IValidator<DerivePasswordVerifierRequest>? deriveVerifierValidator = null,
     IValidator<LoginRequest>? loginValidator = null,
     IValidator<LoginSchemeRequest>? loginSchemeValidator = null,
-    IValidator<ConfirmEmailRequest>? confirmEmailValidator = null)
+    IValidator<ConfirmEmailRequest>? confirmEmailValidator = null,
+    IUserExistenceCache? userExistenceCache = null)
     : IAuthService
 {
     public async Task<Guid> RegisterStudentAsync(RegisterStudentRequest request, CancellationToken cancellationToken = default)
@@ -102,6 +103,7 @@ public class AuthService(
         {
             // Компенсация: профиль не создался — учётную запись не оставляем.
             await identityService.DeleteAccountAsync(studentId, CancellationToken.None);
+            userExistenceCache?.Invalidate(studentId);
             throw;
         }
 
@@ -360,6 +362,7 @@ public class AuthService(
         }
 
         await identityService.DeleteAccountAsync(id, cancellationToken);
+        userExistenceCache?.Invalidate(id);
     }
 
     private async Task<string> GetRecipientCultureAsync(Guid userId)

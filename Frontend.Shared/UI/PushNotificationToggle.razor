@@ -1,0 +1,63 @@
+@using Frontend.Shared.Community
+@implements IDisposable
+@inject PwaService Pwa
+@inject ISnackbar Snackbar
+
+@if (Pwa.PushSupported && Pwa.PushConfigured)
+{
+    @if (string.Equals(Pwa.PushPermission, "denied", StringComparison.Ordinal))
+    {
+        <span class="fc-muted"
+              style="font-size: 12px;"
+              title="@CommunityText.T("Разрешите уведомления в настройках браузера", "Allow notifications in your browser settings")">
+            @CommunityText.T("Push заблокирован", "Push blocked")
+        </span>
+    }
+    else
+    {
+        <button type="button"
+                class="fc-link-button"
+                disabled="@Pwa.IsBusy"
+                aria-pressed="@Pwa.PushEnabled"
+                title="@(Pwa.PushEnabled
+                    ? CommunityText.T("Отключить push-уведомления на этом устройстве", "Disable push notifications on this device")
+                    : CommunityText.T("Получать push-уведомления на этом устройстве", "Receive push notifications on this device"))"
+                @onclick="ToggleAsync">
+            @(Pwa.PushEnabled
+                ? CommunityText.T("Push: вкл", "Push: on")
+                : CommunityText.T("Включить push", "Enable push"))
+        </button>
+    }
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        Pwa.StateChanged += OnStateChanged;
+        await Pwa.InitializeAsync();
+        await Pwa.RefreshPushStateAsync();
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task ToggleAsync()
+    {
+        if (Pwa.PushEnabled)
+        {
+            var (ok, error) = await Pwa.DisablePushAsync();
+            if (ok) Snackbar.Add(CommunityText.T("Push-уведомления отключены.", "Push notifications disabled."), Severity.Info);
+            else if (error is { Length: > 0 }) Snackbar.Add(error, Severity.Warning);
+        }
+        else
+        {
+            var (ok, error) = await Pwa.EnablePushAsync();
+            if (ok) Snackbar.Add(CommunityText.T("Push-уведомления включены.", "Push notifications enabled."), Severity.Success);
+            else if (error is { Length: > 0 }) Snackbar.Add(error, Severity.Warning);
+        }
+    }
+
+    public void Dispose()
+    {
+        Pwa.StateChanged -= OnStateChanged;
+    }
+}

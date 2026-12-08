@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Threading.RateLimiting;
 using System.Globalization;
@@ -23,9 +24,12 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Net.Http.Headers;
 using Scalar.AspNetCore;
 using Serilog;
 using Serilog.Events;
@@ -67,6 +71,28 @@ builder.Configuration.AddJsonFile(
 // Слои приложения
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<IUserExistenceCache, UserExistenceCache>();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat([
+        "application/wasm",
+        "application/octet-stream",
+        "image/svg+xml",
+        "application/manifest+json",
+    ]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.Fastest;
+});
+builder.Services.Configure<GzipCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.Fastest;
+});
 builder.Services.AddSingleton<ApiMetrics>();
 builder.Services.Configure<AdminAuditOptions>(builder.Configuration.GetSection("AdminAudit"));
 if (builder.Environment.IsEnvironment("Testing"))
@@ -125,9 +151,21 @@ builder.Services.AddAuthentication(options =>
                 if (context.HttpContext.RequestServices.GetRequiredService<MaintenanceModeState>().IsActive)
                     return;
                 var id = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-                var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
-                if (!Guid.TryParse(id, out var userId) ||
-                    !await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId, context.HttpContext.RequestAborted))
+                if (!Guid.TryParse(id, out var userId))
+                {
+                    context.Fail("The account no longer exists.");
+                    return;
+                }
+
+                var userCache = context.HttpContext.RequestServices.GetRequiredService<IUserExistenceCache>();
+                var exists = await userCache.ExistsAsync(
+                    userId,
+                    ct => context.HttpContext.RequestServices
+                        .GetRequiredService<ApplicationDbContext>()
+                        .Users.AsNoTracking()
+                        .AnyAsync(u => u.Id == userId, ct),
+                    context.HttpContext.RequestAborted);
+                if (!exists)
                     context.Fail("The account no longer exists.");
             },
             OnChallenge = async context =>
@@ -332,6 +370,7 @@ if (app.Environment.IsDevelopment())
     app.UseWebAssemblyDebugging();
 
 app.UseHttpsRedirection();
+app.UseResponseCompression();
 
 // Имена файлов интерфейса без отпечатков (index.html, css, js, _content/*). Без Cache-Control браузер кеширует их
 // эвристически и после обновления смешивает новый код со старыми стилями и скриптами: «ломаются стили»,
@@ -342,16 +381,90 @@ app.Use(async (context, next) =>
     if (!path.StartsWithSegments("/api") && !path.StartsWithSegments("/apiHub") && !path.StartsWithSegments("/internal"))
         context.Response.OnStarting(() =>
         {
-            if (!context.Response.Headers.ContainsKey(Microsoft.Net.Http.Headers.HeaderNames.CacheControl))
+            if (!context.Response.Headers.ContainsKey(HeaderNames.CacheControl))
                 context.Response.Headers.CacheControl = "no-cache";
             return Task.CompletedTask;
         });
     await next(context);
 });
 
+// Предварительно сжатые ассеты Blazor WASM (/_framework/*.br и *.gz): отдаём готовый файл вместо сжатия на лету.
+const string precompressedContentTypeKey = "PrecompressedContentType";
+var frameworkContentTypeProvider = new FileExtensionContentTypeProvider();
+frameworkContentTypeProvider.Mappings[".wasm"] = "application/wasm";
+frameworkContentTypeProvider.Mappings[".dat"] = "application/octet-stream";
+
+app.Use(async (context, next) =>
+{
+    if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+        && context.Request.Path.StartsWithSegments("/_framework")
+        && context.Request.Path.Value is { } path
+        && !path.EndsWith(".br", StringComparison.OrdinalIgnoreCase)
+        && !path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
+    {
+        var acceptsBr = false;
+        var acceptsGzip = false;
+        if (StringWithQualityHeaderValue.TryParseList(context.Request.Headers.AcceptEncoding, out var encodings))
+        {
+            foreach (var encoding in encodings)
+            {
+                if ((encoding.Quality ?? 1.0) <= 0)
+                    continue;
+                if (encoding.Value.Equals("br", StringComparison.OrdinalIgnoreCase))
+                    acceptsBr = true;
+                else if (encoding.Value.Equals("gzip", StringComparison.OrdinalIgnoreCase))
+                    acceptsGzip = true;
+            }
+        }
+
+        string? encodedExtension = null;
+        string? encodingName = null;
+        if (acceptsBr && app.Environment.WebRootFileProvider.GetFileInfo(path + ".br").Exists)
+        {
+            encodedExtension = ".br";
+            encodingName = "br";
+        }
+        else if (acceptsGzip && app.Environment.WebRootFileProvider.GetFileInfo(path + ".gz").Exists)
+        {
+            encodedExtension = ".gz";
+            encodingName = "gzip";
+        }
+
+        if (encodedExtension is not null && encodingName is not null)
+        {
+            if (!frameworkContentTypeProvider.TryGetContentType(path, out var originalContentType))
+                originalContentType = "application/octet-stream";
+
+            context.Request.Path = path + encodedExtension;
+            context.Response.Headers.ContentEncoding = encodingName;
+            if (!context.Response.Headers.Vary.Any(v => string.Equals(v, HeaderNames.AcceptEncoding, StringComparison.OrdinalIgnoreCase)))
+                context.Response.Headers.Append(HeaderNames.Vary, HeaderNames.AcceptEncoding);
+            context.Response.ContentType = originalContentType;
+            context.Items[precompressedContentTypeKey] = originalContentType;
+        }
+    }
+
+    await next(context);
+});
+
 // Хостинг Blazor WASM (AdminUI) — статические файлы и SPA-fallback.
 app.UseBlazorFrameworkFiles();
-app.UseStaticFiles();
+
+var staticFileContentTypes = new FileExtensionContentTypeProvider();
+staticFileContentTypes.Mappings[".wasm"] = "application/wasm";
+staticFileContentTypes.Mappings[".dat"] = "application/octet-stream";
+staticFileContentTypes.Mappings[".br"] = "application/octet-stream";
+staticFileContentTypes.Mappings[".gz"] = "application/x-gzip";
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = staticFileContentTypes,
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.Context.Items.TryGetValue(precompressedContentTypeKey, out var ct) && ct is string originalContentType)
+            ctx.Context.Response.ContentType = originalContentType;
+    },
+});
 
 app.UseRouting();
 

@@ -8,7 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace FunAndChecks.Application.Students;
 
 public class UserAccountService(IApplicationDbContext db, IIdentityService identity,
-    IAdminAccessService access, IResultsCacheService cache, IQueueNotifier queueNotifier, ILogger<UserAccountService> logger) : IUserAccountService
+    IAdminAccessService access, IResultsCacheService cache, IQueueNotifier queueNotifier, ILogger<UserAccountService> logger,
+    IUserExistenceCache? userExistenceCache = null) : IUserAccountService
 {
     public Task<UserAccountPageDto> GetAsync(Guid actingAdminId, string? query, int page, int pageSize,
         UserAccountStatus? status = null, CancellationToken cancellationToken = default) =>
@@ -37,6 +38,8 @@ public class UserAccountService(IApplicationDbContext db, IIdentityService ident
             // grades, queue entries, attendance records and refresh tokens within this transaction.
             await identity.DeleteNonAdminAccountAsync(actingAdminId, userId, ct);
         }, cancellationToken);
+
+        userExistenceCache?.Invalidate(userId);
 
         foreach (var subjectId in affectedSubjects)
         {

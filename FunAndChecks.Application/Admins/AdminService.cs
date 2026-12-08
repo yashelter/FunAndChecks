@@ -15,7 +15,8 @@ public class AdminService(
     IResultsCacheService cache,
     IAdminPermissionService permissions,
     IValidator<CreateAdminRequest> createValidator,
-    IValidator<UpdateAdminRequest> updateValidator)
+    IValidator<UpdateAdminRequest> updateValidator,
+    IUserExistenceCache? userExistenceCache = null)
     : IAdminService
 {
     public Task<List<AdminDto>> GetAllAsync(CancellationToken cancellationToken = default) =>
@@ -192,5 +193,6 @@ public class AdminService(
 
         // Учётная запись завязана на тот же Id — удаляем следом.
         await identityService.DeleteAccountAsync(adminId, cancellationToken);
+        userExistenceCache?.Invalidate(adminId);
     }
 }

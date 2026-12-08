@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Headers;
 
 namespace Frontend.Shared.Services;
@@ -37,16 +36,6 @@ public class AuthHeaderHandler(TokenStore tokenStore, TokenRefresher refresher) 
     private static string CurrentCultureName() =>
         CultureInfo.CurrentUICulture.Name is "en-US" or "ru-RU" ? CultureInfo.CurrentUICulture.Name : "en-US";
 
-    internal static bool IsExpiredOrSoon(string token)
-    {
-        try
-        {
-            var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
-            return jwt.ValidTo <= DateTime.UtcNow + ExpiryLeeway;
-        }
-        catch
-        {
-            return false; // не разобрали — пусть сервер решает
-        }
-    }
+    internal static bool IsExpiredOrSoon(string token) =>
+        JwtPayloadParser.TryParse(token, out var jwt) && jwt!.ValidTo <= DateTime.UtcNow + ExpiryLeeway;
 }

@@ -62,9 +62,24 @@ MONITORING_PROXY_KEY=СГЕНЕРИРУЙТЕ
 METRICS_SCRAPE_KEY=СГЕНЕРИРУЙТЕ
 GRAFANA_BOOTSTRAP_PASSWORD=СГЕНЕРИРУЙТЕ
 GRAFANA_SECRET_KEY=СГЕНЕРИРУЙТЕ
+
+# Необязательно: VAPID-ключи для Web Push уведомлений (если не заданы, push отключён).
+# WEBPUSH_SUBJECT=mailto:noreply@example.ru
+# WEBPUSH_PUBLIC_KEY=
+# WEBPUSH_PRIVATE_KEY=
 ```
 
 > `JWT_KEY` для HS512 должен быть не короче 64 байт. Сгенерировать: `openssl rand -base64 64`.
+
+#### Web Push (VAPID-ключи, необязательно)
+
+Для доставки браузерных push-уведомлений сгенерируйте пару VAPID-ключей (например, через Node.js:
+`npx --yes web-push generate-vapid-keys`) и пропишите в `.env` (или в `secrets.json` → `WebPush`):
+- `WEBPUSH_SUBJECT` — контактный `mailto:` адрес или `https://example.ru`
+- `WEBPUSH_PUBLIC_KEY` — публичный VAPID-ключ (base64url)
+- `WEBPUSH_PRIVATE_KEY` — приватный VAPID-ключ (base64url)
+
+Если переменные не заданы, приложение запускается в обычном режиме с отключённым Web Push.
 
 ### Для локальной разработки через IDE
 Положите `secrets.json` рядом с проектом — `FunAndChecks/secrets.json` (он в `.gitignore`),

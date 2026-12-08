@@ -38,6 +38,7 @@ public interface IApplicationDbContext
     DbSet<AchievementAward> AchievementAwards { get; }
     DbSet<Attachment> Attachments { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<PushSubscription> PushSubscriptions { get; }
     DbSet<ForumTopic> ForumTopics { get; }
     DbSet<ForumPost> ForumPosts { get; }
     DbSet<ForumReaction> ForumReactions { get; }

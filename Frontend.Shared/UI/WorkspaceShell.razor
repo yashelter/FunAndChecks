@@ -57,6 +57,7 @@
                 <MudIconButton Icon="@Icons.Material.Outlined.Palette" Color="Color.Primary" OnClick="OpenSettings" aria-label="@Text("Язык и вид интерфейса", "Language and appearance")" title="@Text("Язык и вид интерфейса", "Language and appearance")" />
             </div>
         </header>
+        <PwaUpdateBanner />
         <main id="workspace-content" class="fc-main" tabindex="-1"><div @oninput="Dirty.MarkDirty" @onchange="Dirty.MarkDirty">
             @* Ошибка в одной странице не должна останавливать всё приложение (иначе — только перезагрузка):
                показываем замену с «Повторить», меню и шапка продолжают работать. *@
@@ -120,11 +121,18 @@
         if (!Public)
         {
             Profiles.ProfileChanged += ProfileChanged;
-            try { var me = await Me.GetMeAsync(); _userName = me.FullName; _group = me.GroupName; }
-            catch (ApiException) { /* The page handles data errors; the account label is optional. */ }
-            try { var mine = await Profiles.MineAsync(); _avatar = mine.Avatar; _fx = mine.ActiveAchievement?.AchievementId; }
-            catch (ApiException) { }
+            await Task.WhenAll(LoadMeAsync(), LoadProfileAsync());
         }
+    }
+    private async Task LoadMeAsync()
+    {
+        try { var me = await Me.GetMeAsync(); _userName = me.FullName; _group = me.GroupName; }
+        catch (ApiException) { /* The page handles data errors; the account label is optional. */ }
+    }
+    private async Task LoadProfileAsync()
+    {
+        try { var mine = await Profiles.MineAsync(); _avatar = mine.Avatar; _fx = mine.ActiveAchievement?.AchievementId; }
+        catch (ApiException) { }
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -137,8 +145,8 @@
     private void Refresh() => InvokeAsync(StateHasChanged);
     private async void ProfileChanged()
     {
-        try { var mine = await Profiles.MineAsync(); _avatar = mine.Avatar; _fx = mine.ActiveAchievement?.AchievementId; await InvokeAsync(StateHasChanged); }
-        catch (ApiException) { }
+        await LoadProfileAsync();
+        await InvokeAsync(StateHasChanged);
     }
     private void ToggleNav() => _mobileOpen = !_mobileOpen;
     private void CloseNav() => _mobileOpen = false;

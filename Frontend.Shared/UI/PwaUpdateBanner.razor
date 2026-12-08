@@ -1,0 +1,49 @@
+@using Frontend.Shared.Community
+@implements IDisposable
+@inject PwaService Pwa
+
+@if (Pwa.ShowUpdateBanner)
+{
+    <div role="status" style="padding: 10px 24px 0;">
+        <MudAlert Severity="Severity.Info"
+                  Variant="Variant.Filled"
+                  Dense="true"
+                  ShowCloseIcon="true"
+                  CloseIconClicked="Dismiss">
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>@CommunityText.T("Доступна новая версия приложения", "New version available")</span>
+                <MudButton Variant="Variant.Text"
+                           Color="Color.Inherit"
+                           Size="Size.Small"
+                           OnClick="ReloadAsync"
+                           Style="font-weight: 600; text-decoration: underline; min-width: auto; padding: 2px 8px;">
+                    @CommunityText.T("Обновить", "Reload")
+                </MudButton>
+            </div>
+        </MudAlert>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Pwa.StateChanged += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Pwa.InitializeAsync();
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void Dismiss() => Pwa.DismissUpdate();
+
+    private Task ReloadAsync() => Pwa.ApplyUpdateAsync();
+
+    public void Dispose()
+    {
+        Pwa.StateChanged -= OnStateChanged;
+    }
+}

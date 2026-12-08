@@ -1,0 +1,204 @@
+// Published Service Worker for FunAndChecks Blazor WebAssembly PWA.
+self.importScripts('./service-worker-assets.js');
+
+const CACHE_PREFIX = 'funandchecks-cache-';
+const CACHE_NAME = CACHE_PREFIX + (self.assetsManifest?.version || 'v1');
+
+const ASSET_INCLUDE_PATTERNS = [
+    /\.wasm$/,
+    /\.js$/,
+    /\.css$/,
+    /\.dat$/,
+    /\.json$/,
+    /\.html$/,
+    /\.png$/,
+    /\.svg$/,
+    /\.woff2?$/,
+    /\.webmanifest$/
+];
+const ASSET_EXCLUDE_PATTERNS = [
+    /^service-worker\.js$/,
+    /^service-worker\.published\.js$/
+];
+const NETWORK_ONLY_PREFIXES = [
+    '/api/',
+    '/apiHub/',
+    '/internal/',
+    '/health',
+    '/scalar',
+    '/openapi/'
+];
+
+function stripQueryAndHash(url) {
+    return String(url || '').split(/[?#]/)[0];
+}
+
+function shouldCacheAsset(assetUrl) {
+    const clean = stripQueryAndHash(assetUrl).replace(/^\.?\//, '');
+    if (!clean) return false;
+    if (ASSET_EXCLUDE_PATTERNS.some((re) => re.test(clean))) return false;
+    return ASSET_INCLUDE_PATTERNS.some((re) => re.test(clean));
+}
+
+function shouldBypassFetch(request, url) {
+    if (!request || request.method !== 'GET') return true;
+    if (!url || url.origin !== self.location.origin) return true;
+    return NETWORK_ONLY_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
+}
+
+function parsePushPayload(data) {
+    const fallback = { title: 'FunAndChecks', body: '', url: '/', tag: undefined };
+    if (!data) return fallback;
+
+    let text = '';
+    try {
+        text = data.text();
+    } catch {
+        return fallback;
+    }
+
+    if (!text) return fallback;
+
+    try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === 'object') {
+            return {
+                title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title : 'FunAndChecks',
+                body: typeof parsed.body === 'string' ? parsed.body : '',
+                url: typeof parsed.url === 'string' && parsed.url.trim() ? parsed.url : '/',
+                tag: typeof parsed.tag === 'string' && parsed.tag.trim() ? parsed.tag : undefined
+            };
+        }
+    } catch {
+        // Not JSON; fall back to plain text body.
+    }
+
+    return { title: 'FunAndChecks', body: text, url: '/', tag: undefined };
+}
+
+function resolveNotificationUrl(rawUrl, origin) {
+    try {
+        const resolved = new URL(rawUrl || '/', origin);
+        if (resolved.origin !== origin) return origin + '/';
+        return resolved.href;
+    } catch {
+        return origin + '/';
+    }
+}
+
+async function onInstall() {
+    const assets = Array.isArray(self.assetsManifest?.assets) ? self.assetsManifest.assets : [];
+    const assetsRequests = assets
+        .filter((asset) => asset && shouldCacheAsset(asset.url))
+        .map((asset) => {
+            const init = asset.hash
+                ? { integrity: asset.hash, cache: 'no-cache' }
+                : { cache: 'no-cache' };
+            return new Request(asset.url, init);
+        });
+
+    const cache = await caches.open(CACHE_NAME);
+    if (assetsRequests.length > 0) {
+        await cache.addAll(assetsRequests);
+    }
+
+    // Only skipWaiting automatically on first install when no active SW exists yet;
+    // existing tabs receive the update banner and trigger SKIP_WAITING explicitly.
+    if (!self.registration?.active) {
+        await self.skipWaiting();
+    }
+}
+
+async function onActivate() {
+    const cacheKeys = await caches.keys();
+    await Promise.all(
+        cacheKeys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+    );
+    await self.clients.claim();
+}
+
+async function onFetch(request) {
+    const cache = await caches.open(CACHE_NAME);
+
+    if (request.mode === 'navigate') {
+        const cachedIndex =
+            (await cache.match('index.html')) ||
+            (await cache.match('/index.html')) ||
+            (await caches.match('index.html'));
+        if (cachedIndex) return cachedIndex;
+        return fetch(request);
+    }
+
+    const cachedAsset = await cache.match(request, { ignoreSearch: true });
+    if (cachedAsset) return cachedAsset;
+
+    return fetch(request);
+}
+
+self.addEventListener('install', (event) => {
+    event.waitUntil(onInstall());
+});
+
+self.addEventListener('activate', (event) => {
+    event.waitUntil(onActivate());
+});
+
+self.addEventListener('fetch', (event) => {
+    let url;
+    try {
+        url = new URL(event.request.url);
+    } catch {
+        return;
+    }
+
+    if (shouldBypassFetch(event.request, url)) {
+        return;
+    }
+
+    event.respondWith(onFetch(event.request));
+});
+
+self.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+        self.skipWaiting();
+    }
+});
+
+self.addEventListener('push', (event) => {
+    const payload = parsePushPayload(event.data);
+    event.waitUntil(
+        self.registration.showNotification(payload.title, {
+            body: payload.body,
+            icon: '/icon-192.png',
+            badge: '/favicon.png',
+            data: { url: payload.url || '/' },
+            tag: payload.tag
+        })
+    );
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const targetUrl = resolveNotificationUrl(event.notification?.data?.url, self.location.origin);
+
+    event.waitUntil((async () => {
+        const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of windowClients) {
+            if (!client.url) continue;
+            let clientOrigin = '';
+            try { clientOrigin = new URL(client.url).origin; } catch { continue; }
+            if (clientOrigin !== self.location.origin) continue;
+
+            if (client.url !== targetUrl && typeof client.navigate === 'function') {
+                try { await client.navigate(targetUrl); } catch { }
+            }
+            if (typeof client.focus === 'function') {
+                return client.focus();
+            }
+            return client;
+        }
+        return self.clients.openWindow(targetUrl);
+    })());
+});

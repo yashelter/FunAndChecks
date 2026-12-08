@@ -1,0 +1,485 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const publishedSwSource = fs.readFileSync(
+    path.join(__dirname, '../Frontend/wwwroot/service-worker.published.js'),
+    'utf8'
+);
+const devSwSource = fs.readFileSync(
+    path.join(__dirname, '../Frontend/wwwroot/service-worker.js'),
+    'utf8'
+);
+const pwaJsSource = fs.readFileSync(
+    path.join(__dirname, '../Frontend/wwwroot/js/pwa.js'),
+    'utf8'
+);
+
+function createPublishedSwHarness({
+    version = 'v42',
+    assets = [],
+    hasActiveWorker = false,
+    existingCacheKeys = [],
+    initialCacheEntries = {},
+    windowClients = []
+} = {}) {
+    const listeners = new Map();
+    const cacheStore = new Map();
+    for (const key of existingCacheKeys) {
+        cacheStore.set(key, new Map());
+    }
+    if (Object.keys(initialCacheEntries).length > 0) {
+        const currentName = `funandchecks-cache-${version}`;
+        const entries = new Map(Object.entries(initialCacheEntries));
+        cacheStore.set(currentName, entries);
+    }
+
+    const fetchCalls = [];
+    const shownNotifications = [];
+    const openedWindows = [];
+    let skipWaitingCalled = 0;
+    let claimCalled = 0;
+
+    function normalizeKey(reqOrUrl) {
+        const raw = typeof reqOrUrl === 'string' ? reqOrUrl : reqOrUrl.url;
+        return new URL(raw, 'https://example.test/').href;
+    }
+
+    const caches = {
+        async open(name) {
+            if (!cacheStore.has(name)) cacheStore.set(name, new Map());
+            const map = cacheStore.get(name);
+            return {
+                async addAll(reqs) {
+                    for (const r of reqs) {
+                        map.set(normalizeKey(r), { request: r, url: normalizeKey(r), ok: true });
+                    }
+                },
+                async match(req, opts = {}) {
+                    const target = normalizeKey(req);
+                    if (map.has(target)) return map.get(target);
+                    if (opts.ignoreSearch) {
+                        const targetNoSearch = target.split('?')[0];
+                        for (const [k, v] of map.entries()) {
+                            if (k.split('?')[0] === targetNoSearch) return v;
+                        }
+                    }
+                    return undefined;
+                }
+            };
+        },
+        async keys() {
+            return Array.from(cacheStore.keys());
+        },
+        async delete(key) {
+            return cacheStore.delete(key);
+        }
+    };
+
+    class MockRequest {
+        constructor(url, init = {}) {
+            this.url = new URL(url, 'https://example.test/').href;
+            this.method = init.method || 'GET';
+            this.integrity = init.integrity;
+            this.cache = init.cache;
+            this.mode = init.mode;
+        }
+    }
+
+    const self = {
+        location: { origin: 'https://example.test' },
+        assetsManifest: { version, assets },
+        registration: {
+            active: hasActiveWorker ? {} : null,
+            async showNotification(title, options) {
+                shownNotifications.push({ title, options });
+            }
+        },
+        clients: {
+            async claim() {
+                claimCalled++;
+            },
+            async matchAll() {
+                return windowClients;
+            },
+            async openWindow(url) {
+                openedWindows.push(url);
+                return { url };
+            }
+        },
+        importScripts() {},
+        async skipWaiting() {
+            skipWaitingCalled++;
+        },
+        addEventListener(type, fn) {
+            listeners.set(type, fn);
+        }
+    };
+
+    const fetch = async (req) => {
+        const url = typeof req === 'string' ? req : req.url;
+        fetchCalls.push(url);
+        return { fromNetwork: true, url };
+    };
+
+    const context = { self, caches, Request: MockRequest, URL, fetch };
+    vm.runInNewContext(publishedSwSource, context);
+
+    return {
+        context,
+        listeners,
+        cacheStore,
+        fetchCalls,
+        shownNotifications,
+        openedWindows,
+        get skipWaitingCalled() { return skipWaitingCalled; },
+        get claimCalled() { return claimCalled; },
+        async dispatchInstall() {
+            let pending;
+            await listeners.get('install')({ waitUntil(p) { pending = p; } });
+            return pending;
+        },
+        async dispatchActivate() {
+            let pending;
+            await listeners.get('activate')({ waitUntil(p) { pending = p; } });
+            return pending;
+        },
+        dispatchFetch(req) {
+            let responsePromise = null;
+            let responded = false;
+            listeners.get('fetch')({
+                request: req,
+                respondWith(p) {
+                    responded = true;
+                    responsePromise = p;
+                }
+            });
+            return { responded, responsePromise };
+        },
+        async dispatchPush(dataText) {
+            let pending;
+            listeners.get('push')({
+                data: dataText === undefined ? null : { text: () => dataText },
+                waitUntil(p) { pending = p; }
+            });
+            return pending;
+        },
+        async dispatchNotificationClick(notificationData) {
+            let closed = false;
+            let pending;
+            listeners.get('notificationclick')({
+                notification: {
+                    data: notificationData,
+                    close() { closed = true; }
+                },
+                waitUntil(p) { pending = p; }
+            });
+            await pending;
+            return closed;
+        },
+        dispatchMessage(data) {
+            listeners.get('message')({ data });
+        }
+    };
+}
+
+test('published SW caches matching static/WASM assets and excludes service-worker.js', () => {
+    const sw = createPublishedSwHarness();
+    const { shouldCacheAsset } = sw.context;
+
+    assert.equal(shouldCacheAsset('index.html'), true);
+    assert.equal(shouldCacheAsset('_framework/dotnet.native.wasm'), true);
+    assert.equal(shouldCacheAsset('_framework/blazor.webassembly.js'), true);
+    assert.equal(shouldCacheAsset('css/dashboard.css'), true);
+    assert.equal(shouldCacheAsset('_framework/icudt_no_CJK.dat'), true);
+    assert.equal(shouldCacheAsset('appsettings.json'), true);
+    assert.equal(shouldCacheAsset('icon-192.png'), true);
+    assert.equal(shouldCacheAsset('logo.svg'), true);
+    assert.equal(shouldCacheAsset('fonts/inter.woff2'), true);
+    assert.equal(shouldCacheAsset('fonts/inter.woff'), true);
+    assert.equal(shouldCacheAsset('manifest.webmanifest'), true);
+
+    assert.equal(shouldCacheAsset('service-worker.js'), false);
+    assert.equal(shouldCacheAsset('service-worker.published.js'), false);
+    assert.equal(shouldCacheAsset('loading/loading.mp4'), false);
+});
+
+test('published SW bypasses API, SignalR, internal, health, scalar, openapi, and non-GET requests', () => {
+    const sw = createPublishedSwHarness();
+    const bypassPaths = [
+        '/api/me',
+        '/api/me/push/config',
+        '/apiHub/notifications',
+        '/internal/metrics',
+        '/health',
+        '/scalar/v1',
+        '/openapi/v1.json'
+    ];
+
+    for (const p of bypassPaths) {
+        const res = sw.dispatchFetch({ url: `https://example.test${p}`, method: 'GET', mode: 'cors' });
+        assert.equal(res.responded, false, `Expected ${p} to bypass SW`);
+    }
+
+    const postRes = sw.dispatchFetch({ url: 'https://example.test/index.html', method: 'POST', mode: 'cors' });
+    assert.equal(postRes.responded, false);
+
+    const crossOriginRes = sw.dispatchFetch({ url: 'https://fonts.googleapis.com/css2?family=Inter', method: 'GET', mode: 'cors' });
+    assert.equal(crossOriginRes.responded, false);
+});
+
+test('published SW install caches with integrity and only auto-skipWaits on first install', async () => {
+    const assets = [
+        { url: 'index.html', hash: 'sha256-idx' },
+        { url: '_framework/Frontend.wasm', hash: 'sha256-wasm' },
+        { url: 'service-worker.js', hash: 'sha256-sw' }
+    ];
+
+    const firstInstall = createPublishedSwHarness({ version: 'v1', assets, hasActiveWorker: false });
+    await firstInstall.dispatchInstall();
+    assert.equal(firstInstall.skipWaitingCalled, 1);
+
+    const cache = firstInstall.cacheStore.get('funandchecks-cache-v1');
+    assert.equal(cache.has('https://example.test/index.html'), true);
+    assert.equal(cache.get('https://example.test/index.html').request.integrity, 'sha256-idx');
+    assert.equal(cache.has('https://example.test/_framework/Frontend.wasm'), true);
+    assert.equal(cache.has('https://example.test/service-worker.js'), false);
+
+    const upgradeInstall = createPublishedSwHarness({ version: 'v2', assets, hasActiveWorker: true });
+    await upgradeInstall.dispatchInstall();
+    assert.equal(upgradeInstall.skipWaitingCalled, 0);
+
+    upgradeInstall.dispatchMessage({ type: 'SKIP_WAITING' });
+    assert.equal(upgradeInstall.skipWaitingCalled, 1);
+});
+
+test('published SW activate removes old funandchecks-cache-* entries and claims clients', async () => {
+    const sw = createPublishedSwHarness({
+        version: 'v3',
+        existingCacheKeys: ['funandchecks-cache-v1', 'funandchecks-cache-v2', 'funandchecks-cache-v3', 'other-cache']
+    });
+    await sw.dispatchActivate();
+    assert.equal(sw.cacheStore.has('funandchecks-cache-v1'), false);
+    assert.equal(sw.cacheStore.has('funandchecks-cache-v2'), false);
+    assert.equal(sw.cacheStore.has('funandchecks-cache-v3'), true);
+    assert.equal(sw.cacheStore.has('other-cache'), true);
+    assert.equal(sw.claimCalled, 1);
+});
+
+test('published SW fetch serves cached index.html on navigation and cached versioned assets', async () => {
+    const sw = createPublishedSwHarness({
+        version: 'v5',
+        initialCacheEntries: {
+            'https://example.test/index.html': { cached: 'index' },
+            'https://example.test/css/dashboard.css': { cached: 'dashboard-css' }
+        }
+    });
+
+    const nav = sw.dispatchFetch({ url: 'https://example.test/admin/results', method: 'GET', mode: 'navigate' });
+    assert.equal(nav.responded, true);
+    assert.deepEqual(await nav.responsePromise, { cached: 'index' });
+
+    const css = sw.dispatchFetch({ url: 'https://example.test/css/dashboard.css?v=nav-1', method: 'GET', mode: 'no-cors' });
+    assert.equal(css.responded, true);
+    assert.deepEqual(await css.responsePromise, { cached: 'dashboard-css' });
+
+    const miss = sw.dispatchFetch({ url: 'https://example.test/loading/loading.mp4', method: 'GET', mode: 'cors' });
+    assert.equal(miss.responded, true);
+    const missResult = await miss.responsePromise;
+    assert.equal(missResult.fromNetwork, true);
+    assert.deepEqual(sw.fetchCalls, ['https://example.test/loading/loading.mp4']);
+});
+
+test('published SW push and notificationclick handle JSON, plain text, window focus/navigate, and openWindow', async () => {
+    const navigated = [];
+    const focused = [];
+    const swWithWindow = createPublishedSwHarness({
+        windowClients: [{
+            url: 'https://example.test/student',
+            async navigate(u) { navigated.push(u); },
+            async focus() { focused.push(true); return this; }
+        }]
+    });
+
+    await swWithWindow.dispatchPush(JSON.stringify({
+        title: 'Новая оценка',
+        body: 'Лаба 1 зачтена',
+        url: '/student/results',
+        tag: 'grade-1'
+    }));
+    assert.equal(swWithWindow.shownNotifications.length, 1);
+    assert.equal(swWithWindow.shownNotifications[0].title, 'Новая оценка');
+    assert.equal(swWithWindow.shownNotifications[0].options.icon, '/icon-192.png');
+    assert.equal(swWithWindow.shownNotifications[0].options.badge, '/favicon.png');
+    assert.equal(swWithWindow.shownNotifications[0].options.data.url, '/student/results');
+
+    await swWithWindow.dispatchPush('Plain text push');
+    assert.equal(swWithWindow.shownNotifications[1].title, 'FunAndChecks');
+    assert.equal(swWithWindow.shownNotifications[1].options.body, 'Plain text push');
+
+    const closed = await swWithWindow.dispatchNotificationClick({ url: '/student/results' });
+    assert.equal(closed, true);
+    assert.deepEqual(navigated, ['https://example.test/student/results']);
+    assert.equal(focused.length, 1);
+    assert.equal(swWithWindow.openedWindows.length, 0);
+
+    const swNoWindow = createPublishedSwHarness({ windowClients: [] });
+    await swNoWindow.dispatchNotificationClick({ url: 'https://evil.example/phish' });
+    assert.deepEqual(swNoWindow.openedWindows, ['https://example.test/']);
+});
+
+test('dev SW does not register fetch handler and handles push + SKIP_WAITING', async () => {
+    const listeners = new Map();
+    const notifications = [];
+    let skipped = 0;
+
+    const self = {
+        location: { origin: 'https://example.test' },
+        registration: {
+            async showNotification(title, options) { notifications.push({ title, options }); }
+        },
+        clients: { async claim() {}, async matchAll() { return []; }, async openWindow() {} },
+        skipWaiting() { skipped++; },
+        addEventListener(type, fn) { listeners.set(type, fn); }
+    };
+
+    vm.runInNewContext(devSwSource, { self, URL });
+    assert.equal(listeners.has('fetch'), false);
+    assert.equal(listeners.has('push'), true);
+    assert.equal(listeners.has('notificationclick'), true);
+    assert.equal(listeners.has('message'), true);
+
+    listeners.get('message')({ data: { type: 'SKIP_WAITING' } });
+    assert.equal(skipped, 1);
+
+    let pending;
+    listeners.get('push')({
+        data: { text: () => JSON.stringify({ title: 'Dev', body: 'Hello', url: '/admin', tag: 't1' }) },
+        waitUntil(p) { pending = p; }
+    });
+    await pending;
+    assert.equal(notifications[0].title, 'Dev');
+});
+
+test('pwa.js handles SW update lifecycle and Web Push subscribe/unsubscribe', async () => {
+    const swListeners = new Map();
+    const regListeners = new Map();
+    const postedMessages = [];
+    let reloaded = 0;
+    let unsubscribed = 0;
+    let activeSubscription = null;
+    let permission = 'default';
+
+    const waitingWorker = {
+        postMessage(msg) { postedMessages.push(msg); }
+    };
+
+    const registration = {
+        waiting: null,
+        installing: null,
+        pushManager: {
+            async getSubscription() { return activeSubscription; },
+            async subscribe({ userVisibleOnly, applicationServerKey }) {
+                assert.equal(userVisibleOnly, true);
+                assert.ok(applicationServerKey instanceof Uint8Array);
+                assert.equal(applicationServerKey.length, 3);
+                activeSubscription = {
+                    endpoint: 'https://push.example/sub/1',
+                    toJSON() { return { endpoint: 'https://push.example/sub/1', keys: { p256dh: 'cDI1NmRo', auth: 'YXV0aA' } }; },
+                    async unsubscribe() { unsubscribed++; activeSubscription = null; return true; }
+                };
+                return activeSubscription;
+            }
+        },
+        addEventListener(type, fn) { regListeners.set(type, fn); },
+        async update() {}
+    };
+
+    const windowObj = {
+        location: { reload() { reloaded++; } },
+        PushManager: function () {},
+        Notification: null,
+        addEventListener() {}
+    };
+
+    const navigatorObj = {
+        serviceWorker: {
+            controller: {},
+            async register(url, opts) {
+                assert.equal(url, '/service-worker.js');
+                assert.equal(opts.updateViaCache, 'none');
+                return registration;
+            },
+            addEventListener(type, fn) { swListeners.set(type, fn); }
+        }
+    };
+
+    const NotificationObj = {
+        get permission() { return permission; },
+        async requestPermission() { permission = 'granted'; return permission; }
+    };
+    windowObj.Notification = NotificationObj;
+
+    vm.runInNewContext(pwaJsSource, {
+        window: windowObj,
+        document: { readyState: 'complete' },
+        navigator: navigatorObj,
+        Notification: NotificationObj,
+        Uint8Array,
+        atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+        btoa: (s) => Buffer.from(s, 'binary').toString('base64')
+    });
+
+    const pwa = windowObj.fcPwa;
+    const dotNetCalls = [];
+    const init = await pwa.init({
+        async invokeMethodAsync(name) { dotNetCalls.push(name); }
+    });
+    assert.equal(init.pushSupported, true);
+    assert.equal(init.updateAvailable, false);
+
+    // Simulate updatefound -> installed
+    const installingListeners = new Map();
+    registration.installing = {
+        state: 'installing',
+        addEventListener(type, fn) { installingListeners.set(type, fn); }
+    };
+    regListeners.get('updatefound')();
+    registration.installing.state = 'installed';
+    registration.waiting = waitingWorker;
+    installingListeners.get('statechange')();
+    assert.deepEqual(dotNetCalls, ['OnUpdateAvailable']);
+
+    await pwa.applyUpdate();
+    assert.equal(postedMessages.length, 1);
+    assert.equal(postedMessages[0].type, 'SKIP_WAITING');
+    swListeners.get('controllerchange')();
+    assert.equal(reloaded, 1);
+
+    // Subscribe push (AQID -> [1, 2, 3])
+    const subRes = await pwa.subscribePush('AQID');
+    assert.equal(subRes.ok, true);
+    assert.equal(subRes.permission, 'granted');
+    assert.deepEqual({ ...subRes.subscription }, {
+        endpoint: 'https://push.example/sub/1',
+        p256dh: 'cDI1NmRo',
+        auth: 'YXV0aA'
+    });
+
+    const state = await pwa.getPushState();
+    assert.equal(state.supported, true);
+    assert.equal(state.subscription.endpoint, 'https://push.example/sub/1');
+
+    const unsubRes = await pwa.unsubscribePush();
+    assert.deepEqual({ ...unsubRes }, { ok: true, endpoint: 'https://push.example/sub/1' });
+    assert.equal(unsubscribed, 1);
+
+    // Denied permission case
+    permission = 'denied';
+    const deniedRes = await pwa.subscribePush('AQID');
+    assert.equal(deniedRes.ok, false);
+    assert.equal(deniedRes.permission, 'denied');
+    assert.equal(deniedRes.subscription, null);
+});
