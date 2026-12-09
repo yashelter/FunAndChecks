@@ -206,13 +206,19 @@ test('published SW caches matching static/WASM assets and excludes service-worke
     assert.equal(shouldCacheAsset('loading/loading.mp4'), false);
 });
 
-test('published SW bypasses API, SignalR, internal, health, scalar, openapi, and non-GET requests', () => {
-    const sw = createPublishedSwHarness();
+test('published SW bypasses API, SignalR, internal, health, scalar, openapi, and non-GET requests', async () => {
+    const sw = createPublishedSwHarness({
+        initialCacheEntries: {
+            'https://example.test/index.html': { ok: true, url: 'https://example.test/index.html' }
+        }
+    });
     const bypassPaths = [
         '/api/me',
         '/api/me/push/config',
         '/apiHub/notifications',
         '/internal/metrics',
+        '/metrics/',
+        '/metrics/d/load',
         '/health',
         '/scalar/v1',
         '/openapi/v1.json'
@@ -228,6 +234,14 @@ test('published SW bypasses API, SignalR, internal, health, scalar, openapi, and
 
     const crossOriginRes = sw.dispatchFetch({ url: 'https://fonts.googleapis.com/css2?family=Inter', method: 'GET', mode: 'cors' });
     assert.equal(crossOriginRes.responded, false);
+
+    // /metrics (no trailing slash) is the Blazor bridge page that sets the monitoring cookie;
+    // /metrics/ (with trailing slash) is Grafana behind Caddy and must bypass the SW.
+    const bridgeRes = sw.dispatchFetch({ url: 'https://example.test/metrics', method: 'GET', mode: 'navigate' });
+    assert.equal(bridgeRes.responded, true);
+    await bridgeRes.responsePromise;
+    const grafanaNavRes = sw.dispatchFetch({ url: 'https://example.test/metrics/', method: 'GET', mode: 'navigate' });
+    assert.equal(grafanaNavRes.responded, false);
 });
 
 test('published SW install caches with integrity and only auto-skipWaits on first install', async () => {

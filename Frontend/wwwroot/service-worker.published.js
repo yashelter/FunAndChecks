@@ -24,6 +24,7 @@ const NETWORK_ONLY_PREFIXES = [
     '/api/',
     '/apiHub/',
     '/internal/',
+    '/metrics/',
     '/health',
     '/scalar',
     '/openapi/'
