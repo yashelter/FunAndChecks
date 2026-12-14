@@ -6,6 +6,7 @@ public static class AdminPermissions
     public const string STUDENT_ACCOUNTS = "students.accounts.manage";
     public const string ALL_SUBJECTS = "subjects.all";
     public const string DELETE_CATALOG = "catalog.delete";
+    public const string SLOTS_MANAGE = "slots.manage";
     public const string ACHIEVEMENT_CATALOG = "achievements.catalog.manage";
     public const string GRANT_SELF = "achievements.awards.grant_self";
     public const string REVOKE_OTHERS = "achievements.awards.revoke_others";
@@ -22,6 +23,7 @@ public static class AdminPermissions
         STUDENT_ACCOUNTS,
         ALL_SUBJECTS,
         DELETE_CATALOG,
+        SLOTS_MANAGE,
         ACHIEVEMENT_CATALOG,
         GRANT_SELF,
         REVOKE_OTHERS,

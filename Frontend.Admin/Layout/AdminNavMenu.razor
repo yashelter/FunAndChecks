@@ -14,9 +14,11 @@
     <MudNavLink Href="/admin/queues" Icon="@Icons.Material.Outlined.FormatListNumbered">
         @Loc["AdminNav_Queues"]
     </MudNavLink>
-    <MudNavLink Href="/admin/slots" Icon="@Icons.Material.Outlined.EventNote">
-        @SlotText.T("Запись по слотам", "Slot booking")
-    </MudNavLink>
+    <PermissionGate Allowed="@(_access?.Has(SpecialPermissions.SLOTS_MANAGE) == true)" Context="denied">
+        <MudNavLink Disabled="denied" Href="/admin/slots" Icon="@Icons.Material.Outlined.EventNote">
+            @SlotText.T("Запись по слотам", "Slot booking")
+        </MudNavLink>
+    </PermissionGate>
     <MudNavLink Href="/admin/grading" Icon="@Icons.Material.Outlined.Grading">
         @Loc["AdminNav_Grading"]
     </MudNavLink>

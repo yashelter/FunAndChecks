@@ -1081,6 +1081,7 @@
   <data name="AdminPermission.students.accounts.manage" xml:space="preserve"><value>Manage student accounts</value></data>
   <data name="AdminPermission.subjects.all" xml:space="preserve"><value>All subjects</value></data>
   <data name="AdminPermission.catalog.delete" xml:space="preserve"><value>Delete course items</value></data>
+  <data name="AdminPermission.slots.manage" xml:space="preserve"><value>Manage slot booking</value></data>
   <data name="AdminPermission.achievements.catalog.manage" xml:space="preserve"><value>Manage achievement catalog</value></data>
   <data name="AdminPermission.achievements.awards.grant_self" xml:space="preserve"><value>Award achievements to yourself</value></data>
   <data name="AdminPermission.achievements.awards.revoke_others" xml:space="preserve"><value>Revoke awards issued by other administrators</value></data>

@@ -27,12 +27,14 @@ public class SlotsFlowTests : IDisposable
         var data = await SeedAsync();
         using var anonymous = _factory.CreateClient();
         using var admin = Client(data.AdminToken);
+        using var unprivilegedAdmin = Client(data.UnprivilegedAdminToken);
         using var student = Client(data.StudentToken);
 
-        // Role guards
+        // Role & special-permission guards
         (await anonymous.GetAsync("/api/admin/slots/pools")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await anonymous.GetAsync("/api/me/slots/visibility")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await student.GetAsync("/api/admin/slots/pools")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await unprivilegedAdmin.GetAsync("/api/admin/slots/pools")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await admin.GetAsync("/api/me/slots/visibility")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Initially student menu is hidden
@@ -93,25 +95,36 @@ public class SlotsFlowTests : IDisposable
         return client;
     }
 
-    private async Task<(int SubjectId, Guid StudentId, string AdminToken, string StudentToken)> SeedAsync()
+    private async Task<(int SubjectId, Guid StudentId, string AdminToken, string UnprivilegedAdminToken, string StudentToken)> SeedAsync()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var admin = db.Admin();
+        var plainAdmin = db.Admin("Plain", "Teacher");
         var subject = db.Subject("Algorithms");
         var group = db.Group();
         await db.SaveChangesAsync();
         db.LinkGroupSubject(group, subject);
         var student = db.Student(group, "Alpha");
+        db.AdminPermissionGrants.Add(new FunAndChecks.Domain.Entities.AdminPermissionGrant
+        {
+            AdminId = admin.Id,
+            Key = AdminPermissions.SLOTS_MANAGE,
+        });
         await db.SaveChangesAsync();
 
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         (await users.AddToRoleAsync((await users.FindByIdAsync(admin.Id.ToString()))!, Roles.Admin)).Succeeded.Should().BeTrue();
+        (await users.AddToRoleAsync((await users.FindByIdAsync(plainAdmin.Id.ToString()))!, Roles.Admin)).Succeeded.Should().BeTrue();
         (await users.AddToRoleAsync((await users.FindByIdAsync(student.Id.ToString()))!, Roles.Student)).Succeeded.Should().BeTrue();
         var access = scope.ServiceProvider.GetRequiredService<FunAndChecks.Application.Admins.IAdminAccessService>();
         await access.SetSubjectRestrictedAsync(admin.Id, subject.Id, false);
+        await access.SetSubjectRestrictedAsync(plainAdmin.Id, subject.Id, false);
         var tokens = scope.ServiceProvider.GetRequiredService<ITokenService>();
-        return (subject.Id, student.Id, await tokens.CreateTokenAsync(admin.Id), await tokens.CreateTokenAsync(student.Id));
+        return (subject.Id, student.Id,
+            await tokens.CreateTokenAsync(admin.Id),
+            await tokens.CreateTokenAsync(plainAdmin.Id),
+            await tokens.CreateTokenAsync(student.Id));
     }
 
     public void Dispose() => _factory.Dispose();

@@ -1083,6 +1083,7 @@
   <data name="AdminPermission.students.accounts.manage" xml:space="preserve"><value>Управление учётками студентов</value></data>
   <data name="AdminPermission.subjects.all" xml:space="preserve"><value>Все предметы</value></data>
   <data name="AdminPermission.catalog.delete" xml:space="preserve"><value>Удаление учебных объектов</value></data>
+  <data name="AdminPermission.slots.manage" xml:space="preserve"><value>Управление записью по слотам</value></data>
   <data name="AdminPermission.achievements.catalog.manage" xml:space="preserve"><value>Управление достижениями</value></data>
   <data name="AdminPermission.achievements.awards.grant_self" xml:space="preserve"><value>Выдача достижений себе</value></data>
   <data name="AdminPermission.achievements.awards.revoke_others" xml:space="preserve"><value>Отзыв чужих выдач</value></data>

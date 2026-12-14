@@ -1,3 +1,4 @@
+using FunAndChecks.Application.Admins.Interfaces;
 using FunAndChecks.Application.Slots;
 using FunAndChecks.Common;
 using FunAndChecks.Domain.Constants;
@@ -10,7 +11,8 @@ namespace FunAndChecks.Hubs;
 public class SlotHub(
     ISlotPoolService poolService,
     ISlotSessionService sessionService,
-    IStudentSlotService studentSlotService) : Hub
+    IStudentSlotService studentSlotService,
+    IAdminPermissionService adminPermissions) : Hub
 {
     public static string SessionGroup(int sessionId) => $"slot-session-{sessionId}";
     public static string PoolGroup(int poolId) => $"slot-pool-{poolId}";
@@ -19,7 +21,10 @@ public class SlotHub(
     {
         var userId = Context.User!.GetUserId();
         if (Context.User?.IsInRole(Roles.Admin) == true)
+        {
+            await adminPermissions.EnsureAsync(userId, AdminPermissions.SLOTS_MANAGE, Context.ConnectionAborted);
             await sessionService.EnsureSessionAllowedAsync(userId, sessionId, Context.ConnectionAborted);
+        }
         else
             await studentSlotService.EnsureSessionVisibleToStudentAsync(userId, sessionId, Context.ConnectionAborted);
 
@@ -33,7 +38,10 @@ public class SlotHub(
     {
         var userId = Context.User!.GetUserId();
         if (Context.User?.IsInRole(Roles.Admin) == true)
+        {
+            await adminPermissions.EnsureAsync(userId, AdminPermissions.SLOTS_MANAGE, Context.ConnectionAborted);
             await poolService.EnsurePoolAllowedAsync(userId, poolId, Context.ConnectionAborted);
+        }
 
         await Groups.AddToGroupAsync(Context.ConnectionId, PoolGroup(poolId));
     }

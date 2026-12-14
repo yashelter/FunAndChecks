@@ -47,7 +47,7 @@
 
     private static string GetCategory(string key) => key.Split('.', 2)[0] switch
     {
-        "students" or "subjects" or "catalog" or "statistics" => "AdminPermissions_CategoryTeaching",
+        "students" or "subjects" or "catalog" or "statistics" or "slots" => "AdminPermissions_CategoryTeaching",
         "achievements" => "AdminPermissions_CategoryAchievements",
         "forum" => "AdminPermissions_CategoryCommunity",
         "admins" or "monitoring" or "backups" => "AdminPermissions_CategoryAdministration",

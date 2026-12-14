@@ -9,7 +9,7 @@ namespace FunAndChecks.Controllers;
 /// <summary>Управление пулами записи по слотам, списком допущенных, сессиями и живой очередью.</summary>
 [ApiController]
 [Route("api/admin/slots")]
-[Authorize(Roles = Roles.Admin)]
+[Authorize(Policy = AdminPermissions.SLOTS_MANAGE)]
 public class SlotsAdminController(
     ISlotPoolService pools,
     ISlotSessionService sessions) : ControllerBase
