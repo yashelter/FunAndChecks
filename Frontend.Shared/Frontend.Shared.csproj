@@ -16,15 +16,15 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Markdig" Version="1.5.0" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.14" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.14" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.14" />
-        <PackageReference Include="Microsoft.AspNetCore.Http.Connections.Client" Version="10.0.14" />
-        <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.14" />
-        <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
-        <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.14" />
-        <PackageReference Include="MudBlazor" Version="9.11.0" />
+        <PackageReference Include="Markdig" Version="1.6.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.16" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+        <PackageReference Include="Microsoft.AspNetCore.Http.Connections.Client" Version="10.0.16" />
+        <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
+        <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
+        <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.16" />
+        <PackageReference Include="MudBlazor" Version="9.15.0" />
     </ItemGroup>
 
     <ItemGroup>

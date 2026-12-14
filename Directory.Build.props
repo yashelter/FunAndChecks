@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Pure managed .NET projects do not use the native C++ LIB environment variable; ignore stale paths in LIB. -->
+    <NoWarn>$(NoWarn);CS1668</NoWarn>
+  </PropertyGroup>
+</Project>
