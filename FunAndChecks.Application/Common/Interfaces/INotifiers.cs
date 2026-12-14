@@ -21,6 +21,9 @@ public interface IQueueNotifier
 
     /// <summary>Уведомление об изменении настроек очереди (AllowSelfJoin).</summary>
     Task QueueSettingsChangedAsync(QueueSettingsUpdateDto update, CancellationToken cancellationToken = default);
+
+    /// <summary>Подсказка клиентам перечитать список очередей (создана, удалена или архивирована очередь).</summary>
+    Task QueueListChangedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -42,6 +45,17 @@ public interface IUserNotifier
 
     /// <summary>Подсказка клиенту перечитать список доступных опросов.</summary>
     Task SurveysChangedAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Подсказка студентам перечитать видимость раздела «Запись по слотам».</summary>
+    Task SlotsVisibilityChangedAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+/// <summary>Живые обновления сессий и пулов записи по слотам.</summary>
+public interface ISlotNotifier
+{
+    Task SessionChangedAsync(int sessionId, CancellationToken cancellationToken = default);
+
+    Task PoolChangedAsync(int poolId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Живые обновления открытой темы форума.</summary>

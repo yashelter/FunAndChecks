@@ -2,20 +2,20 @@ namespace Frontend.Shared.Community;
 
 // Контракты форума, опросов и уведомлений. Значения перечислений совпадают с бэкендом.
 
-public enum NotificationType { AchievementGranted = 0, ForumReply = 1, ForumMention = 2, ForumAnnouncement = 3, SurveyAvailable = 4, VariantAssigned = 5, DirectMessage = 6 }
+public enum NotificationType { AchievementGranted = 0, ForumReply = 1, ForumMention = 2, ForumAnnouncement = 3, SurveyAvailable = 4, VariantAssigned = 5, DirectMessage = 6, SlotCalled = 7 }
 
 public record NotificationDto(long Id, NotificationType Type, string Subject, string? ActorName, string? Link, DateTime CreatedAtUtc, bool IsRead);
 public record NotificationPageDto(List<NotificationDto> Items, int TotalCount, int UnreadCount, int Page, int PageSize);
 
-/// <summary>Вид чата: тема раздела, личный чат двоих, «Избранное» преподавателя.</summary>
-public enum ForumTopicKind { Section = 0, Direct = 1, Saved = 2 }
+/// <summary>Вид чата: тема раздела, личный чат двоих, «Избранное» преподавателя или групповой чат.</summary>
+public enum ForumTopicKind { Section = 0, Direct = 1, Saved = 2, Group = 3 }
 
 public record AttachmentDto(Guid Id, string FileName, string ContentType, long SizeBytes, bool IsImage, string Url);
 public record ForumUserDto(Guid? UserId, string Name, bool IsAdmin);
 public record ForumSectionDto(int? SubjectId, string? SubjectName, int TopicCount, int UnreadTopicCount, bool CanCreateTopics);
 public record ForumTopicSummaryDto(int Id, int? SubjectId, string? SubjectName, string Title, ForumUserDto Author,
     DateTime CreatedAtUtc, DateTime LastActivityAtUtc, int PostCount, int UnreadCount, bool IsPinned, bool IsClosed, bool IsAnnouncement,
-    ForumTopicKind Kind = ForumTopicKind.Section, ForumUserDto? Peer = null, ForumLastPostDto? LastPost = null);
+    ForumTopicKind Kind = ForumTopicKind.Section, ForumUserDto? Peer = null, ForumLastPostDto? LastPost = null, int MemberCount = 0);
 public record ForumLastPostDto(long Id, string AuthorName, Guid? AuthorId, string Text, bool IsSticker, bool HasFiles, DateTime CreatedAtUtc);
 public record ForumFoldersDto(int PersonalCount, int PersonalUnreadCount, List<ForumSectionDto> Sections, bool CanHaveSaved, int? SavedTopicId);
 public record ForumReactionTypeDto(int Id, string Name, string? Emoji, string? ImageUrl, int SortOrder, bool IsEnabled);
@@ -23,7 +23,9 @@ public record ForumStickerDto(int Id, string Name, string Url);
 public record ForumStickerPackDto(int Id, string Name, bool IsPublished, int SortOrder, List<ForumStickerDto> Stickers);
 public record ForumForwardDto(long PostId, int TopicId, ForumTopicKind TopicKind, string TopicTitle, string AuthorName, Guid? AuthorId);
 public record ForumTopicPageDto(List<ForumTopicSummaryDto> Items, int TotalCount, int Page, int PageSize);
-public record ForumPermissionsDto(bool CanReply, bool CanModerate, bool IsSubscribed, string? ReplyBlockedCode, DateTime? BannedUntilUtc);
+public record ForumPermissionsDto(bool CanReply, bool CanModerate, bool IsSubscribed, string? ReplyBlockedCode, DateTime? BannedUntilUtc,
+    bool CanManageMembers = false);
+public record ForumGroupMemberDto(Guid UserId, string FullName, string? GroupName, bool IsAdmin, bool IsCreator);
 public record ForumTopicDto(ForumTopicSummaryDto Topic, List<ForumPostDto> PinnedPosts, ForumPermissionsDto Permissions, long LastReadPostId);
 public record ForumReactionSummaryDto(int ReactionId, int Count, bool Mine);
 public record ForumQuoteDto(long Id, string AuthorName, string Excerpt, bool IsDeleted, Guid? AuthorId = null);

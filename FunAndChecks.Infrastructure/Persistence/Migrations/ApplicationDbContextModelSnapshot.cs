@@ -1223,6 +1223,215 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.ToTable("ReviewerIcons", (string)null);
                 });
 
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotBooking", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("BookedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CalledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CurrentAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("FinishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FinishedByAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SlotPoolId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TimeSlotId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrentAdminId");
+
+                    b.HasIndex("FinishedByAdminId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("TimeSlotId", "Status");
+
+                    b.HasIndex("SlotPoolId", "StudentId", "Status");
+
+                    b.ToTable("SlotBookings");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotPool", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ArchivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ChangeFreezeMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CooldownMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IsRegistrationOpen")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("MaxAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("MinPoints")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("RegistrationClosesAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RegistrationOpensAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RepeatPolicy")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubjectId");
+
+                    b.ToTable("SlotPools");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotPoolMember", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AddedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AddedByAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("BypassConditions")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("CustomUnlockAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("SlotPoolId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddedByAdminId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("SlotPoolId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("SlotPoolMembers");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotPoolRequiredTask", b =>
+                {
+                    b.Property<int>("SlotPoolId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TaskId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SlotPoolId", "TaskId");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("SlotPoolRequiredTasks");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ArchivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("BreakMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DefaultCapacity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("EndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("SlotDurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SlotPoolId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SlotPoolId", "StartsAtUtc");
+
+                    b.ToTable("SlotSessions");
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.StudentGrade", b =>
                 {
                     b.Property<int>("Id")
@@ -1626,6 +1835,40 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("TaskGroups", (string)null);
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.TimeSlot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("EndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsBlocked")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SlotSessionId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SlotSessionId", "StartsAtUtc");
+
+                    b.ToTable("TimeSlots");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.User", b =>
@@ -2577,6 +2820,114 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotBooking", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", "CurrentAdmin")
+                        .WithMany()
+                        .HasForeignKey("CurrentAdminId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", "FinishedByAdmin")
+                        .WithMany()
+                        .HasForeignKey("FinishedByAdminId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("FunAndChecks.Domain.Entities.SlotPool", "SlotPool")
+                        .WithMany("Bookings")
+                        .HasForeignKey("SlotPoolId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Domain.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Domain.Entities.TimeSlot", "TimeSlot")
+                        .WithMany("Bookings")
+                        .HasForeignKey("TimeSlotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CurrentAdmin");
+
+                    b.Navigation("FinishedByAdmin");
+
+                    b.Navigation("SlotPool");
+
+                    b.Navigation("Student");
+
+                    b.Navigation("TimeSlot");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotPool", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotPoolMember", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.Admin", "AddedByAdmin")
+                        .WithMany()
+                        .HasForeignKey("AddedByAdminId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("FunAndChecks.Domain.Entities.SlotPool", "SlotPool")
+                        .WithMany("Members")
+                        .HasForeignKey("SlotPoolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Domain.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AddedByAdmin");
+
+                    b.Navigation("SlotPool");
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotPoolRequiredTask", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.SlotPool", "SlotPool")
+                        .WithMany("RequiredTasks")
+                        .HasForeignKey("SlotPoolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FunAndChecks.Domain.Entities.CourseTask", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SlotPool");
+
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotSession", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.SlotPool", "SlotPool")
+                        .WithMany("Sessions")
+                        .HasForeignKey("SlotPoolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SlotPool");
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.StudentGrade", b =>
                 {
                     b.HasOne("FunAndChecks.Domain.Entities.Admin", "Admin")
@@ -2751,6 +3102,17 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.TimeSlot", b =>
+                {
+                    b.HasOne("FunAndChecks.Domain.Entities.SlotSession", "SlotSession")
+                        .WithMany("Slots")
+                        .HasForeignKey("SlotSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SlotSession");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.UserProfile", b =>
@@ -2971,6 +3333,22 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Navigation("Participants");
                 });
 
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotPool", b =>
+                {
+                    b.Navigation("Bookings");
+
+                    b.Navigation("Members");
+
+                    b.Navigation("RequiredTasks");
+
+                    b.Navigation("Sessions");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.SlotSession", b =>
+                {
+                    b.Navigation("Slots");
+                });
+
             modelBuilder.Entity("FunAndChecks.Domain.Entities.Subject", b =>
                 {
                     b.Navigation("GradeComponents");
@@ -3002,6 +3380,11 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FunAndChecks.Domain.Entities.TaskGroup", b =>
                 {
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("FunAndChecks.Domain.Entities.TimeSlot", b =>
+                {
+                    b.Navigation("Bookings");
                 });
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.VariantSet", b =>

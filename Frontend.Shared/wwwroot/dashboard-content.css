@@ -1515,3 +1515,67 @@ html[data-fx-off] .fc-fx-site { display:none; }
     .fc-sp-petals, .fc-sm-motes, .fc-sm-bubbles, .fc-au-leaves, .fc-au-gust, .fc-m8-petals, .fc-may-seeds { display: none !important; }
     .fc-sp-butterfly, .fc-sm-sun-rays, .fc-sm-boat, .fc-au-steam, .fc-m8-heart, .fc-may-flag, .fc-may-kite, .fc-may-flame-outer, .fc-may-flame-inner { animation: none !important; }
 }
+
+/* --- Запись по слотам (пулы, таблицы слотов, живая очередь, табло студента) --- */
+.fc-slots-form { display:flex; flex-direction:column; gap:12px; }
+.fc-slots-form-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
+.fc-slots-rules-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:20px; }
+.fc-slots-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.fc-slots-queue-bar { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-bottom:14px; }
+.fc-slots-sort-hint { margin-left:auto; font-size:12px; }
+.fc-slots-subject-filter { min-width:220px; max-width:300px; }
+.fc-slots-picker-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:12px; }
+.fc-slots-picker-search { flex:1 1 220px; min-width:180px; }
+.fc-slots-picker-group { min-width:160px; max-width:220px; }
+.fc-slots-candidate-list { max-height:340px; overflow-y:auto; border:1px solid var(--fc-line); border-radius:10px; }
+.fc-slots-candidate-row { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--fc-line-soft); cursor:pointer; }
+.fc-slots-candidate-row:last-child { border-bottom:0; }
+.fc-slots-candidate-row:hover { background:var(--fc-surface-2); }
+.fc-slots-candidate-row.is-selected { background:color-mix(in srgb, var(--fc-accent) 10%, var(--fc-surface)); }
+.fc-slots-candidate-row.is-in-pool { opacity:.6; cursor:default; }
+.fc-slots-candidate-info { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; }
+.fc-slots-candidate-info strong { font-size:13px; font-weight:600; }
+.fc-slots-candidate-info span { font-size:12px; }
+.fc-slots-candidate-meta { flex-shrink:0; font-size:12px; }
+.fc-slots-dialog-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:0 8px 4px; }
+.fc-slots-empty-inline { padding:24px; text-align:center; color:var(--fc-muted); }
+
+.fc-slots-table { width:100%; border-collapse:collapse; font-size:13px; }
+.fc-slots-table th { text-align:left; padding:10px 12px; border-bottom:1px solid var(--fc-line); color:var(--fc-muted); font-size:12px; font-weight:600; white-space:nowrap; }
+.fc-slots-table td { padding:10px 12px; border-bottom:1px solid var(--fc-line-soft); vertical-align:middle; }
+.fc-slots-table tbody tr:last-child td { border-bottom:0; }
+.fc-slots-table tbody tr:hover { background:var(--fc-surface-2); }
+.fc-slots-col-time { width:130px; white-space:nowrap; }
+.fc-slots-col-actions { text-align:right !important; white-space:nowrap; }
+.fc-slots-time { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fc-slots-title-link { color:var(--fc-text); font-weight:600; text-decoration:none; }
+.fc-slots-title-link:hover { color:var(--fc-accent); text-decoration:underline; }
+.fc-slots-sub { font-size:12px; margin-top:2px; }
+.fc-slots-row-muted { opacity:.58; }
+.fc-slots-row-now { background:color-mix(in srgb, var(--fc-accent) 6%, transparent); }
+.fc-slots-row-checking { background:color-mix(in srgb, var(--fc-accent) 13%, var(--fc-surface)); }
+.fc-slots-row-mine { background:color-mix(in srgb, var(--fc-accent) 11%, var(--fc-surface)); }
+.fc-slots-now-badge { display:inline-block; margin-left:6px; padding:1px 6px; border-radius:999px; font-size:11px; font-weight:600; background:var(--fc-accent); color:var(--fc-accent-text); }
+.fc-slots-cap-control { display:inline-flex; align-items:center; gap:2px; }
+.fc-slots-inline-list { display:flex; flex-wrap:wrap; gap:6px; }
+.fc-slots-student-pill { display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border-radius:8px; background:var(--fc-surface-2); border:1px solid var(--fc-line); }
+.fc-slots-student-pill.is-me { border-color:var(--fc-accent); }
+.fc-slots-mine-label { color:var(--fc-accent); font-weight:600; font-size:12px; }
+
+.fc-slots-switcher { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.fc-slots-pill-btn { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:8px 14px; border-radius:10px; border:1px solid var(--fc-line); background:var(--fc-surface); color:var(--fc-text); cursor:pointer; text-align:left; transition:border-color .15s, background-color .15s; }
+.fc-slots-pill-btn small { color:var(--fc-muted); font-size:11px; }
+.fc-slots-pill-btn:hover { border-color:var(--fc-accent); }
+.fc-slots-pill-btn.is-active { border-color:var(--fc-accent); background:color-mix(in srgb, var(--fc-accent) 12%, var(--fc-surface)); }
+.fc-slots-desc { margin-bottom:14px; color:var(--fc-muted); white-space:pre-wrap; }
+
+.fc-slots-board { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin-bottom:16px; border-left:4px solid var(--fc-line); }
+.fc-slots-board.is-called { border-left-color:var(--fc-accent); background:color-mix(in srgb, var(--fc-accent) 14%, var(--fc-surface)); }
+.fc-slots-board.is-booked { border-left-color:var(--fc-accent); }
+.fc-slots-board.is-ready { border-left-color:var(--mud-palette-success); }
+.fc-slots-board.is-locked { border-left-color:var(--mud-palette-warning); }
+.fc-slots-board-main { display:flex; flex-direction:column; gap:4px; min-width:0; flex:1 1 260px; }
+.fc-slots-board-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--fc-accent); font-weight:650; }
+.fc-slots-board-main strong { font-size:16px; }
+.fc-slots-checks { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+.fc-slots-board-actions { display:flex; gap:8px; flex-shrink:0; }

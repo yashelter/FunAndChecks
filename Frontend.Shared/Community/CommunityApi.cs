@@ -32,6 +32,14 @@ public class ForumApi(HttpClient http, IStringLocalizer<AppStrings> loc) : ApiCl
         PostAsync("api/forum/announcements", new { text }, ct);
     public Task<ForumTopicDto> OpenDirectAsync(Guid userId, CancellationToken ct = default) =>
         PostAsync<ForumTopicDto>("api/forum/direct", new { userId }, ct);
+    public Task<ForumTopicDto> CreateGroupAsync(string title, List<Guid> memberIds, CancellationToken ct = default) =>
+        PostAsync<ForumTopicDto>("api/forum/groups", new { title, memberIds }, ct);
+    public Task<List<ForumGroupMemberDto>> MembersAsync(int topicId, CancellationToken ct = default) =>
+        GetAsync<List<ForumGroupMemberDto>>($"api/forum/topics/{topicId}/members", ct);
+    public Task<List<ForumGroupMemberDto>> AddMembersAsync(int topicId, List<Guid> memberIds, CancellationToken ct = default) =>
+        PostAsync<List<ForumGroupMemberDto>>($"api/forum/topics/{topicId}/members", new { memberIds }, ct);
+    public Task RemoveMemberAsync(int topicId, Guid memberId, CancellationToken ct = default) =>
+        DeleteAsync($"api/forum/topics/{topicId}/members/{memberId}", ct);
     public Task<ForumTopicDto> OpenSavedAsync(CancellationToken ct = default) => PostAsync<ForumTopicDto>("api/forum/saved", new { }, ct);
     public Task<List<ForumMentionCandidateDto>> ContactsAsync(string? query, CancellationToken ct = default) =>
         GetAsync<List<ForumMentionCandidateDto>>($"api/forum/contacts?query={Uri.EscapeDataString(query ?? "")}", ct);

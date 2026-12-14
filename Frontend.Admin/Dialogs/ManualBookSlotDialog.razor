@@ -1,0 +1,82 @@
+@inject SlotsApi Slots
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@SlotText.T($"Записать в слот {SlotLabel}", $"Book into slot {SlotLabel}")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+        }
+        else
+        {
+            <MudTextField @bind-Value="_search" Immediate="true" Clearable="true"
+                          Placeholder="@SlotText.T("Поиск студента по ФИО или группе...", "Search student by name or group...")"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+
+            <div class="fc-slots-candidate-list">
+                @foreach (var c in Filtered)
+                {
+                    <div class="fc-slots-candidate-row" @key="c.StudentId">
+                        <div class="fc-slots-candidate-info">
+                            <strong>@c.LastName @c.FirstName</strong>
+                            <span class="fc-muted">@c.GroupName@(c.AlreadyInPool ? "" : SlotText.T(" · будет добавлен в пул", " · will join pool"))</span>
+                        </div>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Disabled="_saving"
+                                   OnClick="@(() => BookAsync(c.StudentId))">
+                            @SlotText.T("Записать", "Book")
+                        </MudButton>
+                    </div>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_saving">@SlotText.T("Закрыть", "Close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int PoolId { get; set; }
+    [Parameter] public int SessionId { get; set; }
+    [Parameter] public int TimeSlotId { get; set; }
+    [Parameter] public string SlotLabel { get; set; } = "";
+
+    private List<SlotPoolCandidateDto> _candidates = [];
+    private bool _loading = true;
+    private bool _saving;
+    private string _search = "";
+
+    private List<SlotPoolCandidateDto> Filtered => _candidates
+        .Where(c => string.IsNullOrWhiteSpace(_search)
+                    || $"{c.LastName} {c.FirstName}".Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                    || c.GroupName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        .OrderByDescending(c => c.AlreadyInPool)
+        .ThenBy(c => c.LastName, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _candidates = await Slots.GetCandidatesAsync(PoolId); }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task BookAsync(Guid studentId)
+    {
+        _saving = true;
+        try
+        {
+            var booking = await Slots.ManualBookAsync(SessionId, TimeSlotId, studentId);
+            MudDialog.Close(DialogResult.Ok(booking));
+        }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+        finally { _saving = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

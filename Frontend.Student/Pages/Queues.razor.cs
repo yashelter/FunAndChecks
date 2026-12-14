@@ -6,7 +6,9 @@ using Frontend.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Localization;
+using Microsoft.JSInterop;
 using MudBlazor;
+using System.Net;
 
 namespace Frontend.Student.Pages;
 
@@ -22,6 +24,7 @@ public partial class Queues : IAsyncDisposable
     [Inject] private Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private Frontend.Shared.Seasons.SeasonalThemes Seasons { get; set; } = null!;
     [Inject] private DashboardAppearanceService Appearance { get; set; } = null!;
+    [Inject] private IJSRuntime JS { get; set; } = null!;
 
     /// <summary>Открытая очередь — в адресе: «назад» в браузере и обновление страницы её не теряют.</summary>
     [Parameter] public int? EventId { get; set; }
@@ -52,6 +55,7 @@ public partial class Queues : IAsyncDisposable
     private QueueDetailsDto? _details;
     private List<QueueParticipantDto> _participants = [];
     private bool _loading = true;
+    private bool _loadFailed;
 
     private HubConnection? _listHub;
     private readonly List<IDisposable> _listHubHandlers = [];
@@ -64,6 +68,8 @@ public partial class Queues : IAsyncDisposable
     private bool _disposed;
     private long _colorRevision;
     private readonly Dictionary<Guid, (long Revision, string? Color)> _latestColorChanges = [];
+    private DotNetObjectReference<Queues>? _resumeRef;
+    private int _resumeWatcherId;
 
     protected override async Task OnInitializedAsync()
     {
@@ -101,34 +107,100 @@ public partial class Queues : IAsyncDisposable
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        try
+        {
+            _resumeRef = DotNetObjectReference.Create(this);
+            _resumeWatcherId = await JS.InvokeAsync<int>("fcPwa.watchResume", _resumeRef);
+        }
+        catch (JSException) { }
+    }
+
+    /// <summary>Возврат в PWA/вкладку после сна телефона или восстановление сети: тихо обновляем очереди.</summary>
+    [JSInvokable]
+    public async Task OnAppResumedAsync()
+    {
+        if (_disposed) return;
+        if (_viewedEventId is int eventId)
+            await LoadDetailsAsync(eventId);
+        else
+        {
+            await LoadAllAsync(quiet: true);
+            await SubscribeToAllQueueGroupsAsync();
+            StateHasChanged();
+        }
+        if (_listHub is null || _listHub.State == HubConnectionState.Disconnected)
+            await InitializeListHubAsync();
+    }
+
     private void OnTabChanged(int index) => Nav.NavigateTo(index == 1 ? "/student/queues?view=archive" : "/student/queues");
 
     private async Task LoadAllAsync(bool quiet = false)
     {
         if (!quiet) _loading = true;
+        var maxAttempts = quiet ? 1 : 2;
         try
         {
-            if (Archive)
+            for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                _archiveEvents = await Me.GetMyArchivedQueueEventsAsync();
-                return;
-            }
-            // Текущие: сервер уже убрал из них вручную архивированные и прошедшие.
-            var mine = await Me.GetMyQueueEventsAsync();
-            var available = await Me.GetAvailableQueueEventsAsync();
+                try
+                {
+                    if (Archive)
+                    {
+                        _archiveEvents = await Me.GetMyArchivedQueueEventsAsync();
+                        _loadFailed = false;
+                        return;
+                    }
+                    // Текущие: сервер уже убрал из них вручную архивированные и прошедшие.
+                    var mineTask = Me.GetMyQueueEventsAsync();
+                    var availableTask = Me.GetAvailableQueueEventsAsync();
+                    await Task.WhenAll(mineTask, availableTask);
+                    var mine = await mineTask;
+                    var available = await availableTask;
 
-            _myEvents = mine;
-            var joinedIds = mine.Select(e => e.Id).ToHashSet();
-            _availableEvents = available.Where(e => !joinedIds.Contains(e.Id)).ToList();
-        }
-        catch (ApiException ex)
-        {
-            Snackbar.Add(string.Format(Loc["StudentQueues_LoadError"], ex.Message), Severity.Error);
+                    _myEvents = mine;
+                    var joinedIds = mine.Select(e => e.Id).ToHashSet();
+                    _availableEvents = available.Where(e => !joinedIds.Contains(e.Id)).ToList();
+                    _loadFailed = false;
+                    return;
+                }
+                catch (ApiException ex) when (attempt < maxAttempts && ex.StatusCode == HttpStatusCode.ServiceUnavailable)
+                {
+                    // Мобильный радиомодуль или пробуждение PWA часто роняют первый запрос: повторяем один раз тихо.
+                    await Task.Delay(700);
+                    if (_disposed) return;
+                }
+                catch (ApiException ex)
+                {
+                    _loadFailed = true;
+                    Snackbar.Add(string.Format(Loc["StudentQueues_LoadError"], ex.Message), Severity.Error);
+                    return;
+                }
+            }
         }
         finally
         {
             _loading = false;
         }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_viewedEventId is int eventId)
+        {
+            _loading = true;
+            try { await LoadDetailsAsync(eventId); }
+            finally { _loading = false; }
+        }
+        else
+        {
+            await LoadAllAsync(quiet: false);
+            await SubscribeToAllQueueGroupsAsync();
+        }
+        if (_listHub is null || _listHub.State == HubConnectionState.Disconnected)
+            await InitializeListHubAsync();
     }
 
     private async Task JoinAsync(int eventId)
@@ -270,7 +342,8 @@ public partial class Queues : IAsyncDisposable
             do
             {
                 _listReloadPending = false;
-                await Task.Delay(DetailsReloadDelay);
+                // Небольшой разброс (200–650 мс), чтобы при создании очереди 50+ студентов не ударили в API одновременно.
+                await Task.Delay(Random.Shared.Next(200, 650));
                 if (_disposed || _viewedEventId is not null) return;
                 await LoadAllAsync(quiet: true);
                 await SubscribeToAllQueueGroupsAsync();
@@ -281,7 +354,6 @@ public partial class Queues : IAsyncDisposable
         finally { _listReloadScheduled = false; }
     }
 
-    private static readonly TimeSpan DetailsReloadDelay = TimeSpan.FromMilliseconds(250);
     private bool _detailsReloadScheduled, _detailsReloadPending;
 
     private async Task ScheduleDetailsReloadAsync(int eventId)
@@ -294,7 +366,7 @@ public partial class Queues : IAsyncDisposable
             do
             {
                 _detailsReloadPending = false;
-                await Task.Delay(DetailsReloadDelay);
+                await Task.Delay(Random.Shared.Next(200, 650));
                 await LoadDetailsAsync(eventId);
             }
             while (_detailsReloadPending && !_disposed && _viewedEventId == eventId);
@@ -350,6 +422,12 @@ public partial class Queues : IAsyncDisposable
                 if (_viewedEventId is null) _ = InvokeAsync(ScheduleListReloadAsync);
                 return Task.CompletedTask;
             }));
+            // Создана новая очередь, удалена или архивирована — перечитываем список даже если раньше он был пустым.
+            _listHubHandlers.Add(_listHub.On("QueueListChanged", () =>
+            {
+                if (_viewedEventId is null) _ = InvokeAsync(ScheduleListReloadAsync);
+                return Task.CompletedTask;
+            }));
 
             // После переподключения подписки на группы теряются: подписываемся заново (и на открытую очередь,
             // даже если её нет в списке) и перечитываем то, что на экране, иначе очередь «зависает».
@@ -376,6 +454,11 @@ public partial class Queues : IAsyncDisposable
             };
 
             await _listHub.StartAsync();
+            if (_loadFailed && _viewedEventId is null)
+            {
+                await LoadAllAsync(quiet: true);
+                StateHasChanged();
+            }
             await SubscribeToAllQueueGroupsAsync();
         }
         catch (Exception ex)
@@ -527,6 +610,14 @@ public partial class Queues : IAsyncDisposable
         Appearance.Changed -= OnAppearanceChanged;
         _viewedEventId = null;
         DetachDetails();
+        if (_resumeWatcherId > 0)
+        {
+            try { await JS.InvokeVoidAsync("fcPwa.unwatchResume", _resumeWatcherId); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+            _resumeWatcherId = 0;
+        }
+        _resumeRef?.Dispose();
 
         // Семафор не уничтожаем: InitializeListHubAsync может ещё ждать его и сам выйдет по _disposed.
         // SemaphoreSlim без AvailableWaitHandle неуправляемых ресурсов не держит.

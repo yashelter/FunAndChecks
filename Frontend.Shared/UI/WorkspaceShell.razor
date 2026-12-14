@@ -107,6 +107,7 @@
             if (path.Contains("/forum")) return Text("Чаты", "Chats");
             if (path.Contains("/surveys")) return Text("Опросы", "Surveys");
             if (path.Contains("/variants")) return Text("Варианты", "Variants");
+            if (path.Contains("/slots")) return Text("Запись по слотам", "Slot booking");
             if (path.StartsWith("/metrics", StringComparison.Ordinal)) return Loc["Monitoring_Title"];
             return path.Contains("/queues") ? Loc["AdminNav_Queues"] : path.Contains("/attendance") ? Text("Посещаемость", "Attendance") :
                 path.Contains("/management") ? Loc["AdminNav_Management"] : path.Contains("/grading") ? Loc["AdminNav_Grading"] :

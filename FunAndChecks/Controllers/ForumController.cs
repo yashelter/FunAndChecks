@@ -34,6 +34,31 @@ public class ForumController(IForumService forum, IForumModerationService modera
     public async Task<ActionResult<ForumTopicDto>> OpenDirect(OpenDirectChatRequest request, CancellationToken ct) =>
         Ok(await forum.OpenDirectAsync(User.GetUserId(), request, ct));
 
+    /// <summary>Создать приватный групповой чат (доступно и студентам, и преподавателям).</summary>
+    [HttpPost("api/forum/groups")]
+    [EnableRateLimiting(RateLimitPolicies.ForumWrite)]
+    public async Task<ActionResult<ForumTopicDto>> CreateGroup(CreateGroupChatRequest request, CancellationToken ct)
+    {
+        var topic = await forum.CreateGroupAsync(User.GetUserId(), request, ct);
+        return Created($"/api/forum/topics/{topic.Topic.Id}", topic);
+    }
+
+    [HttpGet("api/forum/topics/{topicId:int}/members")]
+    public async Task<ActionResult<IReadOnlyList<ForumGroupMemberDto>>> Members(int topicId, CancellationToken ct) =>
+        Ok(await forum.GetMembersAsync(User.GetUserId(), topicId, ct));
+
+    [HttpPost("api/forum/topics/{topicId:int}/members")]
+    [EnableRateLimiting(RateLimitPolicies.ForumWrite)]
+    public async Task<ActionResult<IReadOnlyList<ForumGroupMemberDto>>> AddMembers(int topicId, AddGroupChatMembersRequest request, CancellationToken ct) =>
+        Ok(await forum.AddMembersAsync(User.GetUserId(), topicId, request, ct));
+
+    [HttpDelete("api/forum/topics/{topicId:int}/members/{memberId:guid}")]
+    public async Task<IActionResult> RemoveMember(int topicId, Guid memberId, CancellationToken ct)
+    {
+        await forum.RemoveMemberAsync(User.GetUserId(), topicId, memberId, ct);
+        return NoContent();
+    }
+
     /// <summary>«Избранное» преподавателя; создаётся при первом обращении.</summary>
     [HttpPost("api/forum/saved")]
     public async Task<ActionResult<ForumTopicDto>> OpenSaved(CancellationToken ct) =>

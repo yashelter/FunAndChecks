@@ -37,11 +37,16 @@ public record EffectPreviewDto(string Css, IReadOnlyList<EffectCssError> Errors)
 
 public record SetAchievementMediaRequest(Guid MediaSessionId, MediaRenderRequest Media);
 
+public record AchievementRecipientPreviewDto(Guid UserId, string FullName, string? GroupName, bool IsAdmin);
+
 public record AchievementDto(int Id, string Name, string Description, MediaAssetDto? Image,
     bool IsArchived, int RecipientCount, DateTime CreatedAtUtc, bool ActiveByDefault = false,
-    AchievementEffects? Effects = null, string? CustomCss = null);
+    AchievementEffects? Effects = null, string? CustomCss = null,
+    bool HasEffects = false, int? MyAwardId = null, bool IsActiveForMe = false,
+    IReadOnlyList<AchievementRecipientPreviewDto>? PreviewRecipients = null);
 
-public record AchievementPageDto(IReadOnlyList<AchievementDto> Items, int TotalCount, int Page, int PageSize);
+public record AchievementPageDto(IReadOnlyList<AchievementDto> Items, int TotalCount, int Page, int PageSize,
+    int TotalStudents = 0);
 
 public record AchievementRecipientDto(Guid UserId, string FullName, string? GroupName, bool IsAdmin,
     int AwardId, DateTime GrantedAtUtc);

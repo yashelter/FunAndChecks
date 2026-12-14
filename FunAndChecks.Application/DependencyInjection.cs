@@ -8,6 +8,7 @@ using FunAndChecks.Application.Grades;
 using FunAndChecks.Application.Groups;
 using FunAndChecks.Application.Queues;
 using FunAndChecks.Application.Results;
+using FunAndChecks.Application.Slots;
 using FunAndChecks.Application.Students;
 using FunAndChecks.Application.Subjects;
 using FunAndChecks.Application.Submissions;
@@ -33,6 +34,10 @@ public static class DependencyInjection
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<IQueueService, QueueService>();
         services.AddScoped<IQueueAutoFillService, QueueAutoFillService>();
+        services.AddScoped<ISlotPoolService, SlotPoolService>();
+        services.AddScoped<SlotSessionService>();
+        services.AddScoped<ISlotSessionService>(sp => sp.GetRequiredService<SlotSessionService>());
+        services.AddScoped<IStudentSlotService, StudentSlotService>();
         services.AddScoped<IReviewerStatisticsService, ReviewerStatisticsService>();
         services.AddScoped<ISubmissionService, SubmissionService>();
         services.AddScoped<IResultsService, ResultsService>();

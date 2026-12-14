@@ -1,0 +1,194 @@
+@page "/admin/slots"
+@layout AdminLayout
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject SlotsApi Slots
+@inject SubjectsApi Subjects
+@inject IDialogService DialogService
+@inject ConfirmService Confirm
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>@SlotText.T("Запись по слотам", "Slot booking")</PageTitle>
+
+<div class="fc-page-heading">
+    <div>
+        <div class="fc-eyebrow">@SlotText.T("Учёба", "Teaching")</div>
+        <MudText Typo="Typo.h4">@SlotText.T("Запись по слотам", "Slot booking")</MudText>
+        <MudText Typo="Typo.body2" Class="fc-muted">@SlotText.T("Пулы допущенных студентов, несколько событий приёма и очередь по слотам", "Admitted student pools, multi-session schedules, and slot-based live queues")</MudText>
+    </div>
+    <div class="fc-admin-queues-actions">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Refresh" Disabled="_loading" OnClick="LoadAsync">@SlotText.T("Обновить", "Refresh")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreatePoolAsync">@SlotText.T("Создать пул", "Create pool")</MudButton>
+    </div>
+</div>
+
+<div class="fc-panel fc-toolbar mb-3">
+    <MudTabs Elevation="0" Rounded="true" MinimumTabWidth="0px" ActivePanelIndex="@(_archive ? 1 : 0)" ActivePanelIndexChanged="OnTabChangedAsync">
+        <MudTabPanel Text="@SlotText.T("Текущие", "Current")" />
+        <MudTabPanel Text="@SlotText.T("Архив", "Archive")" />
+    </MudTabs>
+    <MudSelect T="int?" Value="_subjectFilter" ValueChanged="OnSubjectChangedAsync" Clearable="true"
+               Label="@SlotText.T("Предмет", "Subject")" Placeholder="@SlotText.T("Все предметы", "All subjects")"
+               Variant="Variant.Outlined" Margin="Margin.Dense" Class="fc-slots-subject-filter">
+        @foreach (var s in _subjects)
+        {
+            <MudSelectItem T="int?" Value="s.Id">@s.Name</MudSelectItem>
+        }
+    </MudSelect>
+</div>
+
+@if (_loading)
+{
+    <div class="fc-panel fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+}
+else if (_pools.Count == 0)
+{
+    <div class="fc-panel fc-core-empty">
+        <MudIcon Icon="@Icons.Material.Outlined.EventNote" Size="Size.Large" />
+        <MudText Class="fc-muted">@(_archive ? SlotText.T("Архивных пулов пока нет.", "No archived pools yet.") : SlotText.T("Пулов записи пока нет. Создайте первый пул для предмета.", "No slot pools yet. Create your first pool."))</MudText>
+        @if (!_archive)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreatePoolAsync">@SlotText.T("Создать пул", "Create pool")</MudButton>
+        }
+    </div>
+}
+else
+{
+    <section class="fc-panel">
+        <div class="fc-table-wrap">
+            <table class="fc-slots-table">
+                <thead>
+                    <tr>
+                        <th>@SlotText.T("Пул / Предмет", "Pool / Subject")</th>
+                        <th>@SlotText.T("Статус", "Status")</th>
+                        <th>@SlotText.T("Условия допуска", "Admission rules")</th>
+                        <th>@SlotText.T("Повторы", "Repeats")</th>
+                        <th>@SlotText.T("Участники", "Members")</th>
+                        <th>@SlotText.T("События", "Sessions")</th>
+                        <th class="fc-slots-col-actions">@SlotText.T("Действия", "Actions")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _pools)
+                    {
+                        <tr @key="p.Id">
+                            <td>
+                                <a class="fc-slots-title-link" href="/admin/slots/pools/@p.Id">@p.Name</a>
+                                <div class="fc-muted fc-slots-sub">@p.SubjectName</div>
+                            </td>
+                            <td>
+                                @if (p.IsArchived)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@SlotText.T("Архив", "Archived")</MudChip>
+                                }
+                                else if (p.IsRegistrationOpen)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text">@SlotText.T("Открыта", "Open")</MudChip>
+                                }
+                                else
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">@SlotText.T("Пауза", "Paused")</MudChip>
+                                }
+                            </td>
+                            <td class="fc-muted">@FormatRules(p)</td>
+                            <td class="fc-muted">@SlotText.RepeatPolicy(p.RepeatPolicy, p.MaxAttempts)</td>
+                            <td>
+                                <strong>@p.MembersCount</strong>
+                                @if (p.ActiveBookingsCount > 0)
+                                {
+                                    <span class="fc-muted"> · @p.ActiveBookingsCount @SlotText.T("зап.", "booked")</span>
+                                }
+                            </td>
+                            <td>@p.ActiveSessionsCount / @p.TotalSessionsCount</td>
+                            <td class="fc-slots-col-actions">
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Href="@($"/admin/slots/pools/{p.Id}")">@SlotText.T("Открыть", "Open")</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ToggleArchiveAsync(p))">
+                                    @(p.IsArchived ? SlotText.T("Вернуть", "Restore") : SlotText.T("В архив", "Archive"))
+                                </MudButton>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private List<SubjectDto> _subjects = [];
+    private List<SlotPoolSummaryDto> _pools = [];
+    private int? _subjectFilter;
+    private bool _archive;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _subjects = await Subjects.GetAllAsync(); }
+        catch (ApiException) { }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _pools = await Slots.ListPoolsAsync(_archive, _subjectFilter); }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task OnTabChangedAsync(int index)
+    {
+        var next = index == 1;
+        if (next == _archive) return;
+        _archive = next;
+        await LoadAsync();
+    }
+
+    private async Task OnSubjectChangedAsync(int? subjectId)
+    {
+        _subjectFilter = subjectId;
+        await LoadAsync();
+    }
+
+    private async Task CreatePoolAsync()
+    {
+        var parameters = new DialogParameters<SlotPoolDialog>
+        {
+            { x => x.DefaultSubjectId, _subjectFilter }
+        };
+        var dialog = await DialogService.ShowAsync<SlotPoolDialog>("", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: SlotPoolDetailsDto created })
+        {
+            Snackbar.Add(SlotText.T("Пул создан.", "Pool created."), Severity.Success);
+            Nav.NavigateTo($"/admin/slots/pools/{created.Id}");
+        }
+    }
+
+    private async Task ToggleArchiveAsync(SlotPoolSummaryDto pool)
+    {
+        var archive = !pool.IsArchived;
+        var ok = await Confirm.ConfirmAsync(
+            archive ? SlotText.T("Архивировать пул?", "Archive pool?") : SlotText.T("Вернуть пул из архива?", "Restore pool?"),
+            archive
+                ? SlotText.T($"Пул «{pool.Name}» станет недоступен студентам для записи.", $"Pool “{pool.Name}” will be hidden from students.")
+                : SlotText.T($"Пул «{pool.Name}» вернётся в текущие.", $"Pool “{pool.Name}” will return to active pools."));
+        if (!ok) return;
+
+        try
+        {
+            await Slots.ArchivePoolAsync(pool.Id, archive);
+            await LoadAsync();
+        }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+    }
+
+    private static string FormatRules(SlotPoolSummaryDto p)
+    {
+        var parts = new List<string>();
+        if (p.MinPoints is > 0) parts.Add($"≥ {p.MinPoints} {SlotText.T("б.", "pts")}");
+        if (p.RequiredTasksCount > 0) parts.Add(SlotText.T($"{p.RequiredTasksCount} зад.", $"{p.RequiredTasksCount} tasks"));
+        if (p.CooldownMinutes is > 0) parts.Add($"{SlotText.T("охл.", "cool.")} {SlotText.FormatCooldown(p.CooldownMinutes)}");
+        return parts.Count == 0 ? SlotText.T("Без доп. условий", "No extra rules") : string.Join(" · ", parts);
+    }
+}

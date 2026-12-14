@@ -18,7 +18,9 @@ public class QueueService(
     IValidator<CreateQueueEventRequest> createEventValidator,
     IValidator<UpdateQueueEventRequest> updateEventValidator,
     ILogger<QueueService> logger,
-    IProfileService? profiles = null)
+    IProfileService? profiles = null,
+    IResultsCacheService? resultsCache = null,
+    IQueueDetailsCache? detailsCache = null)
     : IQueueService
 {
     private static readonly SetQueueLateRuleRequestValidator LateRuleValidator = new();
@@ -52,6 +54,7 @@ public class QueueService(
             ? events.OrderByDescending(qe => qe.EventDateTime)
             : events.OrderBy(qe => qe.EventDateTime);
         return await events
+            .AsNoTracking()
             .Select(qe => new QueueEventDto(qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin,
                 qe.Subject.Name, null, null, null, qe.ArchivedAt))
             .ToListAsync(cancellationToken);
@@ -68,7 +71,17 @@ public class QueueService(
         await accessService.EnsureSubjectAllowedAsync(adminId, subjectId, cancellationToken);
     }
 
-    public async Task<QueueDetailsDto> GetDetailsAsync(int eventId, Guid? adminId = null, CancellationToken cancellationToken = default)
+    public Task<QueueDetailsDto> GetDetailsAsync(int eventId, Guid? adminId = null, CancellationToken cancellationToken = default)
+    {
+        // Для студентов (98%+ запросов) снимок одинаковый: отдаём из single-flight кэша с коротким TTL
+        // и мгновенной инвалидацией при любых правках очереди/результатов.
+        if (adminId is null && detailsCache is not null)
+            return detailsCache.GetOrAddAsync(eventId, () => BuildDetailsAsync(eventId, adminId: null, cancellationToken));
+
+        return BuildDetailsAsync(eventId, adminId, cancellationToken);
+    }
+
+    private async Task<QueueDetailsDto> BuildDetailsAsync(int eventId, Guid? adminId, CancellationToken cancellationToken)
     {
         var queueEvent = await db.QueueEvents
             .Where(qe => qe.Id == eventId)
@@ -113,34 +126,43 @@ public class QueueService(
             })
             .ToListAsync(cancellationToken);
 
-        // Баллы (сумма MaxPoints принятых задач предмета) считаем в памяти —
-        // так избегаем непереводимого Distinct().Sum() и лишних подзапросов.
-        var studentIds = entries.Select(e => e.StudentId).ToList();
-        var activeAchievements = profiles is null
+        // Баллы (сумма MaxPoints принятых задач предмета): сначала пробуем готовый кеш таблицы результатов
+        // (0 запросов к Submissions при 50–100 одновременных студентах в очереди), при промахе — плоский запрос.
+        var studentIds = entries.Select(e => e.StudentId).Distinct().ToList();
+        var activeAchievements = studentIds.Count == 0 || profiles is null
             ? new Dictionary<Guid, ActiveAchievementDto>()
             : await profiles.GetActiveAchievementsAsync(studentIds, cancellationToken);
-        var allSubmissions = await db.Submissions
-            .Where(s => studentIds.Contains(s.StudentId)
-                        && s.Task.SubjectId == queueEvent.SubjectId)
-            // Последняя попытка (StudentId, TaskId) с детерминированным тай-брейком по Id,
-            // иначе при равных SubmittedAt в выборку попадают обе и баллы недетерминированы.
-            .Where(s => s.Id == db.Submissions
-                .Where(s2 => s2.StudentId == s.StudentId && s2.TaskId == s.TaskId)
-                .OrderByDescending(s2 => s2.SubmittedAt)
-                .ThenByDescending(s2 => s2.Id)
-                .Select(s2 => (int?)s2.Id)
-                .FirstOrDefault())
-            .Select(s => new { s.StudentId, s.TaskId, s.Status, s.SubmittedAt, s.Task.MaxPoints })
-            .ToListAsync(cancellationToken);
 
-        var pointsByStudent = allSubmissions
-            .GroupBy(s => s.StudentId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.GroupBy(s => s.TaskId)
-                      .Select(tg => tg.OrderByDescending(x => x.SubmittedAt).First())
-                      .Where(s => s.Status == SubmissionStatus.Accepted)
-                      .Sum(s => s.MaxPoints));
+        Dictionary<Guid, int>? pointsByStudent = null;
+        if (studentIds.Count == 0)
+        {
+            pointsByStudent = [];
+        }
+        else if (resultsCache?.GetResults(queueEvent.SubjectId) is { } cachedResults)
+        {
+            var cachedMap = cachedResults.UserResults.ToDictionary(r => r.StudentId, r => r.TotalPoints);
+            if (studentIds.All(cachedMap.ContainsKey))
+                pointsByStudent = studentIds.ToDictionary(id => id, id => cachedMap[id]);
+        }
+
+        if (pointsByStudent is null)
+        {
+            var allSubmissions = await db.Submissions
+                .AsNoTracking()
+                .Where(s => studentIds.Contains(s.StudentId)
+                            && s.Task.SubjectId == queueEvent.SubjectId)
+                .Select(s => new { s.Id, s.StudentId, s.TaskId, s.Status, s.SubmittedAt, s.Task.MaxPoints })
+                .ToListAsync(cancellationToken);
+
+            pointsByStudent = allSubmissions
+                .GroupBy(s => s.StudentId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.GroupBy(s => s.TaskId)
+                          .Select(tg => tg.OrderByDescending(x => x.SubmittedAt).ThenByDescending(x => x.Id).First())
+                          .Where(s => s.Status == SubmissionStatus.Accepted)
+                          .Sum(s => s.MaxPoints));
+        }
 
         var participants = entries
             .Select(e => new QueueParticipantDto(
@@ -248,6 +270,10 @@ public class QueueService(
         if (autoFillGroupIds.Count > 0)
             await TopUpAutoFillAsync(queueEvent.Id, autoFillGroupIds, cancellationToken);
 
+        detailsCache?.Invalidate(queueEvent.Id);
+        try { await queueNotifier.QueueListChangedAsync(cancellationToken); }
+        catch (Exception ex) { logger.LogWarning(ex, "Queue {EventId} created, but list notification failed.", queueEvent.Id); }
+
         return new QueueEventDto(queueEvent.Id, queueEvent.Name, queueEvent.EventDateTime, queueEvent.AllowSelfJoin);
     }
 
@@ -323,6 +349,8 @@ public class QueueService(
             await db.SaveChangesAsync(ct);
         }, cancellationToken);
 
+        detailsCache?.Invalidate(eventId);
+
         // QueueChanged — перечитать очередь (название, время); QueueSettingsChanged — уведомление о самозаписи,
         // только если она действительно поменялась. Уведомления не должны ронять уже сохранённую правку.
         try
@@ -369,7 +397,12 @@ public class QueueService(
         // QueueChanged — открытые списки и детали перечитают очередь и увидят отметку архива.
         if (archivedNow)
         {
-            try { await queueNotifier.QueueChangedAsync(eventId, cancellationToken); }
+            detailsCache?.Invalidate(eventId);
+            try
+            {
+                await queueNotifier.QueueChangedAsync(eventId, cancellationToken);
+                await queueNotifier.QueueListChangedAsync(cancellationToken);
+            }
             catch (Exception ex) { logger.LogWarning(ex, "Queue {EventId} archived, but notification failed.", eventId); }
         }
 
@@ -386,6 +419,10 @@ public class QueueService(
 
         db.QueueEvents.Remove(queueEvent);
         await db.SaveChangesAsync(cancellationToken);
+
+        detailsCache?.Invalidate(eventId);
+        try { await queueNotifier.QueueListChangedAsync(cancellationToken); }
+        catch (Exception ex) { logger.LogWarning(ex, "Queue {EventId} deleted, but list notification failed.", eventId); }
     }
 
     public async Task JoinAsync(int eventId, Guid studentId, CancellationToken cancellationToken = default)
@@ -449,6 +486,7 @@ public class QueueService(
             throw;
         }
 
+        detailsCache?.Invalidate(eventId);
         await NotifyBestEffortAsync(
             new QueueEntryUpdateDto(eventId, studentId, QueueEntryStatus.Waiting, null), cancellationToken);
     }
@@ -471,6 +509,7 @@ public class QueueService(
             db.QueueEntries.Remove(entry);
             await db.SaveChangesAsync(ct);
         }, cancellationToken);
+        detailsCache?.Invalidate(eventId);
         await NotifyBestEffortAsync(new QueueEntryUpdateDto(eventId, studentId, QueueEntryStatus.Finished, null), cancellationToken);
     }
 
@@ -516,22 +555,50 @@ public class QueueService(
     /// <summary>
     /// Баллы студентов по предметам: сумма MaxPoints задач, последняя попытка по которым принята
     /// (тай-брейк по Id — как в таблице результатов и GetDetailsAsync).
+    /// Сначала берёт готовые значения из IResultsCacheService; для отсутствующих предметов делает плоский запрос.
     /// </summary>
     private async Task<Dictionary<(Guid StudentId, int SubjectId), int>> AcceptedPointsAsync(
         List<Guid> studentIds, List<int> subjectIds, CancellationToken cancellationToken)
     {
-        var latest = await db.Submissions
-            .Where(s => studentIds.Contains(s.StudentId) && subjectIds.Contains(s.Task.SubjectId))
-            .Where(s => s.Id == db.Submissions
-                .Where(s2 => s2.StudentId == s.StudentId && s2.TaskId == s.TaskId)
-                .OrderByDescending(s2 => s2.SubmittedAt)
-                .ThenByDescending(s2 => s2.Id)
-                .Select(s2 => (int?)s2.Id)
-                .FirstOrDefault())
-            .Where(s => s.Status == SubmissionStatus.Accepted)
-            .Select(s => new { s.StudentId, s.Task.SubjectId, s.Task.MaxPoints })
+        var result = new Dictionary<(Guid StudentId, int SubjectId), int>();
+        if (studentIds.Count == 0 || subjectIds.Count == 0)
+            return result;
+
+        var missingSubjects = new List<int>();
+        foreach (var subjectId in subjectIds)
+        {
+            if (resultsCache?.GetResults(subjectId) is { } cached)
+            {
+                var map = cached.UserResults.ToDictionary(r => r.StudentId, r => r.TotalPoints);
+                if (studentIds.All(map.ContainsKey))
+                {
+                    foreach (var studentId in studentIds)
+                        result[(studentId, subjectId)] = map[studentId];
+                    continue;
+                }
+            }
+            missingSubjects.Add(subjectId);
+        }
+
+        if (missingSubjects.Count == 0)
+            return result;
+
+        var submissions = await db.Submissions
+            .AsNoTracking()
+            .Where(s => studentIds.Contains(s.StudentId) && missingSubjects.Contains(s.Task.SubjectId))
+            .Select(s => new { s.Id, s.StudentId, s.TaskId, s.Task.SubjectId, s.Status, s.SubmittedAt, s.Task.MaxPoints })
             .ToListAsync(cancellationToken);
-        return latest.GroupBy(s => (s.StudentId, s.SubjectId)).ToDictionary(g => g.Key, g => g.Sum(s => s.MaxPoints));
+
+        foreach (var group in submissions.GroupBy(s => (s.StudentId, s.SubjectId)))
+        {
+            result[group.Key] = group
+                .GroupBy(s => s.TaskId)
+                .Select(tg => tg.OrderByDescending(x => x.SubmittedAt).ThenByDescending(x => x.Id).First())
+                .Where(s => s.Status == SubmissionStatus.Accepted)
+                .Sum(s => s.MaxPoints);
+        }
+
+        return result;
     }
 
     public async Task SetLateRuleAsync(Guid adminId, int eventId, SetQueueLateRuleRequest request, CancellationToken cancellationToken = default)
@@ -554,6 +621,7 @@ public class QueueService(
             await db.SaveChangesAsync(ct);
         }, cancellationToken);
 
+        detailsCache?.Invalidate(eventId);
         try { await queueNotifier.QueueChangedAsync(eventId, cancellationToken); }
         catch (Exception ex) { logger.LogWarning(ex, "Late rule of queue {EventId} changed, but notification failed.", eventId); }
     }
@@ -579,6 +647,7 @@ public class QueueService(
             await db.SaveChangesAsync(ct);
         }, cancellationToken);
 
+        detailsCache?.Invalidate(eventId);
         await NotifyBestEffortAsync(new QueueEntryUpdateDto(eventId, entry.StudentId, entry.Status, null), cancellationToken);
     }
 
@@ -636,6 +705,7 @@ public class QueueService(
             db.QueueEntries.Entry(current).State = EntityState.Detached;
         }, cancellationToken);
 
+        detailsCache?.Invalidate(eventId);
         await NotifyBestEffortAsync(
             new QueueEntryUpdateDto(eventId, studentId, status,
                 status == QueueEntryStatus.Checking ? admin.FullName : null), cancellationToken);

@@ -22,6 +22,10 @@ public interface IForumService
         bool personalOnly = false, CancellationToken ct = default);
     Task<ForumFoldersDto> GetFoldersAsync(Guid userId, CancellationToken ct = default);
     Task<ForumTopicDto> OpenDirectAsync(Guid userId, OpenDirectChatRequest request, CancellationToken ct = default);
+    Task<ForumTopicDto> CreateGroupAsync(Guid userId, CreateGroupChatRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<ForumGroupMemberDto>> GetMembersAsync(Guid userId, int topicId, CancellationToken ct = default);
+    Task<IReadOnlyList<ForumGroupMemberDto>> AddMembersAsync(Guid userId, int topicId, AddGroupChatMembersRequest request, CancellationToken ct = default);
+    Task RemoveMemberAsync(Guid userId, int topicId, Guid memberId, CancellationToken ct = default);
     Task<ForumTopicDto> OpenSavedAsync(Guid userId, CancellationToken ct = default);
     Task<IReadOnlyList<ForumMentionCandidateDto>> GetContactsAsync(Guid userId, string? query, CancellationToken ct = default);
     Task<ForumPostDto> ForwardPostAsync(Guid userId, long postId, ForwardForumPostRequest request, CancellationToken ct = default);
@@ -207,6 +211,14 @@ public partial class ForumService(
         await db.ExecuteSerializableAsync(async token =>
         {
             topic = await access.RequireTopicAsync(viewer, topicId, token);
+            var isGroupOwner = topic.Kind == ForumTopicKind.Group && topic.AuthorId == viewer.UserId;
+            if (isGroupOwner && request.Title is not null &&
+                request.IsClosed is null && request.IsPinned is null && request.IsAnnouncement is null && !request.ChangeSubject)
+            {
+                topic.Title = request.Title.Trim();
+                await db.SaveChangesAsync(token);
+                return;
+            }
             RequireModerator(viewer, topic);
             if (request.ChangeSubject && request.SubjectId != topic.SubjectId)
             {
@@ -461,6 +473,172 @@ public partial class ForumService(
         return await TopicDtoAsync(viewer, topic, ct);
     }
 
+    private const int MaxGroupMembers = 50;
+
+    public async Task<ForumTopicDto> CreateGroupAsync(Guid userId, CreateGroupChatRequest request, CancellationToken ct = default)
+    {
+        var title = request.Title?.Trim() ?? "";
+        if (title.Length < 2 || title.Length > 100)
+            throw new ValidationException("Group chat title must be between 2 and 100 characters.");
+        var invitees = (request.MemberIds ?? []).Where(id => id != Guid.Empty && id != userId).Distinct().ToList();
+        if (invitees.Count == 0)
+            throw new ValidationException("Add at least one participant to the group chat.");
+        if (invitees.Count + 1 > MaxGroupMembers)
+            throw new ValidationException($"A group chat can have at most {MaxGroupMembers} participants.");
+
+        var viewer = await access.GetViewerAsync(userId, ct);
+        await EnsureNotBannedAsync(userId, ct);
+        await EnsureCanInviteAsync(viewer, invitees, ct);
+
+        ForumTopic topic = null!;
+        await db.ExecuteSerializableAsync(async token =>
+        {
+            var now = DateTime.UtcNow;
+            topic = new ForumTopic
+            {
+                Kind = ForumTopicKind.Group,
+                Title = title,
+                AuthorId = userId,
+                AuthorName = viewer.FullName,
+                CreatedAtUtc = now,
+                LastActivityAtUtc = now,
+            };
+            db.ForumTopics.Add(topic);
+            await db.SaveChangesAsync(token);
+            foreach (var member in invitees.Prepend(userId).Distinct())
+            {
+                db.ForumTopicMembers.Add(new ForumTopicMember { TopicId = topic.Id, UserId = member });
+                db.ForumSubscriptions.Add(new ForumSubscription { TopicId = topic.Id, UserId = member });
+            }
+            await db.SaveChangesAsync(token);
+        }, ct);
+
+        await PublishChatsAsync(topic, ct);
+        return await TopicDtoAsync(viewer, topic, ct);
+    }
+
+    public async Task<IReadOnlyList<ForumGroupMemberDto>> GetMembersAsync(Guid userId, int topicId, CancellationToken ct = default)
+    {
+        var viewer = await access.GetViewerAsync(userId, ct);
+        var topic = await access.RequireTopicAsync(viewer, topicId, ct);
+        if (topic.Kind != ForumTopicKind.Group)
+            throw new NotFoundException("Group chat not found.", "forum.topic_not_found");
+        return await LoadGroupMembersAsync(topic, ct);
+    }
+
+    public async Task<IReadOnlyList<ForumGroupMemberDto>> AddMembersAsync(Guid userId, int topicId, AddGroupChatMembersRequest request, CancellationToken ct = default)
+    {
+        var invitees = (request.MemberIds ?? []).Where(id => id != Guid.Empty && id != userId).Distinct().ToList();
+        if (invitees.Count == 0)
+            throw new ValidationException("Choose at least one person to add.");
+
+        var viewer = await access.GetViewerAsync(userId, ct);
+        var topic = await access.RequireTopicAsync(viewer, topicId, ct);
+        if (topic.Kind != ForumTopicKind.Group)
+            throw new NotFoundException("Group chat not found.", "forum.topic_not_found");
+        if (topic.AuthorId != userId)
+            throw new ForbiddenException("Only the group creator can add participants.", "forum.group_owner_required");
+
+        await EnsureNotBannedAsync(userId, ct);
+        await EnsureCanInviteAsync(viewer, invitees, ct);
+
+        await db.ExecuteSerializableAsync(async token =>
+        {
+            var existing = (await db.ForumTopicMembers.Where(m => m.TopicId == topicId).Select(m => m.UserId).ToListAsync(token)).ToHashSet();
+            var toAdd = invitees.Where(id => !existing.Contains(id)).ToList();
+            if (existing.Count + toAdd.Count > MaxGroupMembers)
+                throw new ValidationException($"A group chat can have at most {MaxGroupMembers} participants.");
+            var existingSubs = (await db.ForumSubscriptions.Where(s => s.TopicId == topicId && toAdd.Contains(s.UserId))
+                .Select(s => s.UserId).ToListAsync(token)).ToHashSet();
+            foreach (var id in toAdd)
+            {
+                db.ForumTopicMembers.Add(new ForumTopicMember { TopicId = topicId, UserId = id });
+                if (!existingSubs.Contains(id))
+                    db.ForumSubscriptions.Add(new ForumSubscription { TopicId = topicId, UserId = id });
+            }
+            await db.SaveChangesAsync(token);
+        }, ct);
+
+        await PublishAsync(new(topicId, ForumEventKinds.TopicChanged, null), ct);
+        await PublishChatsAsync(topic, ct);
+        return await LoadGroupMembersAsync(topic, ct);
+    }
+
+    public async Task RemoveMemberAsync(Guid userId, int topicId, Guid memberId, CancellationToken ct = default)
+    {
+        var viewer = await access.GetViewerAsync(userId, ct);
+        ForumTopic topic = null!;
+        List<Guid> notifyUsers = [];
+        await db.ExecuteSerializableAsync(async token =>
+        {
+            topic = await access.RequireTopicAsync(viewer, topicId, token);
+            if (topic.Kind != ForumTopicKind.Group)
+                throw new NotFoundException("Group chat not found.", "forum.topic_not_found");
+            if (memberId != userId && topic.AuthorId != userId)
+                throw new ForbiddenException("Only the group creator can remove other participants.", "forum.group_owner_required");
+
+            var members = await db.ForumTopicMembers.Where(m => m.TopicId == topicId).ToListAsync(token);
+            notifyUsers = members.Select(m => m.UserId).ToList();
+            var target = members.SingleOrDefault(m => m.UserId == memberId)
+                ?? throw new NotFoundException("Participant not found.", "forum.member_not_found");
+
+            db.ForumTopicMembers.Remove(target);
+            var sub = await db.ForumSubscriptions.SingleOrDefaultAsync(s => s.TopicId == topicId && s.UserId == memberId, token);
+            if (sub is not null) db.ForumSubscriptions.Remove(sub);
+
+            var remaining = members.Where(m => m.UserId != memberId).OrderBy(m => m.UserId).ToList();
+            if (remaining.Count == 0)
+            {
+                topic.IsDeleted = true;
+                topic.DeletedAtUtc = DateTime.UtcNow;
+                topic.DeletedById = userId;
+            }
+            else if (topic.AuthorId == memberId)
+            {
+                topic.AuthorId = remaining[0].UserId;
+            }
+            await db.SaveChangesAsync(token);
+        }, ct);
+
+        await PublishAsync(new(topicId, ForumEventKinds.TopicChanged, null), ct);
+        try { await forumNotifier.ChatsChangedAsync(notifyUsers, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Forum change committed, but chat list hint failed for topic {TopicId}.", topicId);
+        }
+    }
+
+    private async Task EnsureCanInviteAsync(ForumViewer viewer, IReadOnlyCollection<Guid> invitees, CancellationToken ct)
+    {
+        var accounts = await identity.GetProfileAccountsAsync(invitees, ct);
+        if (accounts.Count < invitees.Count)
+            throw new ForbiddenException("You cannot invite this person to a group chat.", "forum.direct_not_allowed");
+        if (viewer.IsAdmin) return;
+        var allowed = await AllowedContactsAsync(viewer, ct);
+        if (invitees.Any(id => !allowed.Contains(id)))
+            throw new ForbiddenException("You can only invite your teachers and groupmates.", "forum.direct_not_allowed");
+    }
+
+    private async Task<List<ForumGroupMemberDto>> LoadGroupMembersAsync(ForumTopic topic, CancellationToken ct)
+    {
+        var memberIds = await db.ForumTopicMembers.AsNoTracking()
+            .Where(m => m.TopicId == topic.Id)
+            .Select(m => m.UserId)
+            .ToListAsync(ct);
+        var accounts = await identity.GetProfileAccountsAsync(memberIds, ct);
+        return memberIds
+            .Where(accounts.ContainsKey)
+            .Select(id =>
+            {
+                var a = accounts[id];
+                return new ForumGroupMemberDto(id, a.FullName, a.GroupName, a.IsAdmin, topic.AuthorId == id);
+            })
+            .OrderByDescending(m => m.IsCreator)
+            .ThenByDescending(m => m.IsAdmin)
+            .ThenBy(m => m.FullName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<ForumMentionCandidateDto>> GetContactsAsync(Guid userId, string? query, CancellationToken ct = default)
     {
         var viewer = await access.GetViewerAsync(userId, ct);
@@ -641,6 +819,12 @@ public partial class ForumService(
         var peers = (await db.ForumTopicMembers.AsNoTracking().Where(m => directIds.Contains(m.TopicId) && m.UserId != me)
                 .Select(m => new { m.TopicId, m.UserId }).ToListAsync(ct))
             .GroupBy(m => m.TopicId).ToDictionary(g => g.Key, g => g.First().UserId);
+        var groupIds = topics.Where(t => t.Kind == ForumTopicKind.Group).Select(t => t.Id).ToList();
+        var memberCounts = groupIds.Count == 0
+            ? new Dictionary<int, int>()
+            : await db.ForumTopicMembers.AsNoTracking().Where(m => groupIds.Contains(m.TopicId))
+                .GroupBy(m => m.TopicId).Select(g => new { TopicId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.TopicId, x => x.Count, ct);
         var lastIds = await db.ForumPosts.AsNoTracking().Where(p => ids.Contains(p.TopicId) && !p.IsDeleted)
             .GroupBy(p => p.TopicId).Select(g => g.Max(p => p.Id)).ToListAsync(ct);
         var lasts = (await db.ForumPosts.AsNoTracking().Where(p => lastIds.Contains(p.Id))
@@ -669,7 +853,7 @@ public partial class ForumService(
             return new ForumTopicSummaryDto(t.Id, t.SubjectId,
                 t.SubjectId is int s ? subjectNames.GetValueOrDefault(s) : null, title, Author(t.AuthorId, t.AuthorName, authors),
                 t.CreatedAtUtc, t.LastActivityAtUtc, t.PostCount, unread.GetValueOrDefault(t.Id), t.IsPinned, t.IsClosed,
-                t.IsAnnouncement, t.Kind, peer, last);
+                t.IsAnnouncement, t.Kind, peer, last, memberCounts.GetValueOrDefault(t.Id));
         }).ToList();
     }
 
@@ -692,8 +876,9 @@ public partial class ForumService(
         var subscribed = await db.ForumSubscriptions.AnyAsync(s => s.TopicId == topic.Id && s.UserId == viewer.UserId, ct);
         var lastRead = await db.ForumTopicReads.Where(r => r.TopicId == topic.Id && r.UserId == viewer.UserId)
             .Select(r => r.LastReadPostId).FirstOrDefaultAsync(ct);
+        var canManageMembers = topic.Kind == ForumTopicKind.Group && topic.AuthorId == viewer.UserId;
         return new(summary, await PostDtosAsync(viewer, topic, pinned, ct),
-            new(blocked is null, moderator, subscribed, blocked, ban?.UntilUtc), lastRead);
+            new(blocked is null, moderator, subscribed, blocked, ban?.UntilUtc, canManageMembers), lastRead);
     }
 
     private async Task<List<ForumPostDto>> PostDtosAsync(ForumViewer viewer, ForumTopic topic, IReadOnlyList<ForumPost> posts,

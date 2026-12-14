@@ -50,6 +50,8 @@ public partial class QueueDetails : IAsyncDisposable
     // Очередь, которую показывает страница: маршрут /admin/queues/{id} переиспользует компонент при переходе A -> B.
     private int? _shownEvent;
     private string? _loadError;
+    private DotNetObjectReference<QueueDetails>? _resumeRef;
+    private int _resumeWatcherId;
 
     public enum ParticipantSort { Group, Points, JoinedAt }
 
@@ -65,6 +67,22 @@ public partial class QueueDetails : IAsyncDisposable
         await LoadAsync();
         await RestoreGroupsAsync();
         if (_details is not null && !_disposed)
+            await InitializeSignalRAsync();
+    }
+
+    [JSInvokable]
+    public async Task OnAppResumedAsync()
+    {
+        if (_disposed || _dialogOpen) return;
+        await LoadAsync();
+        if (_hub is null || _hub.State == HubConnectionState.Disconnected)
+            await InitializeSignalRAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        await LoadAsync();
+        if (_hub is null || _hub.State == HubConnectionState.Disconnected)
             await InitializeSignalRAsync();
     }
 
@@ -453,6 +471,15 @@ public partial class QueueDetails : IAsyncDisposable
     /// <summary>После перечитывания списка (уже в новом порядке) возвращаем прокрутку, бывшую до диалога.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && !_disposed)
+        {
+            try
+            {
+                _resumeRef = DotNetObjectReference.Create(this);
+                _resumeWatcherId = await JS.InvokeAsync<int>("fcPwa.watchResume", _resumeRef);
+            }
+            catch (JSException) { }
+        }
         if (_dialogOpen || _scrollToRestore is not double y)
             return;
         _scrollToRestore = null;
@@ -546,6 +573,14 @@ public partial class QueueDetails : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        if (_resumeWatcherId > 0)
+        {
+            try { await JS.InvokeVoidAsync("fcPwa.unwatchResume", _resumeWatcherId); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+            _resumeWatcherId = 0;
+        }
+        _resumeRef?.Dispose();
         await StopHubAsync(_shownEvent ?? EventId);
     }
 

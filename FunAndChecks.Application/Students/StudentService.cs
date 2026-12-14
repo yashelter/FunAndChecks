@@ -216,6 +216,7 @@ public class StudentService(
             return [];
 
         return await db.QueueEvents
+            .AsNoTracking()
             .InScope(includePast ? QueueListScope.All : QueueListScope.Current, DateTime.UtcNow)
             .Where(qe => qe.Participants.Any(p => p.StudentId == studentId))
             .OrderBy(qe => qe.EventDateTime)
@@ -231,6 +232,7 @@ public class StudentService(
 
         // Без includePast — только текущие (QueueVisibility): вручную архивированные сюда не попадают.
         return await db.QueueEvents
+            .AsNoTracking()
             .InScope(includePast ? QueueListScope.All : QueueListScope.Current, DateTime.UtcNow)
             .Where(qe => qe.Subject.GroupSubjects.Any(gs => gs.GroupId == groupId))
             .OrderBy(qe => qe.EventDateTime)
@@ -241,6 +243,7 @@ public class StudentService(
     private async Task<int?> GetGroupIdAsync(Guid studentId, CancellationToken cancellationToken)
     {
         var student = await db.Students
+            .AsNoTracking()
             .Where(s => s.Id == studentId)
             .Select(s => new { s.GroupId })
             .FirstOrDefaultAsync(cancellationToken)

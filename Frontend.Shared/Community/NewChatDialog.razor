@@ -1,18 +1,35 @@
 @inject ForumApi Api
 @inject ISnackbar Snackbar
 
-@* Новый чат: личный (поиск человека) или тема в разделе предмета — вторая вкладка только у преподавателей раздела. *@
+@* Новый чат: личный (1-на-1), приватный групповой (доступно всем) или тема в разделе предмета (для преподавателей). *@
 <Frontend.Shared.Profiles.ProfileDialog Title="@CommunityText.T("Новый чат", "New chat")" Close="Close" Busy="_busy">
     <ChildContent>
-        @if (Sections.Count > 0)
+        <div class="fc-segmented" role="tablist">
+            <button type="button" role="tab" aria-selected="@(_mode == ChatMode.Direct ? "true" : "false")" class="@(_mode == ChatMode.Direct ? "selected" : "")" @onclick="() => _mode = ChatMode.Direct">@CommunityText.T("Личный чат", "Private chat")</button>
+            <button type="button" role="tab" aria-selected="@(_mode == ChatMode.Group ? "true" : "false")" class="@(_mode == ChatMode.Group ? "selected" : "")" @onclick="() => _mode = ChatMode.Group">@CommunityText.T("Групповой чат", "Group chat")</button>
+            @if (Sections.Count > 0)
+            {
+                <button type="button" role="tab" aria-selected="@(_mode == ChatMode.Topic ? "true" : "false")" class="@(_mode == ChatMode.Topic ? "selected" : "")" @onclick="() => _mode = ChatMode.Topic">@CommunityText.T("Тема в разделе", "Topic in a section")</button>
+            }
+        </div>
+        @if (_mode is ChatMode.Direct or ChatMode.Group)
         {
-            <div class="fc-segmented" role="tablist">
-                <button type="button" role="tab" aria-selected="@(_topic ? "false" : "true")" class="@(_topic ? "" : "selected")" @onclick="() => _topic = false">@CommunityText.T("Личный чат", "Private chat")</button>
-                <button type="button" role="tab" aria-selected="@(_topic ? "true" : "false")" class="@(_topic ? "selected" : "")" @onclick="() => _topic = true">@CommunityText.T("Тема в разделе", "Topic in a section")</button>
-            </div>
-        }
-        @if (!_topic)
-        {
+            @if (_mode == ChatMode.Group)
+            {
+                <MudTextField T="string" @bind-Value="_groupTitle" Label="@CommunityText.T("Название чата", "Chat name")" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" Immediate="true" />
+                @if (_selected.Count > 0)
+                {
+                    <div class="fc-newchat-selected">
+                        @foreach (var person in _selected)
+                        {
+                            <span class="fc-newchat-chip" @key="person.UserId">
+                                <span>@person.FullName</span>
+                                <button type="button" @onclick="() => RemoveSelected(person.UserId)" aria-label="@CommunityText.T("Убрать", "Remove")">×</button>
+                            </span>
+                        }
+                    </div>
+                }
+            }
             <label class="fc-chats-search fc-newchat-search">
                 <MudIcon Icon="@Icons.Material.Outlined.Search" Size="Size.Small" />
                 <input type="search" @bind="_query" @bind:event="oninput" @bind:after="SearchAsync" aria-label="@CommunityText.T("Поиск человека", "Find a person")"
@@ -33,12 +50,14 @@
                         <div class="fc-newchat-group">@(group.Key ? CommunityText.T("Преподаватели", "Teachers") : CommunityText.T("Студенты", "Students"))</div>
                         @foreach (var person in group)
                         {
-                            <button type="button" class="fc-chats-row" @onclick="() => OpenAsync(person)" disabled="@_busy">
+                            var picked = _mode == ChatMode.Group && IsSelected(person.UserId);
+                            <button type="button" class="fc-chats-row @(picked ? "selected" : "")" @onclick="() => PersonClickedAsync(person)" disabled="@_busy">
                                 <UserAvatar UserId="person.UserId" Name="@person.FullName" Class="fc-chat-avatar-img fc-newchat-avatar" />
                                 <span class="fc-chats-row-main">
                                     <span class="fc-chats-row-top"><strong>@person.FullName</strong></span>
                                     <span class="fc-chats-row-bottom"><span class="fc-chats-preview">@(person.IsAdmin ? CommunityText.T("Преподаватель", "Teacher") : person.GroupName)</span></span>
                                 </span>
+                                @if (picked) { <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" Class="fc-newchat-check" /> }
                             </button>
                         }
                     }
@@ -46,7 +65,9 @@
             </div>
             @if (!IsAdmin)
             {
-                <p class="fc-muted fc-newchat-hint">@CommunityText.T("Написать можно преподавателям своих предметов и одногруппникам.", "You can write to your teachers and groupmates.")</p>
+                <p class="fc-muted fc-newchat-hint">@(_mode == ChatMode.Group
+                    ? CommunityText.T("Пригласить можно преподавателей своих предметов и одногруппников.", "You can invite your teachers and groupmates.")
+                    : CommunityText.T("Написать можно преподавателям своих предметов и одногруппникам.", "You can write to your teachers and groupmates."))</p>
             }
         }
         else
@@ -64,22 +85,50 @@
                           Placeholder="@CommunityText.T("Первое сообщение…", "The first message…")" />
         }
     </ChildContent>
+    <Actions>
+        @if (_mode == ChatMode.Group)
+        {
+            <MudButton OnClick="Close" Disabled="_busy">@CommunityText.T("Отмена", "Cancel")</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       Disabled="@(_busy || _selected.Count == 0 || string.IsNullOrWhiteSpace(_groupTitle) || _groupTitle.Trim().Length < 2)"
+                       OnClick="CreateGroupAsync">@CommunityText.T("Создать чат", "Create chat")</MudButton>
+        }
+    </Actions>
 </Frontend.Shared.Profiles.ProfileDialog>
 
 @code {
+    private enum ChatMode { Direct, Group, Topic }
+
     [Parameter] public bool IsAdmin { get; set; }
     [Parameter] public List<ForumSectionDto> Sections { get; set; } = [];
     [Parameter] public EventCallback Close { get; set; }
     [Parameter] public EventCallback<int> Opened { get; set; }
     private List<ForumMentionCandidateDto> _people = [];
-    private string? _query, _title, _section;
-    private bool _topic, _busy, _loading, _announcement, _pinned;
+    private readonly List<ForumMentionCandidateDto> _selected = [];
+    private string? _query, _title, _groupTitle, _section;
+    private ChatMode _mode = ChatMode.Direct;
+    private bool _busy, _loading, _announcement, _pinned;
     private CancellationTokenSource? _search;
 
     protected override async Task OnInitializedAsync()
     {
         if (Sections.Count == 1) _section = Sections[0].SubjectId?.ToString() ?? "general";
         if (!IsAdmin) await LoadAsync();
+    }
+
+    private bool IsSelected(Guid id) => _selected.Any(p => p.UserId == id);
+
+    private void RemoveSelected(Guid id) => _selected.RemoveAll(p => p.UserId == id);
+
+    private async Task PersonClickedAsync(ForumMentionCandidateDto person)
+    {
+        if (_mode == ChatMode.Direct)
+        {
+            await OpenAsync(person);
+            return;
+        }
+        if (IsSelected(person.UserId)) RemoveSelected(person.UserId);
+        else _selected.Add(person);
     }
 
     private async Task SearchAsync()
@@ -103,6 +152,29 @@
     {
         _busy = true;
         try { await Opened.InvokeAsync((await Api.OpenDirectAsync(person.UserId)).Topic.Id); }
+        catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task CreateGroupAsync()
+    {
+        var title = _groupTitle?.Trim() ?? "";
+        if (title.Length < 2)
+        {
+            Snackbar.Add(CommunityText.T("Название — от двух символов", "The name needs at least two characters"), Severity.Warning);
+            return;
+        }
+        if (_selected.Count == 0)
+        {
+            Snackbar.Add(CommunityText.T("Добавьте хотя бы одного участника", "Add at least one participant"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var topic = await Api.CreateGroupAsync(title, _selected.Select(p => p.UserId).ToList());
+            await Opened.InvokeAsync(topic.Topic.Id);
+        }
         catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
         finally { _busy = false; }
     }

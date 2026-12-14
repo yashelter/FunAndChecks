@@ -19,6 +19,7 @@ public sealed class CommunityRealtime : IAsyncDisposable
 
     public event Action<NotificationDto>? NotificationReceived;
     public event Action? SurveysChanged;
+    public event Action? SlotsVisibilityChanged;
 
     /// <summary>После переподключения события могли потеряться — подписчикам стоит перечитать данные.</summary>
     public event Action? Reconnected;
@@ -41,10 +42,12 @@ public sealed class CommunityRealtime : IAsyncDisposable
             .Build();
         hub.On<NotificationDto>("NotificationCreated", n => NotificationReceived?.Invoke(n));
         hub.On("SurveysChanged", () => SurveysChanged?.Invoke());
+        hub.On("SlotsVisibilityChanged", () => SlotsVisibilityChanged?.Invoke());
         hub.Reconnected += _ =>
         {
             Reconnected?.Invoke();
             SurveysChanged?.Invoke();
+            SlotsVisibilityChanged?.Invoke();
             return Task.CompletedTask;
         };
         _hub = hub;

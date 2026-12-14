@@ -2,4 +2,244 @@
 @layout StudentLayout
 @attribute [Authorize]
 @using Frontend.Shared.Profiles
-<AchievementCatalog />
+
+<PageTitle>@ProfileText.T("Достижения", "Achievements")</PageTitle>
+
+<div class="fc-page-heading fc-ach-heading">
+    <div>
+        <MudText Typo="Typo.h4">@ProfileText.T("Достижения", "Achievements")</MudText>
+        <MudText Class="fc-muted">@ProfileText.T("Общий список наград и их обладатели.", "Shared list of achievements and who earned them.")</MudText>
+    </div>
+</div>
+
+<section class="fc-panel fc-ach-toolbar">
+    <MudTextField T="string"
+                  Value="@_query"
+                  ValueChanged="QueryAsync"
+                  Immediate="true"
+                  DebounceInterval="300"
+                  Label="@ProfileText.T("Поиск достижений", "Search achievements")"
+                  Variant="Variant.Outlined"
+                  Margin="Margin.Dense"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Outlined.Search"
+                  MaxLength="200"
+                  Clearable="true"
+                  Class="fc-ach-search" />
+    <MudSelect T="string"
+               Value="@_sort"
+               ValueChanged="SortChangedAsync"
+               Label="@ProfileText.T("Сортировка", "Sort")"
+               Variant="Variant.Outlined"
+               Margin="Margin.Dense"
+               Dense="true"
+               Class="fc-ach-sort">
+        <MudSelectItem Value="@("popular")">@ProfileText.T("Сначала частые", "Most common")</MudSelectItem>
+        <MudSelectItem Value="@("rare")">@ProfileText.T("Сначала редкие", "Rarest first")</MudSelectItem>
+        <MudSelectItem Value="@("name")">@ProfileText.T("По алфавиту", "Alphabetical")</MudSelectItem>
+        <MudSelectItem Value="@("mine")">@ProfileText.T("Сначала мои", "Mine first")</MudSelectItem>
+    </MudSelect>
+    <span class="fc-muted fc-ach-total">@ProfileText.T("Всего:", "Total:") @_total</span>
+</section>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-4">
+        @_error
+        <MudButton OnClick="LoadAsync">@ProfileText.T("Повторить", "Retry")</MudButton>
+    </MudAlert>
+}
+@if (_loading)
+{
+    <div class="fc-loading"><MudProgressCircular Indeterminate="true" /></div>
+}
+else if (_items.Count == 0)
+{
+    <div class="fc-panel fc-profile-empty">@ProfileText.T("Достижения не найдены", "No achievements found")</div>
+}
+else
+{
+    <section class="fc-panel fc-ach-list" aria-label="@ProfileText.T("Список достижений", "Achievements list")">
+        @foreach (var item in _items)
+        {
+            var isExpanded = _expanded.Contains(item.Id);
+            var preview = item.PreviewRecipients;
+            var extraCount = preview is null ? 0 : Math.Max(0, item.RecipientCount - preview.Count);
+            <article class="fc-ach-item @(isExpanded ? "is-open" : "") @(item.IsActiveForMe ? "is-active" : "")" @key="item.Id">
+                <button type="button"
+                        class="fc-ach-row"
+                        aria-expanded="@isExpanded"
+                        @onclick="() => ToggleRowAsync(item.Id)">
+                    <ProfileMedia Media="item.Image"
+                                  Alt="@item.Name"
+                                  Class="@(item.HasEffects ? "fc-ach-badge fc-ach-badge-fx" : "fc-ach-badge")" />
+                    <span class="fc-ach-main">
+                        <span class="fc-ach-title-line">
+                            <strong class="fc-ach-name">@item.Name</strong>
+                            @if (item.IsActiveForMe)
+                            {
+                                <span class="fc-ach-tag fc-ach-tag-active">@ProfileText.T("Надето", "Active")</span>
+                            }
+                            else if (item.MyAwardId.HasValue)
+                            {
+                                <span class="fc-ach-tag fc-ach-tag-earned">@ProfileText.T("У вас", "Earned")</span>
+                            }
+                            @if (item.HasEffects)
+                            {
+                                <span class="fc-ach-tag fc-ach-tag-fx" title="@ProfileText.T("Есть визуальные эффекты", "Includes visual effects")">FX</span>
+                            }
+                        </span>
+                        @if (!string.IsNullOrWhiteSpace(item.Description))
+                        {
+                            <span class="fc-ach-desc">@item.Description</span>
+                        }
+                    </span>
+
+                    @if (preview is { Count: > 0 })
+                    {
+                        <span class="fc-ach-avatars" aria-hidden="true">
+                            <span class="fc-ach-avatar-stack">
+                                @foreach (var user in preview)
+                                {
+                                    <span class="fc-ach-stack-item" @key="user.UserId" title="@PreviewTitle(user)">
+                                        <UserAvatar UserId="user.UserId" Name="@user.FullName" Class="fc-ach-mini-avatar" />
+                                    </span>
+                                }
+                                @if (extraCount > 0)
+                                {
+                                    <span class="fc-ach-stack-more">+@extraCount</span>
+                                }
+                            </span>
+                        </span>
+                    }
+
+                    <span class="fc-ach-metric" title="@RarityTooltip(item.RecipientCount)">
+                        <strong>@FormatRecipientCount(item.RecipientCount)</strong>
+                        @if (_totalStudents > 0)
+                        {
+                            <small>@FormatRarity(item.RecipientCount)</small>
+                        }
+                    </span>
+                    <span class="fc-ach-chevron" aria-hidden="true">▾</span>
+                </button>
+
+                @if (isExpanded)
+                {
+                    var state = GetRecipientsState(item.Id);
+                    <div class="fc-ach-body">
+                        <div class="fc-ach-body-top">
+                            @if (!string.IsNullOrWhiteSpace(item.Description))
+                            {
+                                <p class="fc-ach-full-desc">@item.Description</p>
+                            }
+                            @if (item.MyAwardId.HasValue)
+                            {
+                                <MudButton Size="Size.Small"
+                                           Variant="@(item.IsActiveForMe ? Variant.Outlined : Variant.Filled)"
+                                           Color="Color.Primary"
+                                           Disabled="@(_togglingId == item.Id)"
+                                           OnClick="() => ToggleActiveAsync(item)"
+                                           Class="fc-ach-active-btn">
+                                    @(item.IsActiveForMe
+                                        ? ProfileText.T("Снять активное", "Stop wearing")
+                                        : ProfileText.T("Сделать активным", "Make active"))
+                                </MudButton>
+                            }
+                        </div>
+
+                        <div class="fc-ach-recipients">
+                            @if (state.Loading)
+                            {
+                                <div class="fc-ach-recipients-loading">
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                    <span>@ProfileText.T("Загружаем получателей…", "Loading recipients…")</span>
+                                </div>
+                            }
+                            else if (state.Error is not null)
+                            {
+                                <div class="fc-ach-recipients-error">
+                                    <span>@state.Error</span>
+                                    <MudButton Size="Size.Small" OnClick="() => LoadRecipientsAsync(item.Id, reset: true)">
+                                        @ProfileText.T("Повторить", "Retry")
+                                    </MudButton>
+                                </div>
+                            }
+                            else if (state.Items.Count == 0)
+                            {
+                                <p class="fc-ach-recipients-empty">@ProfileText.T("Пока никто не получил эту награду.", "Nobody has received this achievement yet.")</p>
+                            }
+                            else
+                            {
+                                var groups = GetGroupCounts(state.Items);
+                                var filtered = FilterByGroup(state.Items, state.SelectedGroup);
+                                <div class="fc-ach-recipients-head">
+                                    <span class="fc-ach-recipients-label">
+                                        @RecipientsHeading(state.TotalCount)
+                                    </span>
+                                    @if (groups.Count > 1)
+                                    {
+                                        <div class="fc-ach-group-filters" role="group" aria-label="@ProfileText.T("Фильтр по группе", "Filter by group")">
+                                            <button type="button"
+                                                    class="fc-ach-group-pill @(state.SelectedGroup is null ? "is-selected" : "")"
+                                                    @onclick="() => SelectGroup(item.Id, null)">
+                                                @ProfileText.T("Все", "All") (@state.Items.Count)
+                                            </button>
+                                            @foreach (var grp in groups)
+                                            {
+                                                <button type="button"
+                                                        class="fc-ach-group-pill @(state.SelectedGroup == grp.Name ? "is-selected" : "")"
+                                                        @onclick="() => SelectGroup(item.Id, grp.Name)">
+                                                    @grp.Name (@grp.Count)
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="fc-ach-recipient-chips">
+                                    @foreach (var user in filtered)
+                                    {
+                                        var isMe = _currentUserId.HasValue && user.UserId == _currentUserId.Value;
+                                        <a class="fc-ach-recipient-chip @(isMe ? "is-me" : "")"
+                                           href="@($"/student/profile/{user.UserId}")"
+                                           @key="user.UserId">
+                                            <UserAvatar UserId="user.UserId" Name="@user.FullName" Class="fc-ach-chip-avatar" />
+                                            <span class="fc-ach-recipient-name">@user.FullName</span>
+                                            <span class="fc-ach-recipient-group">@GroupLabel(user)</span>
+                                            @if (isMe)
+                                            {
+                                                <span class="fc-ach-recipient-me">· @ProfileText.T("вы", "you")</span>
+                                            }
+                                        </a>
+                                    }
+                                </div>
+
+                                @if (state.Items.Count < state.TotalCount)
+                                {
+                                    <div class="fc-ach-more-wrap">
+                                        <MudButton Size="Size.Small"
+                                                   Variant="Variant.Text"
+                                                   Disabled="state.LoadingMore"
+                                                   OnClick="() => LoadRecipientsAsync(item.Id, reset: false)">
+                                            @(state.LoadingMore
+                                                ? ProfileText.T("Загрузка…", "Loading…")
+                                                : ProfileText.T($"Показать ещё ({state.TotalCount - state.Items.Count})", $"Show more ({state.TotalCount - state.Items.Count})"))
+                                        </MudButton>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            </article>
+        }
+    </section>
+
+    @if (_total > PageSize)
+    {
+        <MudPagination Count="@((int)Math.Ceiling(_total / (double)PageSize))"
+                       Selected="_page"
+                       SelectedChanged="PageChangedAsync"
+                       Class="mt-4" />
+    }
+}

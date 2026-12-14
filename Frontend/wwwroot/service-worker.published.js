@@ -2,7 +2,8 @@
 self.importScripts('./service-worker-assets.js');
 
 const CACHE_PREFIX = 'funandchecks-cache-';
-const CACHE_NAME = CACHE_PREFIX + (self.assetsManifest?.version || 'v1');
+const CACHE_NAME = CACHE_PREFIX + ((self.assetsManifest && self.assetsManifest.version) || 'v1');
+const CACHE_BATCH_SIZE = 8;
 
 const ASSET_INCLUDE_PATTERNS = [
     /\.wasm$/,
@@ -88,7 +89,7 @@ function resolveNotificationUrl(rawUrl, origin) {
 }
 
 async function onInstall() {
-    const assets = Array.isArray(self.assetsManifest?.assets) ? self.assetsManifest.assets : [];
+    const assets = (self.assetsManifest && Array.isArray(self.assetsManifest.assets)) ? self.assetsManifest.assets : [];
     const assetsRequests = assets
         .filter((asset) => asset && shouldCacheAsset(asset.url))
         .map((asset) => {
@@ -99,13 +100,14 @@ async function onInstall() {
         });
 
     const cache = await caches.open(CACHE_NAME);
-    if (assetsRequests.length > 0) {
-        await cache.addAll(assetsRequests);
+    // Batch precaching so memory-constrained browsers (e.g. older iOS Safari) do not OOM on 80+ parallel fetches.
+    for (let i = 0; i < assetsRequests.length; i += CACHE_BATCH_SIZE) {
+        await cache.addAll(assetsRequests.slice(i, i + CACHE_BATCH_SIZE));
     }
 
     // Only skipWaiting automatically on first install when no active SW exists yet;
     // existing tabs receive the update banner and trigger SKIP_WAITING explicitly.
-    if (!self.registration?.active) {
+    if (!(self.registration && self.registration.active)) {
         await self.skipWaiting();
     }
 }
@@ -182,7 +184,8 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const targetUrl = resolveNotificationUrl(event.notification?.data?.url, self.location.origin);
+    const rawUrl = event.notification && event.notification.data ? event.notification.data.url : '/';
+    const targetUrl = resolveNotificationUrl(rawUrl, self.location.origin);
 
     event.waitUntil((async () => {
         const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

@@ -32,6 +32,10 @@ public class QueueNotifier(IHubContext<QueueHub> hubContext) : IQueueNotifier
         hubContext.Clients
             .Group(QueueHub.GroupName(update.EventId))
             .SendAsync("QueueSettingsChanged", update, cancellationToken);
+
+    /// <summary>Без данных в событии: клиенты сами перечитывают свой доступный список очередей.</summary>
+    public Task QueueListChangedAsync(CancellationToken cancellationToken = default) =>
+        hubContext.Clients.All.SendAsync("QueueListChanged", cancellationToken);
 }
 
 public class ResultsNotifier(IHubContext<ResultsHub> hubContext) : IResultsNotifier
@@ -59,6 +63,20 @@ public class UserNotifier(IHubContext<NotificationsHub> hubContext) : IUserNotif
 
     public Task SurveysChangedAsync(Guid userId, CancellationToken cancellationToken = default) =>
         hubContext.Clients.User(userId.ToString()).SendAsync("SurveysChanged", cancellationToken);
+
+    public Task SlotsVisibilityChangedAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default) =>
+        userIds.Count == 0
+            ? Task.CompletedTask
+            : hubContext.Clients.Users(userIds.Select(id => id.ToString()).ToList()).SendAsync("SlotsVisibilityChanged", cancellationToken);
+}
+
+public class SlotNotifier(IHubContext<SlotHub> hubContext) : ISlotNotifier
+{
+    public Task SessionChangedAsync(int sessionId, CancellationToken cancellationToken = default) =>
+        hubContext.Clients.Group(SlotHub.SessionGroup(sessionId)).SendAsync("SessionChanged", sessionId, cancellationToken);
+
+    public Task PoolChangedAsync(int poolId, CancellationToken cancellationToken = default) =>
+        hubContext.Clients.Group(SlotHub.PoolGroup(poolId)).SendAsync("PoolChanged", poolId, cancellationToken);
 }
 
 public class ForumNotifier(IHubContext<ForumHub> hubContext) : IForumNotifier

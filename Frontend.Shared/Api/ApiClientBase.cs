@@ -63,6 +63,13 @@ public abstract class ApiClientBase(HttpClient http, IStringLocalizer<AppStrings
             await response.EnsureSuccessAsync(Loc);
         }, ct);
 
+    protected Task PatchAsync(string url, object body, CancellationToken ct = default) =>
+        ExecuteAsync(async () =>
+        {
+            using var response = await Http.PatchAsJsonAsync(url, body, ct);
+            await response.EnsureSuccessAsync(Loc);
+        }, ct);
+
     protected Task DeleteAsync(string url, CancellationToken ct = default) =>
         ExecuteAsync(async () =>
         {

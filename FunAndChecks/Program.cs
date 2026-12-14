@@ -108,6 +108,7 @@ builder.Services.AddScoped<IQueueNotifier, QueueNotifier>();
 builder.Services.AddScoped<IResultsNotifier, ResultsNotifier>();
 builder.Services.AddScoped<IUserNotifier, UserNotifier>();
 builder.Services.AddScoped<IForumNotifier, ForumNotifier>();
+builder.Services.AddScoped<ISlotNotifier, SlotNotifier>();
 
 // Настройки JWT из appsettings (секция "Jwt")
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
@@ -502,6 +503,7 @@ app.MapHub<QueueHub>("/apiHub/queueHub");
 app.MapHub<ResultsHub>("/apiHub/resultsHub");
 app.MapHub<NotificationsHub>("/apiHub/notificationsHub");
 app.MapHub<ForumHub>("/apiHub/forumHub");
+app.MapHub<SlotHub>("/apiHub/slotHub");
 
 // Миграции и сидинг при старте (в тестовой среде БД готовит сам тест-хост).
 if (!app.Environment.IsEnvironment("Testing"))

@@ -17,7 +17,8 @@ public interface IAchievementService
     Task RemoveDraftMediaAsync(Guid adminId, Guid draftId, AchievementMediaSlot slot, CancellationToken ct = default);
     /// <summary>A picture of an achievement. Avatars are never served here.</summary>
     Task<MediaFileDto> GetPublicMediaAsync(Guid mediaId, bool poster, CancellationToken ct = default);
-    Task<AchievementPageDto> GetAsync(string? query, int page, int pageSize, bool includeArchived, CancellationToken ct = default);
+    Task<AchievementPageDto> GetAsync(string? query, int page, int pageSize, bool includeArchived,
+        string? sort = null, Guid? viewerId = null, int previewCount = 0, CancellationToken ct = default);
     Task<AchievementDto> GetByIdAsync(int id, CancellationToken ct = default);
     Task<AchievementRecipientPageDto> GetRecipientsAsync(int id, int page, int pageSize, CancellationToken ct = default);
     Task<AchievementDto> CreateAsync(Guid adminId, UpsertAchievementRequest request, CancellationToken ct = default);

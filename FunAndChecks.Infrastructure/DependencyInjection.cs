@@ -79,6 +79,7 @@ public static class DependencyInjection
         services.AddSingleton<IAttachmentUrlSigner, HmacAttachmentUrlSigner>();
         services.AddHostedService<AttachmentCleanupService>();
 
+        services.AddSingleton<IQueueDetailsCache>(_ => new QueueDetailsCacheService());
         services.AddSingleton<IResultsCacheService, ResultsCacheService>();
         services.AddMemoryCache();
         services.AddSingleton<IEmailThrottle, EmailThrottle>();

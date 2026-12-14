@@ -24,4 +24,10 @@ public class SubmissionsApi(HttpClient http, IStringLocalizer<AppStrings> loc) :
 
     public Task<List<SubmissionLogDto>> GetLogAsync(Guid studentId, int taskId, CancellationToken ct = default) =>
         GetAsync<List<SubmissionLogDto>>($"api/submissions/students/{studentId}/tasks/{taskId}", ct);
+
+    public Task<BatchSubmissionResultDto> CreateBatchAsync(BatchSubmissionRequest request, CancellationToken ct = default) =>
+        PostAsync<BatchSubmissionResultDto>("api/submissions/batch", request, ct);
+
+    public Task<BatchUndoSubmissionResultDto> UndoBatchAsync(BatchUndoSubmissionRequest request, CancellationToken ct = default) =>
+        PostAsync<BatchUndoSubmissionResultDto>("api/submissions/batch-undo", request, ct);
 }

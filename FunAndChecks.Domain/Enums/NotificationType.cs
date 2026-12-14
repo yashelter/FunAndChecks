@@ -9,4 +9,5 @@ public enum NotificationType
     SurveyAvailable = 4,
     VariantAssigned = 5,
     DirectMessage = 6,
+    SlotCalled = 7,
 }

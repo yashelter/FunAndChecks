@@ -26,16 +26,28 @@ public class ReviewerStatisticsService(IApplicationDbContext db) : IReviewerStat
             })
             .ToDictionaryAsync(a => a.AdminId, cancellationToken);
 
-        // Завершённые в очереди — разные студенты: один студент на двух сдачах или кругах считается один раз.
+        // Завершённые в очереди и по слотам — разные студенты: один студент на двух сдачах или кругах считается один раз.
         var finishedEntries = db.QueueEntries.Where(e => e.Status == QueueEntryStatus.Finished && e.FinishedByAdminId != null);
         if (subjectId is int queueSubject)
             finishedEntries = finishedEntries.Where(e => e.QueueEvent.SubjectId == queueSubject);
-        var finished = await finishedEntries
+        var queuePairs = await finishedEntries
             .Select(e => new { AdminId = e.FinishedByAdminId!.Value, e.StudentId })
             .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var finishedSlots = db.SlotBookings.Where(b => b.Status == SlotBookingStatus.Finished && b.FinishedByAdminId != null);
+        if (subjectId is int slotSubject)
+            finishedSlots = finishedSlots.Where(b => b.SlotPool.SubjectId == slotSubject);
+        var slotPairs = await finishedSlots
+            .Select(b => new { AdminId = b.FinishedByAdminId!.Value, b.StudentId })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var finished = queuePairs
+            .Concat(slotPairs)
+            .Distinct()
             .GroupBy(e => e.AdminId)
-            .Select(g => new { AdminId = g.Key, Students = g.Count() })
-            .ToDictionaryAsync(f => f.AdminId, f => f.Students, cancellationToken);
+            .ToDictionary(g => g.Key, g => g.Count());
 
         // Все проверяющие, и с нулями: видно, кто не проверял вовсе.
         var admins = await db.Admins.AsNoTracking()

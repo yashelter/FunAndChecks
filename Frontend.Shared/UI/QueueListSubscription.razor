@@ -38,14 +38,15 @@
                     options.AccessTokenProvider = async () => await Auth.GetTokenAsync())
                 .WithAutomaticReconnect()
                 .Build();
-            _hub.On<int>("QueueChanged", _ => Schedule());
-            _hub.On<object>("QueueSettingsChanged", _ => Schedule());
+            _hub.On<int>("QueueChanged", _ => Schedule(jitter: false));
+            _hub.On<object>("QueueSettingsChanged", _ => Schedule(jitter: false));
+            _hub.On("QueueListChanged", () => Schedule(jitter: true));
             // Подписки на группы теряются при переподключении: подписываемся заново и перечитываем пропущенное.
             _hub.Reconnected += async _ =>
             {
                 _subscribed.Clear();
                 await SubscribeAsync();
-                await Schedule();
+                await Schedule(jitter: true);
             };
             await _hub.StartAsync();
             await SubscribeAsync();
@@ -76,13 +77,13 @@
         finally { _lock.Release(); }
     }
 
-    private Task Schedule()
+    private Task Schedule(bool jitter = false)
     {
-        _ = InvokeAsync(ReloadDebouncedAsync);
+        _ = InvokeAsync(() => ReloadDebouncedAsync(jitter));
         return Task.CompletedTask;
     }
 
-    private async Task ReloadDebouncedAsync()
+    private async Task ReloadDebouncedAsync(bool jitter)
     {
         if (_disposed) return;
         if (_reloadScheduled) { _reloadPending = true; return; }
@@ -92,7 +93,8 @@
             do
             {
                 _reloadPending = false;
-                await Task.Delay(ReloadDelay);
+                var delay = jitter ? TimeSpan.FromMilliseconds(Random.Shared.Next(200, 650)) : ReloadDelay;
+                await Task.Delay(delay);
                 if (_disposed) return;
                 await OnChanged.InvokeAsync();
             }

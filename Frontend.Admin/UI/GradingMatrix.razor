@@ -1,0 +1,143 @@
+@namespace Frontend.Admin.UI
+@using Frontend.Shared.Models
+
+@if (Results is null || Results.TaskHeaders.Count == 0)
+{
+    <div class="fc-core-empty">
+        <MudText Class="fc-muted">@Loc["GradingMatrix_NoTasks"]</MudText>
+    </div>
+}
+else if (_groups.Count == 0)
+{
+    <div class="fc-core-empty">
+        <MudText Class="fc-muted">@Loc["Grading_NoStudents"]</MudText>
+    </div>
+}
+else
+{
+    <div class="fc-gm-bar">
+        <span class="fc-gm-hint">@Loc["GradingMatrix_Hint"]</span>
+        @if (_lastAppliedBatch.Count > 0)
+        {
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="_busy"
+                       StartIcon="@Icons.Material.Outlined.Undo" OnClick="UndoLastBatchAsync">
+                @Loc["GradingMatrix_UndoLast", _lastAppliedBatch.Count]
+            </MudButton>
+        }
+    </div>
+
+    <div class="fc-gm-host" @ref="_host">
+        @* Верхний синхронизированный горизонтальный скроллбар — удобно крутить задачи без прокрутки вниз. *@
+        <div class="fc-gm-hscroll" aria-hidden="true"><div></div></div>
+        <div class="fc-gm-scroll">
+            <table class="fc-gm-table" aria-label="@Loc["GradingMatrix_TableAria"]">
+                <thead>
+                    <tr>
+                        <th scope="col" class="fc-gm-col-name">@Loc["Results_ColName"]</th>
+                        <th scope="col" class="fc-gm-col-prog" title="@Loc["Grading_AcceptedTasks"]">@Loc["GradingMatrix_ColTotal"]</th>
+                        @for (int cIdx = 0; cIdx < Results.TaskHeaders.Count; cIdx++)
+                        {
+                            var task = Results.TaskHeaders[cIdx];
+                            <th scope="col" class="fc-gm-col-task" data-cidx="@cIdx" title="@($"{task.TaskName} ({task.MaxPoints})")">
+                                <span class="fc-gm-task-title">@task.TaskName</span>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @{
+                        int rowIndex = 0;
+                    }
+                    @foreach (var group in _groups)
+                    {
+                        <tr class="fc-gm-group-row" @key="@($"grp-{group.Key}")">
+                            <td class="fc-gm-group-cell" colspan="2">
+                                <span class="fc-gm-group-label">@group.Name · @group.Students.Count</span>
+                                @if (group.Restricted)
+                                {
+                                    <span class="fc-gm-group-lock">
+                                        <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" /> @Loc["Common_GradingRestricted"]
+                                    </span>
+                                }
+                            </td>
+                            <td class="fc-gm-group-fill" colspan="@Results.TaskHeaders.Count"></td>
+                        </tr>
+                        @foreach (var student in group.Students)
+                        {
+                            int currentRow = rowIndex++;
+                            bool restricted = IsRestricted(student);
+                            var rowDto = _rowsByStudent.GetValueOrDefault(student.Id);
+                            int accepted = rowDto?.Results.Values.Count(c => c.Status == SubmissionStatus.Accepted) ?? 0;
+                            string fullName = $"{student.LastName} {student.FirstName}";
+                            <tr class="fc-gm-student-row @(currentRow % 2 == 1 ? "is-zebra" : "") @(restricted ? "is-restricted" : "")"
+                                data-ridx="@currentRow"
+                                data-sid="@student.Id"
+                                data-restricted="@(restricted ? "1" : "0")"
+                                @key="student.Id">
+                                <td class="fc-gm-col-name">
+                                    @if (restricted)
+                                    {
+                                        <span class="fc-gm-student-text" title="@fullName">
+                                            <span class="fc-gm-fio" style="@QueueStyles.NameStyle(student.Color)">@fullName</span>
+                                            <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" Class="fc-gm-lock-icon" />
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="fc-gm-student-btn" title="@Loc["GradingMatrix_OpenStudentTitle", fullName]"
+                                                @onclick="() => OpenStudentAsync(student, null)">
+                                            <span class="fc-gm-fio" style="@QueueStyles.NameStyle(student.Color)">@fullName</span>
+                                        </button>
+                                    }
+                                </td>
+                                <td class="fc-gm-col-prog">
+                                    <strong>@accepted</strong><span class="fc-muted">/@Results.TaskHeaders.Count</span>
+                                </td>
+                                @for (int cIdx = 0; cIdx < Results.TaskHeaders.Count; cIdx++)
+                                {
+                                    var task = Results.TaskHeaders[cIdx];
+                                    ResultCellDto? cell = null;
+                                    rowDto?.Results.TryGetValue(task.TaskId, out cell);
+                                    <td class="fc-gm-task-td"
+                                        data-cidx="@cIdx"
+                                        data-tid="@task.TaskId"
+                                        title="@CellTitle(fullName, task.TaskName, cell)">
+                                        <span class="@CellClass(cell)" style="@CellStyle(cell)">@CellText(cell)</span>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="fc-grading-footer" aria-live="polite">
+        @Loc["Grading_Found", _totalStudents] · @Loc["GradingMatrix_FooterTasks", Results.TaskHeaders.Count]
+    </div>
+
+    @if (_selection.Count > 0)
+    {
+        <div class="fc-gm-actionbar" role="region" aria-label="@Loc["GradingMatrix_SelectionActions"]">
+            <span class="fc-gm-actionbar-count">@Loc["GradingMatrix_SelectedCount", _selection.Count]</span>
+            <div class="fc-gm-actionbar-buttons">
+                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" Disabled="_busy"
+                           StartIcon="@Icons.Material.Outlined.Check" OnClick="() => ApplyStatusAsync(SubmissionStatus.Accepted)">
+                    @Loc["GradingMatrix_Accept"]
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small" Disabled="_busy"
+                           StartIcon="@Icons.Material.Outlined.Close" OnClick="() => ApplyStatusAsync(SubmissionStatus.Rejected)">
+                    @Loc["GradingMatrix_Reject"]
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" Disabled="_busy"
+                           StartIcon="@Icons.Material.Outlined.Undo" OnClick="UndoSelectionAsync">
+                    @Loc["GradingMatrix_UndoSelection"]
+                </MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_busy" OnClick="ClearSelectionAsync">
+                    @Loc["Common_Cancel"]
+                </MudButton>
+            </div>
+        </div>
+    }
+}

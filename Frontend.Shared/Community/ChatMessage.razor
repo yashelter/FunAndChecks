@@ -134,8 +134,8 @@
     <Frontend.Shared.Profiles.ProfileDialog Title="@CommunityText.T("Жалоба на сообщение", "Report message")" Close="() => _reporting = false" Busy="_busy">
         <ChildContent>
             <MudTextField T="string" @bind-Value="_reason" Label="@CommunityText.T("Что не так?", "What is wrong?")" Lines="3" MaxLength="500" Variant="Variant.Outlined" Immediate="true" />
-            <p class="fc-muted">@(TopicKind == ForumTopicKind.Direct
-                ? CommunityText.T("Жалобу на личную переписку увидит только супер-админ.", "Only a super admin will see a report from a private chat.")
+            <p class="fc-muted">@(TopicKind is ForumTopicKind.Direct or ForumTopicKind.Group
+                ? CommunityText.T("Жалобу на личную или групповую переписку увидит только супер-админ.", "Only a super admin will see a report from a private or group chat.")
                 : CommunityText.T("Жалобу увидят преподаватели этого раздела.", "Teachers of this section will see the report."))</p>
         </ChildContent>
         <Actions><MudButton OnClick="() => _reporting = false">@CommunityText.T("Отмена", "Cancel")</MudButton>

@@ -9,7 +9,7 @@ namespace FunAndChecks.Infrastructure.Caching;
 /// Заполняется лениво при чтении и инвалидируется по событиям изменений —
 /// без фонового пересчёта по таймеру.
 /// </summary>
-public class ResultsCacheService : IResultsCacheService
+public class ResultsCacheService(IQueueDetailsCache? queueDetailsCache = null) : IResultsCacheService
 {
     /// <summary>
     /// Верхняя граница перестроений одного предмета за вызов: при непрерывном шторме
@@ -81,12 +81,14 @@ public class ResultsCacheService : IResultsCacheService
     {
         _generations.AddOrUpdate(subjectId, 1, static (_, current) => current + 1);
         _cache.TryRemove(subjectId, out _);
+        queueDetailsCache?.InvalidateBySubject(subjectId);
     }
 
     public void Clear()
     {
         foreach (var subjectId in _cache.Keys.Concat(_generations.Keys).Distinct().ToList())
             Invalidate(subjectId);
+        queueDetailsCache?.Clear();
     }
 
     private long Generation(int subjectId) => _generations.TryGetValue(subjectId, out var generation) ? generation : 0;

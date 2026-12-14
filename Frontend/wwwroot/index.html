@@ -16,13 +16,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;550;600;650;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/css/app.css" />
-    <link rel="stylesheet" href="/css/dashboard.css?v=nav-1" />
+    <link rel="stylesheet" href="/css/dashboard.css?v=nav-2" />
     <link rel="stylesheet" href="/Frontend.styles.css?v=color-wheel-1" />
-    <link rel="stylesheet" href="/_content/Frontend.Shared/dashboard-content.css?v=24" />
-    <link rel="stylesheet" href="/_content/Frontend.Shared/profiles.css?v=effects-2" />
+    <link rel="stylesheet" href="/_content/Frontend.Shared/dashboard-content.css?v=25" />
+    <link rel="stylesheet" href="/_content/Frontend.Shared/profiles.css?v=compact-1" />
     <link rel="stylesheet" href="/_content/Frontend.Shared/profile-navigation.css?v=2" />
-    <link rel="stylesheet" href="/_content/Frontend.Shared/community.css?v=16" />
-    <link rel="stylesheet" href="/_content/Frontend.Admin/admin-dashboard.css?v=ux-15" />
+    <link rel="stylesheet" href="/_content/Frontend.Shared/community.css?v=17" />
+    <link rel="stylesheet" href="/_content/Frontend.Admin/admin-dashboard.css?v=ux-16" />
     <link rel="stylesheet" href="/_content/Frontend.Admin/management-dashboard.css?v=ux-9" />
     <script>
         const preference = (() => { try { return localStorage.getItem('fc-theme'); } catch { return null; } })();
@@ -35,10 +35,10 @@
             let accent = null;
             try {
                 const cookie = document.cookie.split(';').map(s => s.trim()).find(s => s.startsWith('fc-accent='));
-                const candidate = decodeURIComponent(cookie?.slice('fc-accent='.length) || '').toLowerCase();
+                const candidate = decodeURIComponent((cookie ? cookie.slice('fc-accent='.length) : '') || '').toLowerCase();
                 if (/^#[0-9a-f]{6}$/.test(candidate)) accent = candidate;
-            } catch { }
-            accent ??= '#66e4c1';
+            } catch (e) { }
+            if (!accent) accent = '#66e4c1';
             if (isLightTheme && lightShades[accent]) accent = lightShades[accent];
             document.documentElement.style.setProperty('--fc-accent', accent);
         })();
@@ -53,7 +53,7 @@
         /* Экран загрузки в цветах темы: стили здесь, а не в dashboard.css — таблицы стилей подключаются скриптом
            и могут прийти позже, чем экран покажется. Цвета совпадают с токенами --fc-* в dashboard.css. */
         #app-loading {
-            position: fixed; inset: 0; display: flex; flex-direction: column;
+            position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; display: flex; flex-direction: column;
             align-items: center; justify-content: center; gap: 24px;
             background: #0b1220; color: #91a1b6; font-family: Inter, 'Segoe UI', Arial, sans-serif;
             --loading-line: #263449; --loading-track: #1d2b3e;
@@ -149,9 +149,35 @@
     <script src="js/pwa.js"></script>
     <script src="_content/Frontend.Shared/profile-navigation.js"></script>
     <script src="_content/Frontend.Shared/results-scroll.js?v=4"></script>
+    <script src="_content/Frontend.Admin/grading-matrix.js?v=1"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="_framework/blazor.webassembly.js" autostart="false"></script>
-    <script>Blazor.start({ applicationCulture: window.culturePreference.get() });</script>
+    <script>
+        (function () {
+            var culture = (window.culturePreference && typeof window.culturePreference.get === 'function')
+                ? window.culturePreference.get()
+                : 'ru-RU';
+            var startResult;
+            try {
+                startResult = Blazor.start({ applicationCulture: culture });
+            } catch (err) {
+                startResult = Promise.reject(err);
+            }
+            if (startResult && typeof startResult.catch === 'function') {
+                startResult.catch(function (err) {
+                    console.error('Blazor startup failed:', err);
+                    var ui = document.getElementById('blazor-error-ui');
+                    if (ui) ui.style.display = 'block';
+                    var label = document.getElementById('loading-label');
+                    if (label) {
+                        label.textContent = culture === 'ru-RU'
+                            ? 'Не удалось загрузить приложение. Обновите страницу.'
+                            : 'Failed to start the app. Please reload.';
+                    }
+                });
+            }
+        })();
+    </script>
     <script>
         window.downloadFileFromStream = async (fileName, contentStreamReference) => {
             const arrayBuffer = await contentStreamReference.arrayBuffer();

@@ -7,6 +7,7 @@
 <div class="fc-page-heading">
     <div><div class="fc-eyebrow">@Loc["AdminNav_Queues"]</div><MudText Typo="Typo.h4">@Loc["Queues_Title"]</MudText></div>
     <div class="fc-admin-queues-actions">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Refresh" Disabled="_loading" OnClick="RefreshAsync">@Loc["Queues_Refresh"]</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">@Loc["Management_CreateQueue"]</MudButton>
     </div>
 </div>
@@ -28,6 +29,14 @@
         if (_loading)
         {
             <div class="fc-panel fc-core-empty" role="status"><MudProgressCircular Color="Color.Primary" Indeterminate="true" /></div>
+        }
+        else if (_loadFailed && _queues.Count == 0)
+        {
+            <div class="fc-panel fc-core-empty">
+                <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Size="Size.Large" />
+                <MudText Class="fc-muted">@Loc["Queues_LoadFailed"]</MudText>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Refresh" OnClick="RefreshAsync">@Loc["Queues_Refresh"]</MudButton>
+            </div>
         }
         else if (_queues.Count == 0)
         {

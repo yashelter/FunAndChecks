@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
 using FluentAssertions;
+using Frontend.Shared.Models;
 using Frontend.Shared.Services;
 using Microsoft.JSInterop;
 using NSubstitute;
@@ -37,6 +39,51 @@ public class FrontendTokenRefresherTests
         (await sut.RefreshAsync()).Should().BeNull();
 
         storage.Local.Should().NotContainKey("refresh_token");
+    }
+
+    [Fact]
+    public async Task AuthHeaderHandler_RetriesGetOnce_AfterRefreshingOnUnauthorized()
+    {
+        var storage = new StorageJsRuntime();
+        storage.Local["access_token"] = "stale-access";
+        storage.Local["refresh_token"] = "valid-refresh";
+        var tokenStore = new TokenStore(storage);
+
+        var refreshFactory = Substitute.For<IHttpClientFactory>();
+        refreshFactory.CreateClient(Arg.Any<string>()).Returns(_ =>
+            new HttpClient(new DelegateHandler(_ =>
+                new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new AuthResponse("fresh-access", "fresh-refresh"))
+                }))
+            { BaseAddress = new Uri("https://localhost/") });
+
+        var calls = 0;
+        var seenAuth = new List<string?>();
+        var inner = new DelegateHandler(req =>
+        {
+            calls++;
+            seenAuth.Add(req.Headers.Authorization?.Parameter);
+            return new HttpResponseMessage(calls == 1 ? HttpStatusCode.Unauthorized : HttpStatusCode.OK);
+        });
+
+        var handler = new AuthHeaderHandler(tokenStore, new TokenRefresher(refreshFactory, tokenStore))
+        {
+            InnerHandler = inner
+        };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") };
+
+        var response = await client.GetAsync("api/me/queues");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        calls.Should().Be(2);
+        seenAuth.Should().Equal("stale-access", "fresh-access");
+    }
+
+    private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
     }
 
     private static IHttpClientFactory Factory(HttpStatusCode status)

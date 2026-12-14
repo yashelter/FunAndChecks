@@ -4,6 +4,8 @@
     let dotNetRef = null;
     let updateAvailable = false;
     let reloadOnControllerChange = false;
+    let resumeNextId = 1;
+    const resumeWatchers = new Map();
 
     function isPushSupported() {
         return typeof navigator !== 'undefined' &&
@@ -35,11 +37,21 @@
         return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
+    function getNotificationPermission() {
+        try {
+            return (typeof Notification !== 'undefined' && Notification && Notification.permission)
+                ? Notification.permission
+                : 'unsupported';
+        } catch (e) {
+            return 'unsupported';
+        }
+    }
+
     function serializeSubscription(sub) {
         if (!sub) return null;
         const json = typeof sub.toJSON === 'function' ? sub.toJSON() : null;
-        const p256dh = json?.keys?.p256dh || arrayBufferToBase64Url(sub.getKey?.('p256dh'));
-        const auth = json?.keys?.auth || arrayBufferToBase64Url(sub.getKey?.('auth'));
+        const p256dh = (json && json.keys && json.keys.p256dh) || arrayBufferToBase64Url(typeof sub.getKey === 'function' ? sub.getKey('p256dh') : null);
+        const auth = (json && json.keys && json.keys.auth) || arrayBufferToBase64Url(typeof sub.getKey === 'function' ? sub.getKey('auth') : null);
         if (!sub.endpoint || !p256dh || !auth) return null;
         return { endpoint: sub.endpoint, p256dh, auth };
     }
@@ -55,7 +67,7 @@
         if (!reg) return;
         registration = reg;
 
-        if (reg.waiting && navigator.serviceWorker?.controller) {
+        if (reg.waiting && navigator.serviceWorker && navigator.serviceWorker.controller) {
             notifyUpdateAvailable();
         }
 
@@ -64,7 +76,7 @@
                 const installing = reg.installing;
                 if (!installing || typeof installing.addEventListener !== 'function') return;
                 installing.addEventListener('statechange', () => {
-                    if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
+                    if (installing.state === 'installed' && navigator.serviceWorker && navigator.serviceWorker.controller) {
                         notifyUpdateAvailable();
                     }
                 });
@@ -107,7 +119,7 @@
         async init(ref) {
             dotNetRef = ref || null;
             const reg = await ensureRegistration();
-            if (reg?.waiting && navigator.serviceWorker?.controller) {
+            if (reg && reg.waiting && navigator.serviceWorker && navigator.serviceWorker.controller) {
                 updateAvailable = true;
             }
             return {
@@ -118,7 +130,7 @@
 
         async applyUpdate() {
             const reg = await ensureRegistration();
-            if (reg?.waiting) {
+            if (reg && reg.waiting) {
                 reloadOnControllerChange = true;
                 reg.waiting.postMessage({ type: 'SKIP_WAITING' });
                 return true;
@@ -141,18 +153,19 @@
                 return { supported: false, permission: 'unsupported', subscription: null };
             }
             const reg = await ensureRegistration();
+            const perm = getNotificationPermission();
             if (!reg || !reg.pushManager) {
-                return { supported: false, permission: Notification.permission, subscription: null };
+                return { supported: false, permission: perm, subscription: null };
             }
             try {
                 const sub = await reg.pushManager.getSubscription();
                 return {
                     supported: true,
-                    permission: Notification.permission,
+                    permission: perm,
                     subscription: serializeSubscription(sub)
                 };
-            } catch {
-                return { supported: true, permission: Notification.permission, subscription: null };
+            } catch (e) {
+                return { supported: true, permission: perm, subscription: null };
             }
         },
 
@@ -162,10 +175,10 @@
             }
             const reg = await ensureRegistration();
             if (!reg || !reg.pushManager) {
-                return { ok: false, permission: Notification.permission, subscription: null };
+                return { ok: false, permission: getNotificationPermission(), subscription: null };
             }
 
-            let permission = Notification.permission;
+            let permission = getNotificationPermission();
             if (permission === 'default') {
                 permission = await Notification.requestPermission();
             }
@@ -204,6 +217,39 @@
             const endpoint = sub.endpoint || null;
             await sub.unsubscribe();
             return { ok: true, endpoint };
+        },
+
+        watchResume(ref) {
+            if (!ref || typeof ref.invokeMethodAsync !== 'function' || typeof window === 'undefined' || typeof document === 'undefined') {
+                return 0;
+            }
+            const id = resumeNextId++;
+            let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+            const notify = () => {
+                ref.invokeMethodAsync('OnAppResumedAsync').catch(() => { });
+            };
+            const onVisibility = () => {
+                if (document.visibilityState === 'hidden') {
+                    hiddenAt = Date.now();
+                } else if (document.visibilityState === 'visible') {
+                    const awayMs = hiddenAt ? (Date.now() - hiddenAt) : 0;
+                    hiddenAt = 0;
+                    if (awayMs >= 3000) notify();
+                }
+            };
+            const onOnline = () => notify();
+            document.addEventListener('visibilitychange', onVisibility);
+            window.addEventListener('online', onOnline);
+            resumeWatchers.set(id, { onVisibility, onOnline });
+            return id;
+        },
+
+        unwatchResume(id) {
+            const entry = resumeWatchers.get(id);
+            if (!entry) return;
+            resumeWatchers.delete(id);
+            if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', entry.onVisibility);
+            if (typeof window !== 'undefined') window.removeEventListener('online', entry.onOnline);
         },
 
         _helpers: {

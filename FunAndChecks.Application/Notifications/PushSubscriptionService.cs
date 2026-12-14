@@ -171,6 +171,7 @@ public class PushSubscriptionService(
             NotificationType.SurveyAvailable => $"Доступен опрос «{subject}»",
             NotificationType.VariantAssigned => $"Преподаватель выдал вам вариант — {subject}",
             NotificationType.DirectMessage => $"Новое личное сообщение от {subject}",
+            NotificationType.SlotCalled => PrefixActor(n.ActorName, $"Вас вызвали на сдачу — {subject}"),
             _ => subject,
         };
 
@@ -183,6 +184,7 @@ public class PushSubscriptionService(
             NotificationType.SurveyAvailable => "Новый опрос",
             NotificationType.VariantAssigned => "Выдан вариант",
             NotificationType.DirectMessage => "Личное сообщение",
+            NotificationType.SlotCalled => "Вас вызвали!",
             _ => "FunAndChecks",
         };
 

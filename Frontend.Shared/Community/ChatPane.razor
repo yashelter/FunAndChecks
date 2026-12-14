@@ -22,18 +22,33 @@
                 }
             </div>
             <div class="fc-chat-header-actions">
-                @if (_topic.Topic.Kind == ForumTopicKind.Section)
+                @if (_topic.Topic.Kind is ForumTopicKind.Section or ForumTopicKind.Group)
                 {
                     <button type="button" class="fc-chat-icon" @onclick="ToggleSubscriptionAsync"
                             aria-label="@(_topic.Permissions.IsSubscribed ? CommunityText.T("Не присылать уведомления", "Mute notifications") : CommunityText.T("Присылать уведомления", "Notify me"))"
                             title="@(_topic.Permissions.IsSubscribed ? CommunityText.T("Уведомления включены", "Notifications on") : CommunityText.T("Уведомления выключены", "Notifications off"))">
                         <MudIcon Icon="@(_topic.Permissions.IsSubscribed ? Icons.Material.Outlined.NotificationsActive : Icons.Material.Outlined.NotificationsOff)" /></button>
                 }
+                @if (_topic.Topic.Kind == ForumTopicKind.Group)
+                {
+                    <button type="button" class="fc-chat-icon" @onclick="OpenMembersAsync"
+                            aria-label="@CommunityText.T("Участники чата", "Chat members")"
+                            title="@CommunityText.T("Участники чата", "Chat members")">
+                        <MudIcon Icon="@Icons.Material.Outlined.Group" /></button>
+                }
                 @if (_topic.Topic.Kind == ForumTopicKind.Direct && _topic.Topic.Peer?.UserId is Guid peer)
                 {
                     <ProfileLink UserId="peer" Class="fc-chat-icon"><MudIcon Icon="@Icons.Material.Outlined.Person" /></ProfileLink>
                 }
-                @if (_topic.Permissions.CanModerate)
+                @if (_topic.Topic.Kind == ForumTopicKind.Group && _topic.Permissions.CanManageMembers)
+                {
+                    <MudMenu Icon="@Icons.Material.Outlined.MoreVert" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="@CommunityText.T("Управление чатом", "Manage chat")">
+                        <MudMenuItem OnClick="StartRename" Icon="@Icons.Material.Outlined.Edit">@CommunityText.T("Переименовать", "Rename")</MudMenuItem>
+                        <MudMenuItem OnClick="OpenMembersAsync" Icon="@Icons.Material.Outlined.Group">@CommunityText.T("Участники", "Members")</MudMenuItem>
+                        <MudMenuItem OnClick="LeaveGroupAsync" Icon="@Icons.Material.Outlined.Logout" Class="fc-danger">@CommunityText.T("Покинуть чат", "Leave chat")</MudMenuItem>
+                    </MudMenu>
+                }
+                else if (_topic.Permissions.CanModerate)
                 {
                     var summary = _topic.Topic;
                     <MudMenu Icon="@Icons.Material.Outlined.MoreVert" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="@CommunityText.T("Управление чатом", "Manage chat")">
@@ -101,8 +116,8 @@
                 <ChatMessage @key="@($"{post.Id}-{post.EditedAtUtc?.Ticks}-{post.IsDeleted}-{post.IsPinned}-{string.Join(',', post.Reactions.Select(r => $"{r.ReactionId}:{r.Count}:{r.Mine}"))}")"
                              Post="post" ViewerId="ViewerId" IsAdmin="IsAdmin" TopicKind="_topic.Topic.Kind"
                              CanModerate="_topic.Permissions.CanModerate" CanReply="_topic.Permissions.CanReply" BasePath="@BasePath"
-                             ShowAuthor="@(_topic.Topic.Kind == ForumTopicKind.Section && (newDay || unreadStart || !SameSeries(previous, post)))" ShowAvatar="@(!SameSeries(post, next) || NewDay(post, next))"
-                             AvatarColumn="@(_topic.Topic.Kind == ForumTopicKind.Section)" Reactions="_reactions"
+                             ShowAuthor="@(_topic.Topic.Kind is ForumTopicKind.Section or ForumTopicKind.Group && (newDay || unreadStart || !SameSeries(previous, post)))" ShowAvatar="@(!SameSeries(post, next) || NewDay(post, next))"
+                             AvatarColumn="@(_topic.Topic.Kind is ForumTopicKind.Section or ForumTopicKind.Group)" Reactions="_reactions"
                              Reply="StartReply" JumpTo="JumpToAsync" WriteTo="WriteToAsync" Changed="RefreshAsync" />
             }
             @if (_lastPage < PageCount) { <div class="fc-chat-more"><button type="button" class="fc-text-button" @onclick="LoadNewerAsync">@CommunityText.T("Показать следующие", "Show later")</button></div> }
@@ -147,5 +162,71 @@
         </ChildContent>
         <Actions><MudButton OnClick="() => _moving = false">@CommunityText.T("Отмена", "Cancel")</MudButton>
             <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="MoveAsync">@CommunityText.T("Перенести", "Move")</MudButton></Actions>
+    </Frontend.Shared.Profiles.ProfileDialog>
+}
+@if (_membersOpen && _topic is not null)
+{
+    <Frontend.Shared.Profiles.ProfileDialog Title="@CommunityText.T("Участники чата", "Chat members")" Close="CloseMembers" Busy="_membersBusy">
+        <ChildContent>
+            @if (_membersLoading)
+            {
+                <div class="fc-chats-note"><MudProgressCircular Indeterminate="true" Size="Size.Small" /></div>
+            }
+            else
+            {
+                <div class="fc-chat-members-list">
+                    @foreach (var member in _members)
+                    {
+                        <div class="fc-chat-member-row" @key="member.UserId">
+                            <UserAvatar UserId="member.UserId" Name="@member.FullName" Class="fc-chat-avatar-img fc-newchat-avatar" />
+                            <span class="fc-chats-row-main">
+                                <span class="fc-chats-row-top"><strong>@member.FullName</strong></span>
+                                <span class="fc-chats-row-bottom">
+                                    <span class="fc-chats-preview">
+                                        @(member.IsCreator ? CommunityText.T("Создатель", "Creator") : member.IsAdmin ? CommunityText.T("Преподаватель", "Teacher") : member.GroupName ?? CommunityText.T("Студент", "Student"))
+                                    </span>
+                                </span>
+                            </span>
+                            @if (_topic.Permissions.CanManageMembers && member.UserId != ViewerId)
+                            {
+                                <button type="button" class="fc-chat-icon fc-danger" disabled="@_membersBusy"
+                                        @onclick="() => RemoveMemberAsync(member)"
+                                        aria-label="@CommunityText.T("Удалить из чата", "Remove from chat")"
+                                        title="@CommunityText.T("Удалить из чата", "Remove from chat")">
+                                    <MudIcon Icon="@Icons.Material.Outlined.PersonRemove" Size="Size.Small" />
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+                @if (_topic.Permissions.CanManageMembers)
+                {
+                    <MudDivider Class="my-3" />
+                    <label class="fc-chats-search fc-newchat-search">
+                        <MudIcon Icon="@Icons.Material.Outlined.PersonAdd" Size="Size.Small" />
+                        <input type="search" @bind="_memberQuery" @bind:event="oninput" @bind:after="SearchAddMembersAsync"
+                               aria-label="@CommunityText.T("Добавить участника", "Add participant")"
+                               placeholder="@CommunityText.T("Добавить участника…", "Add participant…")" />
+                    </label>
+                    <div class="fc-newchat-people">
+                        @foreach (var candidate in _memberCandidates.Where(c => !_members.Any(m => m.UserId == c.UserId)))
+                        {
+                            <button type="button" class="fc-chats-row" disabled="@_membersBusy" @onclick="() => AddMemberAsync(candidate)" @key="candidate.UserId">
+                                <UserAvatar UserId="candidate.UserId" Name="@candidate.FullName" Class="fc-chat-avatar-img fc-newchat-avatar" />
+                                <span class="fc-chats-row-main">
+                                    <span class="fc-chats-row-top"><strong>@candidate.FullName</strong></span>
+                                    <span class="fc-chats-row-bottom"><span class="fc-chats-preview">@(candidate.IsAdmin ? CommunityText.T("Преподаватель", "Teacher") : candidate.GroupName)</span></span>
+                                </span>
+                                <MudIcon Icon="@Icons.Material.Outlined.Add" Size="Size.Small" Class="fc-newchat-check" />
+                            </button>
+                        }
+                    </div>
+                }
+            }
+        </ChildContent>
+        <Actions>
+            <MudButton Color="Color.Error" Variant="Variant.Text" Disabled="_membersBusy" OnClick="LeaveGroupAsync">@CommunityText.T("Покинуть чат", "Leave chat")</MudButton>
+            <MudButton OnClick="CloseMembers" Disabled="_membersBusy">@CommunityText.T("Закрыть", "Close")</MudButton>
+        </Actions>
     </Frontend.Shared.Profiles.ProfileDialog>
 }

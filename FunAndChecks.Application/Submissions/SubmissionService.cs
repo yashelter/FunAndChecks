@@ -122,6 +122,217 @@ public class SubmissionService(
         return current;
     }
 
+    public async Task<BatchSubmissionResultDto> CreateBatchAsync(Guid adminId, BatchSubmissionRequest request, CancellationToken cancellationToken = default)
+    {
+        await new BatchSubmissionRequestValidator().ValidateAndThrowAsync(request, cancellationToken);
+        await accessService.EnsureSubjectAllowedAsync(adminId, request.SubjectId, cancellationToken);
+
+        // Повторы одной и той же ячейки сводим к последнему значению в запросе.
+        var deduped = new Dictionary<(Guid StudentId, int TaskId), BatchSubmissionItem>();
+        foreach (var item in request.Items)
+            deduped[(item.StudentId, item.TaskId)] = item;
+
+        var items = deduped.Values.ToList();
+        var taskIds = items.Select(i => i.TaskId).Distinct().ToList();
+        var studentIds = items.Select(i => i.StudentId).Distinct().ToList();
+
+        var applied = new List<BatchSubmissionAppliedItem>();
+        int skipped = 0;
+
+        await db.ExecuteSerializableAsync(async ct =>
+        {
+            applied.Clear();
+            skipped = 0;
+
+            var validTaskIds = await db.Tasks.AsNoTracking()
+                .Where(t => taskIds.Contains(t.Id) && t.SubjectId == request.SubjectId)
+                .Select(t => t.Id)
+                .ToListAsync(ct);
+            if (validTaskIds.Count != taskIds.Count)
+                throw new NotFoundException("One or more tasks were not found in this subject.");
+
+            var students = await db.Students.AsNoTracking()
+                .Where(s => studentIds.Contains(s.Id))
+                .Select(s => new { s.Id, s.GroupId })
+                .ToListAsync(ct);
+            if (students.Count != studentIds.Count)
+                throw new NotFoundException("One or more students were not found.");
+
+            var groupIds = students.Where(s => s.GroupId.HasValue).Select(s => s.GroupId!.Value).Distinct().ToList();
+            foreach (var groupId in groupIds)
+                await accessService.EnsureGroupAllowedAsync(adminId, groupId, ct);
+
+            var enrolledGroupIds = (await db.GroupSubjects.AsNoTracking()
+                .Where(gs => gs.SubjectId == request.SubjectId && groupIds.Contains(gs.GroupId))
+                .Select(gs => gs.GroupId)
+                .ToListAsync(ct)).ToHashSet();
+            foreach (var student in students)
+            {
+                if (student.GroupId is not int gid || !enrolledGroupIds.Contains(gid))
+                {
+                    throw new ConflictException(
+                        "Student is not enrolled in this subject.",
+                        "student.not_enrolled",
+                        new Dictionary<string, object?> { ["studentId"] = student.Id, ["subjectId"] = request.SubjectId });
+                }
+            }
+
+            var existing = await db.Submissions.AsNoTracking()
+                .Where(s => studentIds.Contains(s.StudentId) && taskIds.Contains(s.TaskId))
+                .OrderByDescending(s => s.SubmittedAt).ThenByDescending(s => s.Id)
+                .ToListAsync(ct);
+            var latestByKey = new Dictionary<(Guid StudentId, int TaskId), Submission>();
+            foreach (var sub in existing)
+                latestByKey.TryAdd((sub.StudentId, sub.TaskId), sub);
+
+            var now = DateTime.UtcNow;
+            foreach (var item in items)
+            {
+                latestByKey.TryGetValue((item.StudentId, item.TaskId), out var previous);
+                if (previous is not null && previous.Status == item.Status)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                var submission = new Submission
+                {
+                    StudentId = item.StudentId,
+                    TaskId = item.TaskId,
+                    Status = item.Status,
+                    Comment = item.Comment,
+                    AdminId = adminId,
+                    SubmittedAt = now,
+                };
+                if (audit?.Enabled == true)
+                    audit.SetPreviousSubmission(submission, previous);
+                db.Submissions.Add(submission);
+                applied.Add(new BatchSubmissionAppliedItem(item.StudentId, item.TaskId, item.Status));
+            }
+
+            if (applied.Count > 0)
+                await db.SaveChangesAsync(ct);
+        }, cancellationToken);
+
+        if (applied.Count > 0)
+        {
+            cache.Invalidate(request.SubjectId);
+
+            try
+            {
+                foreach (var item in applied)
+                {
+                    await resultsNotifier.ResultUpdatedAsync(
+                        request.SubjectId,
+                        new ResultUpdateDto(item.StudentId, item.TaskId, item.Status.ToString()),
+                        cancellationToken);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Batch submission committed, but results notification failed for subject {SubjectId}.", request.SubjectId);
+            }
+
+            if (surveys is not null)
+            {
+                foreach (var sid in applied.Select(a => a.StudentId).Distinct())
+                    await surveys.NotifySubmissionAsync(sid, request.SubjectId, cancellationToken);
+            }
+        }
+
+        return new BatchSubmissionResultDto(applied.Count, skipped, applied);
+    }
+
+    public async Task<BatchUndoSubmissionResultDto> UndoBatchAsync(Guid adminId, BatchUndoSubmissionRequest request, CancellationToken cancellationToken = default)
+    {
+        await new BatchUndoSubmissionRequestValidator().ValidateAndThrowAsync(request, cancellationToken);
+        await accessService.EnsureSubjectAllowedAsync(adminId, request.SubjectId, cancellationToken);
+
+        var keys = request.Items.Distinct().ToList();
+        var taskIds = keys.Select(k => k.TaskId).Distinct().ToList();
+        var studentIds = keys.Select(k => k.StudentId).Distinct().ToList();
+
+        var undone = new List<BatchUndoItemResult>();
+        int skipped = 0;
+
+        await db.ExecuteSerializableAsync(async ct =>
+        {
+            undone.Clear();
+            skipped = 0;
+
+            var validTaskIds = await db.Tasks.AsNoTracking()
+                .Where(t => taskIds.Contains(t.Id) && t.SubjectId == request.SubjectId)
+                .Select(t => t.Id)
+                .ToListAsync(ct);
+            if (validTaskIds.Count != taskIds.Count)
+                throw new NotFoundException("One or more tasks were not found in this subject.");
+
+            var students = await db.Students.AsNoTracking()
+                .Where(s => studentIds.Contains(s.Id))
+                .Select(s => new { s.Id, s.GroupId })
+                .ToListAsync(ct);
+            if (students.Count != studentIds.Count)
+                throw new NotFoundException("One or more students were not found.");
+
+            foreach (var groupId in students.Where(s => s.GroupId.HasValue).Select(s => s.GroupId!.Value).Distinct())
+                await accessService.EnsureGroupAllowedAsync(adminId, groupId, ct);
+
+            var allAttempts = await db.Submissions
+                .Where(s => studentIds.Contains(s.StudentId) && taskIds.Contains(s.TaskId))
+                .OrderByDescending(s => s.SubmittedAt).ThenByDescending(s => s.Id)
+                .ToListAsync(ct);
+
+            var byKey = allAttempts.GroupBy(s => (s.StudentId, s.TaskId))
+                .ToDictionary(g => g.Key, g => g.Take(2).ToList());
+            var cutoff = DateTime.UtcNow - UndoWindow;
+
+            foreach (var key in keys)
+            {
+                if (!byKey.TryGetValue((key.StudentId, key.TaskId), out var attempts) || attempts.Count == 0)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                var latest = attempts[0];
+                if (latest.AdminId != adminId || latest.SubmittedAt < cutoff)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                db.Submissions.Remove(latest);
+                var newStatus = attempts.Count > 1 ? attempts[1].Status : SubmissionStatus.NotSubmitted;
+                undone.Add(new BatchUndoItemResult(key.StudentId, key.TaskId, newStatus));
+            }
+
+            if (undone.Count > 0)
+                await db.SaveChangesAsync(ct);
+        }, cancellationToken);
+
+        if (undone.Count > 0)
+        {
+            cache.Invalidate(request.SubjectId);
+
+            try
+            {
+                foreach (var item in undone)
+                {
+                    await resultsNotifier.ResultUpdatedAsync(
+                        request.SubjectId,
+                        new ResultUpdateDto(item.StudentId, item.TaskId, item.NewStatus.ToString()),
+                        cancellationToken);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Batch undo committed, but results notification failed for subject {SubjectId}.", request.SubjectId);
+            }
+        }
+
+        return new BatchUndoSubmissionResultDto(undone.Count, skipped, undone);
+    }
+
     public async Task<Dictionary<int, List<SubmissionLogDto>>> GetSubjectLogsAsync(Guid adminId, Guid studentId, int subjectId,
         CancellationToken cancellationToken = default)
     {

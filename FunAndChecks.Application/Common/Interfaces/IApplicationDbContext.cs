@@ -57,6 +57,12 @@ public interface IApplicationDbContext
     DbSet<SurveyResponse> SurveyResponses { get; }
     DbSet<SurveyAnswer> SurveyAnswers { get; }
     DbSet<SurveyParticipation> SurveyParticipations { get; }
+    DbSet<SlotPool> SlotPools { get; }
+    DbSet<SlotPoolMember> SlotPoolMembers { get; }
+    DbSet<SlotPoolRequiredTask> SlotPoolRequiredTasks { get; }
+    DbSet<SlotSession> SlotSessions { get; }
+    DbSet<TimeSlot> TimeSlots { get; }
+    DbSet<SlotBooking> SlotBookings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

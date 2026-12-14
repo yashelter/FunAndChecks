@@ -7,9 +7,11 @@
 
     const closeButton = snack => snack.querySelector('.mud-snackbar-close-button');
 
+    const closestEl = (target, selector) => (target && typeof target.closest === 'function') ? target.closest(selector) : null;
+
     document.addEventListener('pointerdown', e => {
-        const snack = e.target.closest?.('.mud-snackbar');
-        if (!snack || e.button !== 0 || e.target.closest('button, a')) return;
+        const snack = closestEl(e.target, '.mud-snackbar');
+        if (!snack || e.button !== 0 || closestEl(e.target, 'button, a')) return;
         drag = { snack, id: e.pointerId, x: e.clientX, dx: 0 };
     }, { passive: true });
 
@@ -38,7 +40,7 @@
     document.addEventListener('pointercancel', end);
 
     window.addEventListener('click', e => {
-        if (Date.now() < suppressClickUntil && e.isTrusted && e.target.closest?.('.mud-snackbar')) {
+        if (Date.now() < suppressClickUntil && e.isTrusted && closestEl(e.target, '.mud-snackbar')) {
             e.preventDefault();
             e.stopPropagation();
         }

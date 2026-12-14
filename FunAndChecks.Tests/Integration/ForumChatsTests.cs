@@ -73,6 +73,66 @@ public class ForumChatsTests : IDisposable
     }
 
     [Fact]
+    public async Task StudentGroupChats_CreateManageAndStayPrivate()
+    {
+        var seed = await SeedAsync();
+        using var admin = Client(seed.AdminToken);
+        using var student = Client(seed.StudentToken);
+        using var mate = Client(seed.MateToken);
+        using var outsider = Client(seed.OutsiderToken);
+
+        // Студент не может добавить в свой групповой чат постороннего из чужой группы.
+        await ExpectCodeAsync(
+            await student.PostAsJsonAsync("/api/forum/groups", new CreateGroupChatRequest("Команда 1", [seed.OutsiderId])),
+            HttpStatusCode.Forbidden, "forum.direct_not_allowed");
+
+        // Студент создаёт групповой чат с одногруппником и преподавателем.
+        var createResp = await student.PostAsJsonAsync("/api/forum/groups",
+            new CreateGroupChatRequest("Курсовой проект", [seed.MateId, seed.AdminId]));
+        createResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var group = (await createResp.Content.ReadFromJsonAsync<ForumTopicDto>())!;
+        group.Topic.Kind.Should().Be(ForumTopicKind.Group);
+        group.Topic.Title.Should().Be("Курсовой проект");
+        group.Topic.MemberCount.Should().Be(3);
+        group.Permissions.CanManageMembers.Should().BeTrue();
+        group.Permissions.CanModerate.Should().BeFalse();
+
+        // Посторонний не видит чат; участники видят его в личных.
+        (await outsider.GetAsync($"/api/forum/topics/{group.Topic.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var mateView = (await mate.GetFromJsonAsync<ForumTopicDto>($"/api/forum/topics/{group.Topic.Id}"))!;
+        mateView.Permissions.CanManageMembers.Should().BeFalse();
+        (await PersonalAsync(mate)).Should().ContainSingle(t => t.Id == group.Topic.Id && t.MemberCount == 3);
+
+        // Создатель переименовывает чат, удаляет и снова добавляет участника.
+        var renamed = (await (await student.PatchAsJsonAsync($"/api/forum/topics/{group.Topic.Id}",
+            new UpdateForumTopicRequest(Title: "Лаба 5"))).Content.ReadFromJsonAsync<ForumTopicDto>())!;
+        renamed.Topic.Title.Should().Be("Лаба 5");
+
+        (await mate.DeleteAsync($"/api/forum/topics/{group.Topic.Id}/members/{seed.AdminId}"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await student.DeleteAsync($"/api/forum/topics/{group.Topic.Id}/members/{seed.AdminId}"))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await admin.GetAsync($"/api/forum/topics/{group.Topic.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var membersAfterAdd = (await (await student.PostAsJsonAsync($"/api/forum/topics/{group.Topic.Id}/members",
+            new AddGroupChatMembersRequest([seed.AdminId]))).Content.ReadFromJsonAsync<List<ForumGroupMemberDto>>())!;
+        membersAfterAdd.Should().HaveCount(3);
+
+        // Сообщение в групповом чате работает и уведомляет участников.
+        await PostAsync(mate, group.Topic.Id, new CreateForumPostRequest("Собираемся в 18:00", null, null));
+        (await student.GetFromJsonAsync<NotificationPageDto>("/api/me/notifications"))!.Items
+            .Should().Contain(n => n.Type == NotificationType.ForumReply && n.Subject == "Лаба 5");
+
+        // Создатель выходит — права переходят оставшемуся участнику.
+        (await student.DeleteAsync($"/api/forum/topics/{group.Topic.Id}/members/{seed.StudentId}"))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await student.GetAsync($"/api/forum/topics/{group.Topic.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var remainingMembers = (await mate.GetFromJsonAsync<List<ForumGroupMemberDto>>($"/api/forum/topics/{group.Topic.Id}/members"))!;
+        remainingMembers.Should().HaveCount(2);
+        remainingMembers.Should().ContainSingle(m => m.IsCreator);
+    }
+
+    [Fact]
     public async Task Saved_IsForTeachersOnly_AndKeepsForwardedMessages()
     {
         var seed = await SeedAsync();

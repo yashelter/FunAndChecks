@@ -1,0 +1,234 @@
+@inject SlotsApi Slots
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@SlotText.T("Добавить студентов в пул", "Add students to pool")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+        }
+        else
+        {
+            <MudTabs Elevation="0" Rounded="true" @bind-ActivePanelIndex="_tabIndex" Class="mb-3">
+                <MudTabPanel Text="@SlotText.T("Поиск и мультивыбор", "Search & multi-select")">
+                    <div class="fc-slots-picker-toolbar">
+                        <MudTextField @bind-Value="_search" Immediate="true" Clearable="true"
+                                      Placeholder="@SlotText.T("Поиск по фамилии, имени или группе...", "Search by name or group...")"
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" Class="fc-slots-picker-search" />
+                        <MudSelect T="int?" @bind-Value="_groupFilter" Clearable="true"
+                                   Placeholder="@SlotText.T("Все группы", "All groups")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="fc-slots-picker-group">
+                            @foreach (var g in Groups)
+                            {
+                                <MudSelectItem T="int?" Value="g.GroupId">@g.GroupName</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="ToggleSelectAllVisible"
+                                   Disabled="@(FilteredSelectableCount == 0)">
+                            @(AllVisibleSelected
+                                ? SlotText.T("Снять выделение", "Deselect shown")
+                                : SlotText.T($"Выбрать найденных ({FilteredSelectableCount})", $"Select shown ({FilteredSelectableCount})"))
+                        </MudButton>
+                    </div>
+
+                    @if (FilteredCandidates.Count == 0)
+                    {
+                        <div class="fc-slots-empty-inline">@SlotText.T("Подходящих студентов не найдено.", "No matching students found.")</div>
+                    }
+                    else
+                    {
+                        <div class="fc-slots-candidate-list">
+                            @foreach (var c in FilteredCandidates)
+                            {
+                                var isSelected = _selectedStudentIds.Contains(c.StudentId);
+                                <label class="fc-slots-candidate-row @(c.AlreadyInPool ? "is-in-pool" : isSelected ? "is-selected" : "")" @key="c.StudentId">
+                                    <MudCheckBox T="bool" Value="@(c.AlreadyInPool || isSelected)" Disabled="c.AlreadyInPool"
+                                                 ValueChanged="@(v => ToggleStudent(c.StudentId, v))" Dense="true" Color="Color.Primary" />
+                                    <div class="fc-slots-candidate-info">
+                                        <strong>@c.LastName @c.FirstName</strong>
+                                        <span class="fc-muted">@c.GroupName</span>
+                                    </div>
+                                    <div class="fc-slots-candidate-meta">
+                                        @if (c.AlreadyInPool)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@SlotText.T("Уже в пуле", "Already in pool")</MudChip>
+                                        }
+                                        else
+                                        {
+                                            <span class="fc-muted">@c.TotalPoints @SlotText.T("б.", "pts")</span>
+                                        }
+                                    </div>
+                                </label>
+                            }
+                        </div>
+                    }
+                </MudTabPanel>
+
+                <MudTabPanel Text="@SlotText.T("Целыми группами", "By groups")">
+                    @if (Groups.Count == 0)
+                    {
+                        <div class="fc-slots-empty-inline">@SlotText.T("К этому предмету пока не привязаны группы.", "No groups linked to this subject.")</div>
+                    }
+                    else
+                    {
+                        <div class="fc-slots-candidate-list">
+                            @foreach (var g in Groups)
+                            {
+                                var selected = _selectedGroupIds.Contains(g.GroupId);
+                                <label class="fc-slots-candidate-row @(selected ? "is-selected" : "")" @key="g.GroupId">
+                                    <MudCheckBox T="bool" Value="selected" ValueChanged="@(v => ToggleGroup(g.GroupId, v))" Dense="true" Color="Color.Primary" />
+                                    <div class="fc-slots-candidate-info">
+                                        <strong>@g.GroupName</strong>
+                                    </div>
+                                    <div class="fc-slots-candidate-meta">
+                                        <span class="fc-muted">
+                                            +@g.NewCount @SlotText.T("новых", "new") · @g.InPoolCount @SlotText.T("уже в пуле", "already in pool")
+                                        </span>
+                                    </div>
+                                </label>
+                            }
+                        </div>
+                    }
+                </MudTabPanel>
+
+                <MudTabPanel Text="@SlotText.T("По фильтру предмета", "By subject filter")">
+                    <div class="fc-slots-form">
+                        <MudNumericField T="double?" @bind-Value="_filterMinPoints" Min="0"
+                                         Label="@SlotText.T("Минимальные баллы по предмету (Σ)", "Minimum subject points (Σ)")"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                        <MudSwitch T="bool" @bind-Value="_filterRequireTasks" Color="Color.Primary"
+                                   Disabled="@(!HasRequiredTasks)"
+                                   Label="@SlotText.T("Только сдавшие обязательные задачи этого пула", "Only students who passed this pool's required tasks")" />
+                        <MudAlert Severity="Severity.Info" Dense="true">
+                            @SlotText.T($"Будет добавлено новых студентов: {FilterMatchedCount}", $"New students matching filter: {FilterMatchedCount}")
+                        </MudAlert>
+                    </div>
+                </MudTabPanel>
+            </MudTabs>
+        }
+    </DialogContent>
+    <DialogActions>
+        <div class="fc-slots-dialog-footer">
+            <span class="fc-muted">@SelectionSummary</span>
+            <div class="fc-row">
+                <MudButton OnClick="Cancel" Disabled="_saving">@SlotText.T("Отмена", "Cancel")</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitAsync" Disabled="@(_saving || CurrentActionCount == 0)">
+                    @SlotText.T($"Добавить ({CurrentActionCount})", $"Add ({CurrentActionCount})")
+                </MudButton>
+            </div>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int PoolId { get; set; }
+    [Parameter] public bool HasRequiredTasks { get; set; }
+
+    private List<SlotPoolCandidateDto> _candidates = [];
+    private bool _loading = true;
+    private bool _saving;
+    private int _tabIndex;
+
+    private string _search = "";
+    private int? _groupFilter;
+    private readonly HashSet<Guid> _selectedStudentIds = [];
+    private readonly HashSet<int> _selectedGroupIds = [];
+    private double? _filterMinPoints;
+    private bool _filterRequireTasks;
+
+    private record GroupSummary(int GroupId, string GroupName, int NewCount, int InPoolCount);
+
+    private List<GroupSummary> Groups => _candidates
+        .GroupBy(c => new { c.GroupId, c.GroupName })
+        .OrderBy(g => g.Key.GroupName, StringComparer.CurrentCultureIgnoreCase)
+        .Select(g => new GroupSummary(g.Key.GroupId, g.Key.GroupName, g.Count(c => !c.AlreadyInPool), g.Count(c => c.AlreadyInPool)))
+        .ToList();
+
+    private List<SlotPoolCandidateDto> FilteredCandidates => _candidates
+        .Where(c => !_groupFilter.HasValue || c.GroupId == _groupFilter.Value)
+        .Where(c => string.IsNullOrWhiteSpace(_search)
+                    || $"{c.LastName} {c.FirstName}".Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                    || c.GroupName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        .ToList();
+
+    private int FilteredSelectableCount => FilteredCandidates.Count(c => !c.AlreadyInPool);
+
+    private bool AllVisibleSelected => FilteredSelectableCount > 0 &&
+        FilteredCandidates.Where(c => !c.AlreadyInPool).All(c => _selectedStudentIds.Contains(c.StudentId));
+
+    private int FilterMatchedCount => (!_filterMinPoints.HasValue && !_filterRequireTasks)
+        ? 0
+        : _candidates.Count(c => !c.AlreadyInPool
+                                 && (!_filterMinPoints.HasValue || c.TotalPoints >= _filterMinPoints.Value)
+                                 && (!_filterRequireTasks || c.MeetsRequiredTasks));
+
+    private int CurrentActionCount => _tabIndex switch
+    {
+        0 => _selectedStudentIds.Count,
+        1 => Groups.Where(g => _selectedGroupIds.Contains(g.GroupId)).Sum(g => g.NewCount),
+        2 => FilterMatchedCount,
+        _ => 0,
+    };
+
+    private string SelectionSummary => _tabIndex switch
+    {
+        0 => SlotText.T($"Выбрано студентов: {_selectedStudentIds.Count}", $"Selected students: {_selectedStudentIds.Count}"),
+        1 => SlotText.T($"Выбрано групп: {_selectedGroupIds.Count}", $"Selected groups: {_selectedGroupIds.Count}"),
+        _ => SlotText.T($"Найдено по фильтру: {FilterMatchedCount}", $"Matched by filter: {FilterMatchedCount}"),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _candidates = await Slots.GetCandidatesAsync(PoolId); }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void ToggleStudent(Guid id, bool value)
+    {
+        if (value) _selectedStudentIds.Add(id);
+        else _selectedStudentIds.Remove(id);
+    }
+
+    private void ToggleSelectAllVisible()
+    {
+        var selectable = FilteredCandidates.Where(c => !c.AlreadyInPool).ToList();
+        var deselect = selectable.All(c => _selectedStudentIds.Contains(c.StudentId));
+        foreach (var c in selectable)
+        {
+            if (deselect) _selectedStudentIds.Remove(c.StudentId);
+            else _selectedStudentIds.Add(c.StudentId);
+        }
+    }
+
+    private void ToggleGroup(int groupId, bool value)
+    {
+        if (value) _selectedGroupIds.Add(groupId);
+        else _selectedGroupIds.Remove(groupId);
+    }
+
+    private async Task SubmitAsync()
+    {
+        _saving = true;
+        try
+        {
+            BulkAddSlotPoolMembersRequest request = _tabIndex switch
+            {
+                0 => new BulkAddSlotPoolMembersRequest(StudentIds: _selectedStudentIds.ToList()),
+                1 => new BulkAddSlotPoolMembersRequest(GroupIds: _selectedGroupIds.ToList()),
+                _ => new BulkAddSlotPoolMembersRequest(FilterMinPoints: _filterMinPoints, FilterRequirePoolTasks: _filterRequireTasks),
+            };
+            var result = await Slots.AddMembersAsync(PoolId, request);
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+        finally { _saving = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -126,18 +126,35 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
         _ => (512, 512)
     };
 
-    public async Task<AchievementPageDto> GetAsync(string? query, int page, int pageSize, bool includeArchived, CancellationToken ct = default)
+    public async Task<AchievementPageDto> GetAsync(string? query, int page, int pageSize, bool includeArchived,
+        string? sort = null, Guid? viewerId = null, int previewCount = 0, CancellationToken ct = default)
     {
         ProfileValidation.Page(page, pageSize);
+        int clampedPreview = Math.Clamp(previewCount, 0, 10);
         var definitions = db.AchievementDefinitions.AsNoTracking().Where(a => includeArchived || !a.IsArchived);
         var term = query?.Trim().ToLowerInvariant();
         if (!string.IsNullOrWhiteSpace(term))
             definitions = definitions.Where(a => a.Name.ToLower().Contains(term) || a.Description.ToLower().Contains(term));
         var count = await definitions.CountAsync(ct);
-        var entries = await definitions.OrderBy(a => a.IsArchived).ThenBy(a => a.Name).ThenBy(a => a.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        var items = await ToDtosAsync(entries, ct);
-        return new(items, count, page, pageSize);
+        IOrderedQueryable<AchievementDefinition> ordered = (sort?.Trim().ToLowerInvariant()) switch
+        {
+            "popular" => definitions.OrderBy(a => a.IsArchived)
+                .ThenByDescending(a => db.AchievementAwards.Count(aw => aw.AchievementId == a.Id && aw.RevokedAtUtc == null))
+                .ThenBy(a => a.Name).ThenBy(a => a.Id),
+            "rare" => definitions.OrderBy(a => a.IsArchived)
+                .ThenBy(a => db.AchievementAwards.Count(aw => aw.AchievementId == a.Id && aw.RevokedAtUtc == null))
+                .ThenBy(a => a.Name).ThenBy(a => a.Id),
+            "mine" when viewerId.HasValue => definitions.OrderBy(a => a.IsArchived)
+                .ThenByDescending(a => db.AchievementAwards.Any(aw => aw.AchievementId == a.Id && aw.UserId == viewerId.Value && aw.RevokedAtUtc == null))
+                .ThenByDescending(a => db.AchievementAwards.Count(aw => aw.AchievementId == a.Id && aw.RevokedAtUtc == null))
+                .ThenBy(a => a.Name).ThenBy(a => a.Id),
+            _ => definitions.OrderBy(a => a.IsArchived).ThenBy(a => a.Name).ThenBy(a => a.Id)
+        };
+        var entries = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var items = await ToDtosAsync(entries, viewerId, clampedPreview, ct);
+        int totalStudents = await db.Students.AsNoTracking()
+            .CountAsync(s => s.IsActive && !db.Admins.Any(a => a.Id == s.Id), ct);
+        return new(items, count, page, pageSize, totalStudents);
     }
 
     public async Task<AchievementDto> GetByIdAsync(int id, CancellationToken ct = default) =>
@@ -407,18 +424,81 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
         await db.AchievementDefinitions.SingleOrDefaultAsync(a => a.Id == id, ct) ??
             throw new NotFoundException("Achievement not found.", "achievement.not_found");
 
-    private async Task<List<AchievementDto>> ToDtosAsync(IReadOnlyList<AchievementDefinition> definitions, CancellationToken ct)
+    private async Task<List<AchievementDto>> ToDtosAsync(IReadOnlyList<AchievementDefinition> definitions, CancellationToken ct) =>
+        await ToDtosAsync(definitions, null, 0, ct);
+
+    private async Task<List<AchievementDto>> ToDtosAsync(IReadOnlyList<AchievementDefinition> definitions,
+        Guid? viewerId, int previewCount, CancellationToken ct)
     {
+        if (definitions.Count == 0) return [];
         var ids = definitions.Select(d => d.Id).ToArray();
         var images = await db.ProfileMediaAssets.AsNoTracking().Where(a => a.Slot == AchievementMediaSlot.Badge && a.AchievementDefinitionId.HasValue && ids.Contains(a.AchievementDefinitionId.Value))
             .Select(a => new { AchievementId = a.AchievementDefinitionId!.Value,
                 Image = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.PosterData.Length > 0) })
             .ToDictionaryAsync(a => a.AchievementId, a => a.Image, ct);
-        var counts = await db.AchievementAwards.AsNoTracking().Where(a => ids.Contains(a.AchievementId) && a.RevokedAtUtc == null)
-            .GroupBy(a => a.AchievementId).Select(g => new { Id = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Id, g => g.Count, ct);
-        return definitions.Select(d => new AchievementDto(d.Id, d.Name, d.Description, images.GetValueOrDefault(d.Id),
-            d.IsArchived, counts.GetValueOrDefault(d.Id), d.CreatedAtUtc, d.ActiveByDefault,
-            AchievementEffects.Parse(d.EffectsJson), d.CustomCss)).ToList();
+
+        Dictionary<int, int> counts;
+        Dictionary<int, IReadOnlyList<AchievementRecipientPreviewDto>>? previews = null;
+        if (previewCount > 0)
+        {
+            var awards = await db.AchievementAwards.AsNoTracking()
+                .Where(a => ids.Contains(a.AchievementId) && a.RevokedAtUtc == null)
+                .OrderByDescending(a => a.GrantedAtUtc).ThenByDescending(a => a.Id)
+                .Select(a => new { a.AchievementId, a.UserId })
+                .ToListAsync(ct);
+            var grouped = awards.GroupBy(a => a.AchievementId).ToList();
+            counts = grouped.ToDictionary(g => g.Key, g => g.Count());
+            var previewUserIdsByAchievement = grouped.ToDictionary(g => g.Key, g => g.Select(x => x.UserId).Distinct().Take(previewCount).ToList());
+            var accounts = await identity.GetProfileAccountsAsync(previewUserIdsByAchievement.Values.SelectMany(x => x), ct);
+            previews = previewUserIdsByAchievement.ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyList<AchievementRecipientPreviewDto>)pair.Value
+                    .Where(accounts.ContainsKey)
+                    .Select(uid =>
+                    {
+                        var acc = accounts[uid];
+                        return new AchievementRecipientPreviewDto(acc.UserId, acc.FullName, acc.GroupName, acc.IsAdmin);
+                    }).ToList());
+        }
+        else
+        {
+            counts = await db.AchievementAwards.AsNoTracking().Where(a => ids.Contains(a.AchievementId) && a.RevokedAtUtc == null)
+                .GroupBy(a => a.AchievementId).Select(g => new { Id = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Id, g => g.Count, ct);
+        }
+
+        Dictionary<int, int>? myAwards = null;
+        int? effectiveActiveAwardId = null;
+        if (viewerId.HasValue)
+        {
+            var viewerAwards = await db.AchievementAwards.AsNoTracking()
+                .Where(a => a.UserId == viewerId.Value && a.RevokedAtUtc == null)
+                .OrderByDescending(a => a.GrantedAtUtc).ThenByDescending(a => a.Id)
+                .Select(a => new { a.Id, a.AchievementId, a.Achievement.ActiveByDefault })
+                .ToListAsync(ct);
+            if (viewerAwards.Count > 0)
+            {
+                int? chosenAwardId = await db.UserProfiles.AsNoTracking()
+                    .Where(p => p.UserId == viewerId.Value)
+                    .Select(p => p.ActiveAwardId)
+                    .SingleOrDefaultAsync(ct);
+                effectiveActiveAwardId = viewerAwards.FirstOrDefault(a => a.Id == chosenAwardId)?.Id
+                    ?? viewerAwards.FirstOrDefault(a => a.ActiveByDefault)?.Id;
+                myAwards = viewerAwards.GroupBy(a => a.AchievementId).ToDictionary(g => g.Key, g => g.First().Id);
+            }
+        }
+
+        return definitions.Select(d =>
+        {
+            int? myAwardId = myAwards is not null && myAwards.TryGetValue(d.Id, out var aid) ? aid : null;
+            bool isActiveForMe = myAwardId.HasValue && myAwardId == effectiveActiveAwardId;
+            return new AchievementDto(d.Id, d.Name, d.Description, images.GetValueOrDefault(d.Id),
+                d.IsArchived, counts.GetValueOrDefault(d.Id), d.CreatedAtUtc, d.ActiveByDefault,
+                AchievementEffects.Parse(d.EffectsJson), d.CustomCss,
+                HasEffects: !string.IsNullOrWhiteSpace(d.CompiledCss),
+                MyAwardId: myAwardId,
+                IsActiveForMe: isActiveForMe,
+                PreviewRecipients: previews?.GetValueOrDefault(d.Id));
+        }).ToList();
     }
 
     private static ConflictException DuplicateAward() => new("This user already has the achievement.", "achievement.already_awarded");

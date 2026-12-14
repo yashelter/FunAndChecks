@@ -25,6 +25,7 @@ public partial class StudentGrading
     private List<SubjectDto> _subjects = [];
     // Список студентов предмета грузится один раз; поиск и фильтр по группе работают на клиенте.
     private List<StudentDetailsDto> _students = [];
+    private SubjectResultsDto? _results;
     private Dictionary<Guid, (int Accepted, int Rework)> _progress = [];
     private int _taskCount;
     private HashSet<int> _restrictedGroups = [];
@@ -36,6 +37,9 @@ public partial class StudentGrading
     private bool _reworkOnly;
     private bool _sortByProgress;
     private bool _descending;
+    private bool _tableMode;
+
+    private const string ViewModeKey = "fc-grading-view-mode";
 
     private int ReworkStudentCount => _students.Count(student => _progress.GetValueOrDefault(student.Id).Rework > 0);
 
@@ -146,6 +150,7 @@ public partial class StudentGrading
 
     protected override async Task OnInitializedAsync()
     {
+        await RestoreViewModeAsync();
         _canManageAccounts = (await PermissionReader.ReadAsync())?.Has(FunAndChecks.Domain.Constants.AdminPermissions.STUDENT_ACCOUNTS) == true;
         try
         {
@@ -157,6 +162,27 @@ public partial class StudentGrading
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
+    }
+
+    private async Task RestoreViewModeAsync()
+    {
+        try
+        {
+            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", ViewModeKey);
+            _tableMode = string.Equals(saved, "table", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JSException) { _tableMode = false; }
+    }
+
+    private async Task SetTableModeAsync(bool tableMode)
+    {
+        if (_tableMode == tableMode) return;
+        _tableMode = tableMode;
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", ViewModeKey, tableMode ? "table" : "list");
+        }
+        catch (JSException) { }
     }
 
     private async Task OnSubjectChangedAsync()
@@ -175,6 +201,7 @@ public partial class StudentGrading
         {
             ++_loadVersion;
             _students = [];
+            _results = null;
             return;
         }
         _loading = showSpinner;
@@ -195,6 +222,7 @@ public partial class StudentGrading
 
             _restrictedGroups = [.. restricted];
             _students = students.OrderBy(s => s.LastName).ThenBy(s => s.FirstName).ToList();
+            _results = results;
             _taskCount = results?.TaskHeaders.Count ?? 0;
             _progress = results?.UserResults.ToDictionary(r => r.StudentId, r => (
                 r.Results.Values.Count(c => c.Status == SubmissionStatus.Accepted),
@@ -212,7 +240,12 @@ public partial class StudentGrading
         }
     }
 
-    private async Task OpenAsync(StudentDetailsDto student)
+    private Task RefreshSilentlyAsync() => LoadStudentsAsync(showSpinner: false);
+
+    private Task OpenFromMatrixAsync((StudentDetailsDto Student, int? FocusTaskId) args) =>
+        OpenAsync(args.Student, args.FocusTaskId);
+
+    private async Task OpenAsync(StudentDetailsDto student, int? focusTaskId = null)
     {
         if (IsGroupRestricted(student))
             return;
@@ -231,6 +264,7 @@ public partial class StudentGrading
             { x => x.GroupName, student.GroupName },
             { x => x.EventId, (int?)null },
             { x => x.SubjectId, _subjectId.Value },
+            { x => x.FocusTaskId, focusTaskId },
             { x => x.StudentColor, student.Color },
             { x => x.OnColorApplied, EventCallback.Factory.Create<StudentColorUpdateDto>(this, UpdateStudentColor) },
         };

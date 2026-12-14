@@ -37,8 +37,11 @@ public partial class ChatPane : IAsyncDisposable
     private IJSObjectReference? _module;
     private DotNetObjectReference<ChatPane>? _self;
     private readonly CancellationTokenSource _life = new();
-    private string? _error, _title, _moveTarget;
-    private bool _renaming, _moving, _newPosts, _watching;
+    private string? _error, _title, _moveTarget, _memberQuery;
+    private bool _renaming, _moving, _newPosts, _watching, _membersOpen, _membersLoading, _membersBusy;
+    private List<ForumGroupMemberDto> _members = [];
+    private List<ForumMentionCandidateDto> _memberCandidates = [];
+    private CancellationTokenSource? _memberSearch;
     private int _firstPage = 1, _lastPage = 1, _total, _pinIndex = int.MaxValue;
     private long _readMark;
     private long? _loadedPost;
@@ -64,6 +67,7 @@ public partial class ChatPane : IAsyncDisposable
                 ForumTopicKind.Direct => topic.Peer is null ? CommunityText.T("Аккаунт удалён", "Account deleted")
                     : topic.Peer.IsAdmin ? CommunityText.T("Преподаватель · личный чат", "Teacher · private chat")
                     : CommunityText.T("Личный чат", "Private chat"),
+                ForumTopicKind.Group => CommunityText.T($"Групповой чат · {CommunityText.Members(topic.MemberCount)}", $"Group chat · {CommunityText.Members(topic.MemberCount)}"),
                 _ => $"{topic.SubjectName ?? CommunityText.T("Общее", "General")} · {CommunityText.Posts(topic.PostCount)}" +
                      (topic.IsAnnouncement ? CommunityText.T(" · объявления", " · announcements") : ""),
             };
@@ -369,6 +373,82 @@ public partial class ChatPane : IAsyncDisposable
         catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
     }
 
+    private async Task OpenMembersAsync()
+    {
+        _membersOpen = true;
+        _membersLoading = true;
+        _memberQuery = null;
+        _memberCandidates = [];
+        try
+        {
+            _members = await Api.MembersAsync(TopicId);
+            if (_topic?.Permissions.CanManageMembers == true && !IsAdmin)
+                _memberCandidates = await Api.ContactsAsync(null);
+        }
+        catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
+        finally { _membersLoading = false; }
+    }
+
+    private void CloseMembers() { _membersOpen = false; _memberSearch?.Cancel(); }
+
+    private async Task SearchAddMembersAsync()
+    {
+        _memberSearch?.Cancel();
+        var token = (_memberSearch = new CancellationTokenSource()).Token;
+        try { await Task.Delay(250, token); } catch (TaskCanceledException) { return; }
+        if (IsAdmin && (_memberQuery?.Trim().Length ?? 0) < 2) { _memberCandidates = []; return; }
+        try { _memberCandidates = await Api.ContactsAsync(_memberQuery, token); }
+        catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task AddMemberAsync(ForumMentionCandidateDto person)
+    {
+        _membersBusy = true;
+        try
+        {
+            _members = await Api.AddMembersAsync(TopicId, [person.UserId]);
+            await LoadTopicAsync();
+            await ListChanged.InvokeAsync();
+        }
+        catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
+        finally { _membersBusy = false; }
+    }
+
+    private async Task RemoveMemberAsync(ForumGroupMemberDto member)
+    {
+        _membersBusy = true;
+        try
+        {
+            await Api.RemoveMemberAsync(TopicId, member.UserId);
+            _members = _members.Where(m => m.UserId != member.UserId).ToList();
+            await LoadTopicAsync();
+            await ListChanged.InvokeAsync();
+        }
+        catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
+        finally { _membersBusy = false; }
+    }
+
+    private async Task LeaveGroupAsync()
+    {
+        if (_topic is null) return;
+        var ok = await Confirm.ConfirmAsync(
+            CommunityText.T("Покинуть чат?", "Leave chat?"),
+            CommunityText.T("Вы перестанете видеть сообщения этого группового чата.", "You will no longer see messages in this group chat."),
+            CommunityText.T("Покинуть", "Leave"));
+        if (!ok) return;
+        _membersBusy = true;
+        try
+        {
+            await Api.RemoveMemberAsync(TopicId, ViewerId);
+            _membersOpen = false;
+            await ListChanged.InvokeAsync();
+            Nav.NavigateTo($"{BasePath}/forum");
+        }
+        catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
+        finally { _membersBusy = false; }
+    }
+
     private bool SameSeries(ForumPostDto? first, ForumPostDto? second) =>
         first is not null && second is not null && first.Author.UserId == second.Author.UserId && first.Author.Name == second.Author.Name &&
         (second.CreatedAtUtc - first.CreatedAtUtc).Duration() < TimeSpan.FromMinutes(5);
@@ -393,6 +473,8 @@ public partial class ChatPane : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _life.Cancel();
+        _memberSearch?.Cancel();
+        _memberSearch?.Dispose();
         if (_module is not null)
         {
             try

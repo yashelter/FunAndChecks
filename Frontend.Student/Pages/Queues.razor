@@ -16,15 +16,26 @@
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Inventory2" Class="fc-queue-archived-chip">@Loc["Queue_ArchivedOn", _details.ArchivedAt!.Value.ToLocalTime().ToString("g")]</MudChip>
         }
     </div>
-    @if (_details is not null)
-    {
-        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="BackToList">@Loc["StudentQueues_Title"]</MudButton>
-    }
+    <div class="fc-row">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Refresh" Disabled="_loading" OnClick="RefreshAsync">@Loc["Queues_Refresh"]</MudButton>
+        @if (_details is not null)
+        {
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="BackToList">@Loc["StudentQueues_Title"]</MudButton>
+        }
+    </div>
 </div>
 
 @if (_loading)
 {
     <div class="fc-loading"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+}
+else if (_details is null && _loadFailed && _myEvents.Count == 0 && _availableEvents.Count == 0 && _archiveEvents.Count == 0)
+{
+    <div class="fc-panel fc-core-empty">
+        <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Size="Size.Large" />
+        <MudText Class="fc-muted">@Loc["Queues_LoadFailed"]</MudText>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Refresh" OnClick="RefreshAsync">@Loc["Queues_Refresh"]</MudButton>
+    </div>
 }
 else if (_details is not null)
 {

@@ -12,6 +12,12 @@ public interface ISubmissionService
     /// </summary>
     Task<SubmissionStatus> UndoLatestAsync(Guid adminId, Guid studentId, int taskId, CancellationToken cancellationToken = default);
 
+    /// <summary>Пакетное выставление статусов задач в рамках одного предмета (пропускает ячейки, где статус уже совпадает).</summary>
+    Task<BatchSubmissionResultDto> CreateBatchAsync(Guid adminId, BatchSubmissionRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Пакетная отмена своих свежих отметок по набору ячеек (чужие и старые пропускаются).</summary>
+    Task<BatchUndoSubmissionResultDto> UndoBatchAsync(Guid adminId, BatchUndoSubmissionRequest request, CancellationToken cancellationToken = default);
+
     /// <summary>История попыток сдачи задания студентом (старые — первыми).</summary>
     Task<List<SubmissionLogDto>> GetLogAsync(Guid adminId, Guid studentId, int taskId, CancellationToken cancellationToken = default);
 

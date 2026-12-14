@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 
 namespace Frontend.Shared.Services;
@@ -6,6 +7,8 @@ namespace Frontend.Shared.Services;
 /// <summary>
 /// Подставляет Bearer-токен в запросы к API. Если access-токен истёк (или вот-вот истечёт),
 /// заранее обновляет его по refresh-токену — бесшовно для пользователя.
+/// Если GET/HEAD-запрос всё же получил 401 (например, из-за сбитых часов телефона или пробуждения PWA),
+/// один раз обновляет токен и повторяет запрос.
 /// </summary>
 public class AuthHeaderHandler(TokenStore tokenStore, TokenRefresher refresher) : DelegatingHandler
 {
@@ -18,10 +21,41 @@ public class AuthHeaderHandler(TokenStore tokenStore, TokenRefresher refresher) 
 
         // Запросы к самому auth-эндпоинту не трогаем (вход/refresh/logout не требуют обновления).
         var isAuthRequest = request.RequestUri?.AbsolutePath.Contains("/api/auth/", StringComparison.OrdinalIgnoreCase) == true;
+        var refreshedProactively = false;
 
         if (!isAuthRequest && !string.IsNullOrEmpty(token) && IsExpiredOrSoon(token))
-            token = await refresher.RefreshAsync() ?? token;
+        {
+            var refreshed = await refresher.RefreshAsync();
+            if (!string.IsNullOrEmpty(refreshed))
+            {
+                token = refreshed;
+                refreshedProactively = true;
+            }
+        }
 
+        ApplyHeaders(request, token);
+
+        var response = await base.SendAsync(request, cancellationToken);
+        if (!isAuthRequest && !refreshedProactively &&
+            response.StatusCode == HttpStatusCode.Unauthorized &&
+            !string.IsNullOrEmpty(token) &&
+            IsSafeToRetry(request))
+        {
+            var refreshed = await refresher.RefreshAsync();
+            if (!string.IsNullOrEmpty(refreshed))
+            {
+                response.Dispose();
+                using var retry = CloneRequestWithoutBody(request);
+                ApplyHeaders(retry, refreshed);
+                return await base.SendAsync(retry, cancellationToken);
+            }
+        }
+
+        return response;
+    }
+
+    private static void ApplyHeaders(HttpRequestMessage request, string? token)
+    {
         if (!string.IsNullOrEmpty(token))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -29,8 +63,17 @@ public class AuthHeaderHandler(TokenStore tokenStore, TokenRefresher refresher) 
         // обработчики в собственном DI-scope, где scoped-сервис был бы пустым инстансом.
         request.Headers.AcceptLanguage.Clear();
         request.Headers.AcceptLanguage.ParseAdd(CurrentCultureName());
+    }
 
-        return await base.SendAsync(request, cancellationToken);
+    private static bool IsSafeToRetry(HttpRequestMessage request) =>
+        request.Content is null && (request.Method == HttpMethod.Get || request.Method == HttpMethod.Head);
+
+    private static HttpRequestMessage CloneRequestWithoutBody(HttpRequestMessage original)
+    {
+        var clone = new HttpRequestMessage(original.Method, original.RequestUri) { Version = original.Version };
+        foreach (var header in original.Headers)
+            clone.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        return clone;
     }
 
     private static string CurrentCultureName() =>

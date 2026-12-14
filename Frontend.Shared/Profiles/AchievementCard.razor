@@ -1,6 +1,9 @@
 @namespace Frontend.Shared.Profiles
-<MudTooltip Text="@Description" Placement="Placement.Top">
-    <button type="button" class="fc-profile-achievement @(Active ? "active" : "")" @onclick="Click" aria-label="@Name">
+<MudTooltip Text="@Description" Placement="Placement.Top" ShowOnFocus="false"
+            Disabled="@string.IsNullOrWhiteSpace(Description)" @bind-Visible="_tooltipVisible">
+    <button type="button" class="fc-profile-achievement @(Active ? "active" : "")"
+            @onpointerdown="HideTooltip" @onpointerleave="HideTooltip" @onblur="HideTooltip"
+            @onclick="HandleClickAsync" aria-label="@Name">
         @if (Active) { <span class="fc-profile-active-mark">@ProfileText.T("Активно", "Active")</span> }
         <ProfileMedia Media="Image" Alt="@Name" Class="fc-profile-badge-image" />
         <strong>@Name</strong>
@@ -14,4 +17,14 @@
     [Parameter] public MediaDto? Image { get; set; }
     [Parameter] public bool Active { get; set; }
     [Parameter] public EventCallback Click { get; set; }
+
+    private bool _tooltipVisible;
+
+    private void HideTooltip() => _tooltipVisible = false;
+
+    private async Task HandleClickAsync()
+    {
+        _tooltipVisible = false;
+        await Click.InvokeAsync();
+    }
 }

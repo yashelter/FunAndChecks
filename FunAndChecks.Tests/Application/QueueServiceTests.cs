@@ -50,6 +50,7 @@ public class QueueServiceTests : IDisposable
         details.Participants.Should().HaveCount(2);
         (await ctx.QueueEvents.Where(e => e.Id == created.Id).SelectMany(e => e.AutoFillGroups).Select(g => g.Id).ToListAsync())
             .Should().Equal(group.Id);
+        await _notifier.Received(2).QueueListChangedAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]

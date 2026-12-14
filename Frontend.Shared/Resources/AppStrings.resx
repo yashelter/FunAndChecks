@@ -183,6 +183,8 @@
   <!-- ==================== Admin Queues list ==================== -->
   <data name="Queues_Title" xml:space="preserve"><value>Queues</value></data>
   <data name="Queues_Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Queues_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Queues_LoadFailed" xml:space="preserve"><value>Could not load the queue list. Try refreshing.</value></data>
 
   <!-- ==================== Admin Management (admins) ==================== -->
   <data name="AdminMgmt_PageTitle" xml:space="preserve"><value>Administrators</value></data>
@@ -1118,4 +1120,30 @@
   <data name="AdminPermissions_AllScopes" xml:space="preserve"><value>All subjects and groups</value></data>
   <data name="AdminPermissions_RestrictAllScopes" xml:space="preserve"><value>Restrict all</value></data>
   <data name="AdminPermissions_AllowAllScopes" xml:space="preserve"><value>Allow all</value></data>
+  <data name="Grading_ViewMode" xml:space="preserve"><value>View mode</value></data>
+  <data name="Grading_ViewList" xml:space="preserve"><value>List</value></data>
+  <data name="Grading_ViewTable" xml:space="preserve"><value>Table</value></data>
+  <data name="GradingMatrix_NoTasks" xml:space="preserve"><value>This subject has no tasks yet.</value></data>
+  <data name="GradingMatrix_Hint" xml:space="preserve"><value>Drag with left mouse button to select a block of cells · Right-click or Alt+click opens task history</value></data>
+  <data name="GradingMatrix_UndoLast" xml:space="preserve"><value>Undo last ({0})</value></data>
+  <data name="GradingMatrix_TableAria" xml:space="preserve"><value>Task grading matrix</value></data>
+  <data name="GradingMatrix_ColTotal" xml:space="preserve"><value>Done</value></data>
+  <data name="GradingMatrix_OpenStudentTitle" xml:space="preserve"><value>Open {0}</value></data>
+  <data name="GradingMatrix_FooterTasks" xml:space="preserve"><value>Tasks: {0}</value></data>
+  <data name="GradingMatrix_SelectionActions" xml:space="preserve"><value>Actions for selected cells</value></data>
+  <data name="GradingMatrix_SelectedCount" xml:space="preserve"><value>Selected: {0}</value></data>
+  <data name="GradingMatrix_Accept" xml:space="preserve"><value>Accept</value></data>
+  <data name="GradingMatrix_Reject" xml:space="preserve"><value>Rework</value></data>
+  <data name="GradingMatrix_UndoSelection" xml:space="preserve"><value>Undo mine</value></data>
+  <data name="GradingMatrix_AllAlreadySet" xml:space="preserve"><value>All selected cells already have this status.</value></data>
+  <data name="GradingMatrix_Accepted" xml:space="preserve"><value>Accepted: {0}</value></data>
+  <data name="GradingMatrix_AcceptedWithSkipped" xml:space="preserve"><value>Accepted: {0} (skipped: {1})</value></data>
+  <data name="GradingMatrix_Rejected" xml:space="preserve"><value>Sent to rework: {0}</value></data>
+  <data name="GradingMatrix_RejectedWithSkipped" xml:space="preserve"><value>Sent to rework: {0} (skipped: {1})</value></data>
+  <data name="GradingMatrix_NothingToUndo" xml:space="preserve"><value>Nothing to undo (only your own marks from the last 10 minutes can be undone).</value></data>
+  <data name="GradingMatrix_Undone" xml:space="preserve"><value>Undone: {0}</value></data>
+  <data name="GradingMatrix_UndoneWithSkipped" xml:space="preserve"><value>Undone: {0} (skipped: {1})</value></data>
+  <data name="GradingMatrix_StatusAccepted" xml:space="preserve"><value>Accepted</value></data>
+  <data name="GradingMatrix_StatusRejected" xml:space="preserve"><value>Rework</value></data>
+  <data name="GradingMatrix_StatusNone" xml:space="preserve"><value>Not submitted</value></data>
 </root>

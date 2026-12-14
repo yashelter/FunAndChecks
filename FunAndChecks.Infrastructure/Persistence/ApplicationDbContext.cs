@@ -129,6 +129,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SurveyResponse> SurveyResponses => Set<SurveyResponse>();
     public DbSet<SurveyAnswer> SurveyAnswers => Set<SurveyAnswer>();
     public DbSet<SurveyParticipation> SurveyParticipations => Set<SurveyParticipation>();
+    public DbSet<SlotPool> SlotPools => Set<SlotPool>();
+    public DbSet<SlotPoolMember> SlotPoolMembers => Set<SlotPoolMember>();
+    public DbSet<SlotPoolRequiredTask> SlotPoolRequiredTasks => Set<SlotPoolRequiredTask>();
+    public DbSet<SlotSession> SlotSessions => Set<SlotSession>();
+    public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
+    public DbSet<SlotBooking> SlotBookings => Set<SlotBooking>();
 
     public async Task ExecuteSerializableAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default)
     {

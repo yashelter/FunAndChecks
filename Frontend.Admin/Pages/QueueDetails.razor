@@ -32,6 +32,7 @@ else if (_details is not null)
             }
         </div>
         <div class="fc-queue-heading-actions">
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Refresh" Disabled="_loading" OnClick="RefreshAsync">@Loc["Queues_Refresh"]</MudButton>
             @if (!_details.IsArchived)
             {
                 @* Пока идёт проверка, архивировать нельзя: сначала её завершают (сервер проверяет то же в транзакции). *@

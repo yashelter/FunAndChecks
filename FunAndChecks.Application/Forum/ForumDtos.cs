@@ -14,7 +14,8 @@ public record ForumSectionDto(int? SubjectId, string? SubjectName, int TopicCoun
 public record ForumTopicSummaryDto(int Id, int? SubjectId, string? SubjectName, string Title, ForumUserDto Author,
     DateTime CreatedAtUtc, DateTime LastActivityAtUtc, int PostCount, int UnreadCount,
     bool IsPinned, bool IsClosed, bool IsAnnouncement,
-    ForumTopicKind Kind = ForumTopicKind.Section, ForumUserDto? Peer = null, ForumLastPostDto? LastPost = null);
+    ForumTopicKind Kind = ForumTopicKind.Section, ForumUserDto? Peer = null, ForumLastPostDto? LastPost = null,
+    int MemberCount = 0);
 
 /// <summary>Последнее сообщение чата для превью в списке.</summary>
 public record ForumLastPostDto(long Id, string AuthorName, Guid? AuthorId, string Text, bool IsSticker, bool HasFiles, DateTime CreatedAtUtc);
@@ -26,7 +27,7 @@ public record ForumFoldersDto(int PersonalCount, int PersonalUnreadCount, IReadO
 public record ForumTopicPageDto(IReadOnlyList<ForumTopicSummaryDto> Items, int TotalCount, int Page, int PageSize);
 
 public record ForumPermissionsDto(bool CanReply, bool CanModerate, bool IsSubscribed, string? ReplyBlockedCode,
-    DateTime? BannedUntilUtc);
+    DateTime? BannedUntilUtc, bool CanManageMembers = false);
 
 public record ForumTopicDto(ForumTopicSummaryDto Topic, IReadOnlyList<ForumPostDto> PinnedPosts,
     ForumPermissionsDto Permissions, long LastReadPostId);
@@ -63,6 +64,12 @@ public record UpdateForumTopicRequest(string? Title = null, bool? IsClosed = nul
 public record CreateForumPostRequest(string? Body, long? ReplyToPostId, IReadOnlyList<Guid>? AttachmentIds, int? StickerId = null);
 
 public record OpenDirectChatRequest(Guid UserId);
+
+public record CreateGroupChatRequest(string? Title, IReadOnlyList<Guid>? MemberIds);
+
+public record AddGroupChatMembersRequest(IReadOnlyList<Guid>? MemberIds);
+
+public record ForumGroupMemberDto(Guid UserId, string FullName, string? GroupName, bool IsAdmin, bool IsCreator);
 
 /// <summary>Переслать сообщение в чат TopicId или, при ToSaved, в своё «Избранное».</summary>
 public record ForwardForumPostRequest(int? TopicId, bool ToSaved = false);

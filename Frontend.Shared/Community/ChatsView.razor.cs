@@ -213,7 +213,7 @@ public partial class ChatsView : IAsyncDisposable
     {
         if (chat.LastPost is not { } last) return CommunityText.T("Нет сообщений", "No messages");
         var who = last.AuthorId == _viewerId ? CommunityText.T("Вы: ", "You: ")
-            : chat.Kind == ForumTopicKind.Section ? $"{FirstName(last.AuthorName)}: " : "";
+            : chat.Kind is ForumTopicKind.Section or ForumTopicKind.Group ? $"{FirstName(last.AuthorName)}: " : "";
         var text = last.IsSticker ? CommunityText.T("Стикер", "Sticker")
             : !string.IsNullOrWhiteSpace(last.Text) ? ForumMarkdown.ToPlainText(last.Text, 90)
             : last.HasFiles ? CommunityText.T("📎 Файл", "📎 File") : "";

@@ -5,7 +5,7 @@
             let stored = null;
             try { stored = localStorage.getItem('culture_preference'); } catch { }
             if (stored === 'en-US' || stored === 'ru-RU') return stored;
-            const languages = navigator.languages?.length ? navigator.languages : [navigator.language || 'en-US'];
+            const languages = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'en-US'];
             const supported = languages.map(language => String(language).toLowerCase().split('-')[0])
                 .find(language => language === 'ru' || language === 'en');
             const selected = supported === 'ru' ? 'ru-RU' : 'en-US';
@@ -25,9 +25,11 @@
     window.dashboardCaptions = {
         async get(culture) {
             if (selected.has(culture)) return selected.get(culture);
-            resource ??= fetch('/loading/captions.json')
-                .then(response => response.ok ? response.json() : {})
-                .catch(() => ({}));
+            if (!resource) {
+                resource = fetch('/loading/captions.json')
+                    .then(response => response.ok ? response.json() : {})
+                    .catch(() => ({}));
+            }
             const captions = await resource;
             const candidates = (Array.isArray(captions[culture]) ? captions[culture] : [])
                 .filter(value => typeof value === 'string' && value.trim().length > 0);

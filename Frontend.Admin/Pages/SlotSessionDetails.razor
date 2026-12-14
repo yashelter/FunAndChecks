@@ -1,0 +1,290 @@
+@page "/admin/slots/sessions/{SessionId:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = Roles.Admin)]
+@implements IAsyncDisposable
+@using Microsoft.AspNetCore.SignalR.Client
+
+<PageTitle>@(_session?.Name ?? SlotText.T("Событие по слотам", "Slot session"))</PageTitle>
+
+@if (_loading)
+{
+    <div class="fc-panel fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+}
+else if (_session is null)
+{
+    <MudAlert Severity="Severity.Error">@SlotText.T("Не удалось загрузить событие.", "Could not load session.")</MudAlert>
+}
+else
+{
+    <div class="fc-page-heading">
+        <div>
+            <div class="fc-core-back">
+                <MudLink Href="@($"/admin/slots/pools/{_session.SlotPoolId}")"><MudIcon Icon="@Icons.Material.Outlined.ArrowBack" Size="Size.Small" />@_session.PoolName</MudLink>
+            </div>
+            <MudText Typo="Typo.h4">@_session.Name</MudText>
+            <MudText Typo="Typo.body2" Class="fc-muted">
+                @_session.SubjectName · @SlotText.FormatSessionDate(_session.StartsAtUtc, _session.EndsAtUtc)
+                @if (!string.IsNullOrWhiteSpace(_session.Location)) { <text> · @_session.Location</text> }
+            </MudText>
+            @if (_session.IsEnded)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Inventory2" Class="fc-queue-archived-chip">
+                    @(_session.ArchivedAtUtc is DateTime arch
+                        ? SlotText.T($"Архивировано {arch.ToLocalTime():g}", $"Archived {arch.ToLocalTime():g}")
+                        : SlotText.T("Завершено автоматически (прошли сутки с начала)", "Automatically ended (24h after start)"))
+                </MudChip>
+            }
+        </div>
+        <div class="fc-queue-heading-actions">
+            @if (!_session.IsEnded)
+            {
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.MoreTime" OnClick="ExtendOneSlotAsync">
+                    @SlotText.T("+ Добавить слот", "+ Add slot")
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Outlined.Inventory2"
+                           OnClick="ArchiveSessionAsync" Disabled="@(CheckingBookings.Count > 0 || _busy)">
+                    @SlotText.T("Завершить и архивировать", "Finish & archive")
+                </MudButton>
+                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Color="@(_hub?.State == HubConnectionState.Connected ? Color.Success : Color.Warning)"
+                         Icon="@(_hub?.State == HubConnectionState.Connected ? Icons.Material.Filled.Circle : Icons.Material.Outlined.SyncProblem)">
+                    @(_hub?.State == HubConnectionState.Connected ? "Live" : "Offline")
+                </MudChip>
+            }
+        </div>
+    </div>
+
+    <div class="fc-stats fc-queue-stats">
+        <div class="fc-stat"><span>@SlotText.T("Ожидают", "Waiting")</span><strong>@WaitingCount</strong></div>
+        <div class="fc-stat"><span>@SlotText.T("Сейчас сдают", "In progress")</span><strong class="fc-semantic-info">@CheckingBookings.Count</strong></div>
+        <div class="fc-stat"><span>@SlotText.T("Завершили", "Finished")</span><strong class="fc-semantic-success">@FinishedCount</strong></div>
+        <div class="fc-stat"><span>@SlotText.T("Не явились", "No-show")</span><strong class="fc-semantic-error">@SkippedCount</strong></div>
+    </div>
+
+    @if (!_session.IsEnded)
+    {
+        <div class="fc-panel fc-queue-next">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.NotificationsActive"
+                       OnClick="CallNextAsync" Disabled="@(WaitingCount == 0 || _busy)">
+                @SlotText.T("Вызвать следующего по слотам (+ Push)", "Call next by slot (+ Push)")
+            </MudButton>
+        </div>
+    }
+
+    @if (CheckingBookings.Count > 0)
+    {
+        <section class="fc-panel fc-reviewers">
+            <MudText Typo="Typo.subtitle2">@SlotText.T("Сейчас на проверке", "Currently checking")</MudText>
+            <div class="fc-reviewer-list">
+                @foreach (var item in CheckingBookings)
+                {
+                    <div class="fc-reviewer">
+                        <MudIcon Icon="@Icons.Material.Outlined.Person" Size="Size.Small" />
+                        <span>
+                            <strong>@(item.Booking.CheckingByAdminName ?? SlotText.T("Проверяется", "Checking"))</strong>
+                            <small>@SlotText.FormatSlotRange(item.Slot.StartsAtUtc, item.Slot.EndsAtUtc) · @item.Booking.LastName @item.Booking.FirstName</small>
+                        </span>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => OpenStudentCardAsync(item.Booking))">@SlotText.T("Карточка", "Card")</MudButton>
+                        @if (!_session.IsEnded && item.Booking.CanManage)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" OnClick="@(() => SetStatusAsync(item.Booking, SlotBookingStatus.Finished))">@SlotText.T("Завершить", "Finish")</MudButton>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
+    <MudTabs Elevation="0" Rounded="true" MinimumTabWidth="0px" @bind-ActivePanelIndex="_viewTab" Class="fc-queue-tabs">
+        @* Вкладка 1: Живая очередь строго по слотам, БЕЗ баллов *@
+        <MudTabPanel Text="@SlotText.T("Живая очередь по слотам", "Live slot queue")">
+            <div class="fc-panel fc-toolbar fc-slots-queue-bar">
+                <MudSelect T="string" MultiSelection="true" @bind-SelectedValues="_selectedGroups"
+                           Label="@SlotText.T("Группы", "Groups")" Placeholder="@SlotText.T("Все группы", "All groups")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="fc-slots-picker-group">
+                    @foreach (var g in AllGroups)
+                    {
+                        <MudSelectItem T="string" Value="@g">@g</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSwitch T="bool" @bind-Value="_hideEmptySlots" Color="Color.Primary" Label="@SlotText.T("Скрыть пустые слоты", "Hide empty slots")" />
+                <span class="fc-muted fc-slots-sort-hint">@SlotText.T("Сортировка строго по времени слотов · баллы скрыты", "Sorted strictly by slot time · points hidden")</span>
+            </div>
+
+            <section class="fc-panel">
+                <div class="fc-table-wrap">
+                    <table class="fc-slots-table">
+                        <thead>
+                            <tr>
+                                <th class="fc-slots-col-time">@SlotText.T("Слот", "Slot")</th>
+                                <th>@SlotText.T("Студент", "Student")</th>
+                                <th>@SlotText.T("Группа", "Group")</th>
+                                <th>@SlotText.T("Статус", "Status")</th>
+                                <th class="fc-slots-col-actions">@SlotText.T("Действия", "Actions")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var slot in VisibleQueueSlots)
+                            {
+                                var bookings = FilteredBookings(slot);
+                                var isNow = IsCurrentSlot(slot);
+                                if (bookings.Count == 0)
+                                {
+                                    <tr @key="slot.Id" class="@(slot.IsBlocked ? "fc-slots-row-muted" : isNow ? "fc-slots-row-now" : "")">
+                                        <td class="fc-slots-time">
+                                            <strong>@SlotText.FormatSlotRange(slot.StartsAtUtc, slot.EndsAtUtc)</strong>
+                                            @if (isNow) { <span class="fc-slots-now-badge">@SlotText.T("Сейчас", "Now")</span> }
+                                        </td>
+                                        <td colspan="3" class="fc-muted">
+                                            @(slot.IsBlocked ? (slot.Label ?? SlotText.T("Перерыв / закрыт", "Break / blocked")) : SlotText.T($"Свободный слот (мест: {slot.Capacity})", $"Free slot (capacity: {slot.Capacity})"))
+                                        </td>
+                                        <td class="fc-slots-col-actions">
+                                            @if (!_session.IsEnded && !slot.IsBlocked)
+                                            {
+                                                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => OpenManualBookAsync(slot))">@SlotText.T("+ Посадить", "+ Book")</MudButton>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    for (var i = 0; i < bookings.Count; i++)
+                                    {
+                                        var b = bookings[i];
+                                        <tr @key="b.Id" class="@(b.Status == SlotBookingStatus.Checking ? "fc-slots-row-checking" : isNow ? "fc-slots-row-now" : "") @(b.ActiveAchievement is null ? "" : "fc-fx-row")" data-fx="@b.ActiveAchievement?.AchievementId">
+                                            <td class="fc-slots-time">
+                                                @if (i == 0)
+                                                {
+                                                    <strong>@SlotText.FormatSlotRange(slot.StartsAtUtc, slot.EndsAtUtc)</strong>
+                                                    @if (isNow) { <span class="fc-slots-now-badge">@SlotText.T("Сейчас", "Now")</span> }
+                                                }
+                                                else
+                                                {
+                                                    <span class="fc-muted">↳ @SlotText.FormatSlotRange(slot.StartsAtUtc, slot.EndsAtUtc)</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <div class="fc-queue-name-cell">
+                                                    <UserChip UserId="b.StudentId" Name="@($"{b.LastName} {b.FirstName}")" NameClass="fc-student-name" NameStyle="@QueueStyles.NameStyle(b.StudentColor)" Compact="true" />
+                                                    <Frontend.Shared.Profiles.ActiveAchievementBadge Achievement="b.ActiveAchievement" />
+                                                </div>
+                                            </td>
+                                            <td class="fc-muted">@b.GroupName</td>
+                                            <td>
+                                                <MudChip T="string" Size="Size.Small" Color="@SlotText.StatusColor(b.Status)" Variant="Variant.Text">@SlotText.Status(b.Status, b.CheckingByAdminName)</MudChip>
+                                            </td>
+                                            <td class="fc-slots-col-actions">
+                                                @if (!_session.IsEnded && b.CanManage)
+                                                {
+                                                    @if (b.Status == SlotBookingStatus.Booked)
+                                                    {
+                                                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy"
+                                                                   StartIcon="@Icons.Material.Outlined.NotificationsActive"
+                                                                   OnClick="@(() => SetStatusAsync(b, SlotBookingStatus.Checking))">@SlotText.T("Вызвать", "Call")</MudButton>
+                                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="_busy"
+                                                                   OnClick="@(() => SetStatusAsync(b, SlotBookingStatus.Skipped))">@SlotText.T("Не явился", "No-show")</MudButton>
+                                                    }
+                                                    else if (b.Status == SlotBookingStatus.Checking)
+                                                    {
+                                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => OpenStudentCardAsync(b))">@SlotText.T("Карточка", "Card")</MudButton>
+                                                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" Disabled="_busy"
+                                                                   OnClick="@(() => SetStatusAsync(b, SlotBookingStatus.Finished))">@SlotText.T("Завершить", "Finish")</MudButton>
+                                                        <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="_busy"
+                                                                   OnClick="@(() => SetStatusAsync(b, SlotBookingStatus.Booked))">@SlotText.T("Вернуть", "Return")</MudButton>
+                                                    }
+                                                    else
+                                                    {
+                                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => OpenStudentCardAsync(b))">@SlotText.T("Карточка", "Card")</MudButton>
+                                                        <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="_busy"
+                                                                   OnClick="@(() => SetStatusAsync(b, SlotBookingStatus.Booked))">@SlotText.T("Вернуть", "Return")</MudButton>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => OpenStudentCardAsync(b))">@SlotText.T("Просмотр", "View")</MudButton>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </MudTabPanel>
+
+        @* Вкладка 2: Таблица слотов для управления расписанием *@
+        <MudTabPanel Text="@SlotText.T("Таблица слотов (настройка)", "Slots table (schedule)")">
+            <section class="fc-panel">
+                <div class="fc-table-wrap">
+                    <table class="fc-slots-table">
+                        <thead>
+                            <tr>
+                                <th class="fc-slots-col-time">@SlotText.T("Время слота", "Slot time")</th>
+                                <th>@SlotText.T("Места", "Capacity")</th>
+                                <th>@SlotText.T("Записанные студенты", "Booked students")</th>
+                                <th>@SlotText.T("Пометка", "Label")</th>
+                                <th class="fc-slots-col-actions">@SlotText.T("Управление", "Actions")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var slot in _session.Slots)
+                            {
+                                <tr @key="slot.Id" class="@(slot.IsBlocked ? "fc-slots-row-muted" : "")">
+                                    <td class="fc-slots-time"><strong>@SlotText.FormatSlotRange(slot.StartsAtUtc, slot.EndsAtUtc)</strong></td>
+                                    <td>
+                                        <div class="fc-slots-cap-control">
+                                            <MudChip T="string" Size="Size.Small" Color="@(slot.IsBlocked ? Color.Default : slot.FreeCount == 0 ? Color.Warning : Color.Success)" Variant="Variant.Text">
+                                                @(slot.IsBlocked ? SlotText.T("Блок", "Blocked") : $"{slot.ActiveCount} / {slot.Capacity}")
+                                            </MudChip>
+                                            @if (!_session.IsEnded && !slot.IsBlocked)
+                                            {
+                                                <MudIconButton Icon="@Icons.Material.Outlined.Remove" Size="Size.Small" Disabled="@(slot.Capacity <= Math.Max(1, slot.ActiveCount) || _busy)"
+                                                               OnClick="@(() => ChangeCapacityAsync(slot, -1))" />
+                                                <MudIconButton Icon="@Icons.Material.Outlined.Add" Size="Size.Small" Disabled="@(slot.Capacity >= 50 || _busy)"
+                                                               OnClick="@(() => ChangeCapacityAsync(slot, 1))" />
+                                            }
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @if (slot.Bookings.Count == 0)
+                                        {
+                                            <span class="fc-muted">@(slot.IsBlocked ? SlotText.T("Запись закрыта", "Closed") : SlotText.T("Свободно", "Free"))</span>
+                                        }
+                                        else
+                                        {
+                                            <div class="fc-slots-inline-list">
+                                                @foreach (var b in slot.Bookings)
+                                                {
+                                                    <span class="fc-slots-student-pill" @key="b.Id">
+                                                        <strong>@b.LastName @b.FirstName</strong>
+                                                        <span class="fc-muted">@b.GroupName</span>
+                                                        <MudChip T="string" Size="Size.Small" Color="@SlotText.StatusColor(b.Status)" Variant="Variant.Text">@SlotText.Status(b.Status)</MudChip>
+                                                    </span>
+                                                }
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="fc-muted">@(slot.Label ?? "—")</td>
+                                    <td class="fc-slots-col-actions">
+                                        @if (!_session.IsEnded)
+                                        {
+                                            @if (!slot.IsBlocked && slot.FreeCount > 0)
+                                            {
+                                                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => OpenManualBookAsync(slot))">@SlotText.T("+ Посадить", "+ Book")</MudButton>
+                                            }
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@((!slot.IsBlocked && slot.ActiveCount > 0) || _busy)"
+                                                       OnClick="@(() => ToggleBlockAsync(slot))">
+                                                @(slot.IsBlocked ? SlotText.T("Открыть", "Unblock") : SlotText.T("Перерыв", "Block"))
+                                            </MudButton>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </MudTabPanel>
+    </MudTabs>
+}

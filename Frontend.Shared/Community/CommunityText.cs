@@ -36,6 +36,7 @@ public static class CommunityText
     public static string Answers(int n) => Plural(n, "ответ", "ответа", "ответов", "answer", "answers");
     public static string Students(int n) => Plural(n, "студент", "студента", "студентов", "student", "students");
     public static string Days(int n) => Plural(n, "день", "дня", "дней", "day", "days");
+    public static string Members(int n) => Plural(n, "участник", "участника", "участников", "member", "members");
     public static string Notifications(int n) => Plural(n, "новое уведомление", "новых уведомления", "новых уведомлений", "new notification", "new notifications");
     public static string NewPosts(int n) => Plural(n, "новое", "новых", "новых", "new", "new");
 
@@ -70,6 +71,8 @@ public static class CommunityText
         "forum.banned" => T("Сейчас вы не можете писать в чатах.", "You cannot write in chats right now."),
         "forum.topic_not_found" => T("Чат не найден или недоступен.", "The chat was not found or is not available."),
         "forum.super_admin_required" => T("Это может только супер-админ.", "Only a super admin can do this."),
+        "forum.group_owner_required" => T("Управлять участниками может только создатель чата.", "Only the chat creator can manage members."),
+        "forum.member_not_found" => T("Участник не найден в чате.", "The participant is not in this chat."),
         _ => ex.Message,
     };
 
@@ -82,6 +85,7 @@ public static class CommunityText
         NotificationType.SurveyAvailable => T($"Доступен опрос «{n.Subject}»", $"A new survey is available: “{n.Subject}”"),
         NotificationType.VariantAssigned => T($"Преподаватель выдал вам вариант — {n.Subject}", $"A teacher assigned you a variant — {n.Subject}"),
         NotificationType.DirectMessage => T($"Новое личное сообщение от {n.Subject}", $"New direct message from {n.Subject}"),
+        NotificationType.SlotCalled => T($"Вас вызвали на сдачу — {n.Subject}", $"You were called for defense — {n.Subject}"),
         _ => n.Subject,
     };
 

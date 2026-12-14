@@ -88,6 +88,7 @@ public static class DependencyInjection
         services.AddScoped<BackupApi>();
         services.AddScoped<AttendanceApi>();
         services.AddScoped<VariantsApi>();
+        services.AddScoped<SlotsApi>();
         services.AddScoped<NotificationApi>();
         services.AddScoped<PushApi>();
         services.AddScoped<PwaService>();

@@ -41,10 +41,19 @@ public class ProfileApi(HttpClient http, IStringLocalizer<AppStrings> loc) : Api
     public async Task<UserProfileDto> SaveProfileAsync(UpdateProfileRequest request, CancellationToken ct = default) { var profile = await PutAsync<UserProfileDto>("api/me/profile", request, ct); ProfileChanged?.Invoke(); return profile; }
     public async Task SetAvatarAsync(MediaSelection selection, CancellationToken ct = default) { await PostAsync("api/me/avatar", new { mediaSessionId = selection.SessionId, media = selection.Media }, ct); ProfileChanged?.Invoke(); }
     public async Task RemoveAvatarAsync(CancellationToken ct = default) { await DeleteAsync("api/me/avatar", ct); ProfileChanged?.Invoke(); }
-    public Task<ProfilePageDto<AchievementDefinitionDto>> CatalogAsync(string? query = null, int page = 1, bool includeArchived = false, CancellationToken ct = default) =>
-        GetAsync<ProfilePageDto<AchievementDefinitionDto>>($"api/achievements?query={Uri.EscapeDataString(query ?? "")}&page={page}&pageSize=24&includeArchived={includeArchived}", ct);
+    public Task<AchievementCatalogPageDto> CatalogAsync(string? query = null, int page = 1, bool includeArchived = false, CancellationToken ct = default) =>
+        CatalogAsync(query, page, 24, includeArchived, null, 0, ct);
+    public Task<AchievementCatalogPageDto> CatalogAsync(string? query, int page, int pageSize, bool includeArchived,
+        string? sort, int previewCount, CancellationToken ct = default) =>
+        GetAsync<AchievementCatalogPageDto>(
+            $"api/achievements?query={Uri.EscapeDataString(query ?? "")}&page={page}&pageSize={pageSize}&includeArchived={includeArchived}" +
+            $"{(string.IsNullOrEmpty(sort) ? "" : $"&sort={Uri.EscapeDataString(sort)}")}" +
+            $"{(previewCount > 0 ? $"&previewCount={previewCount}" : "")}", ct);
     public Task<AchievementDefinitionDto> AchievementAsync(int id, CancellationToken ct = default) => GetAsync<AchievementDefinitionDto>($"api/achievements/{id}", ct);
-    public Task<ProfilePageDto<AchievementRecipientDto>> RecipientsAsync(int id, int page = 1, CancellationToken ct = default) => GetAsync<ProfilePageDto<AchievementRecipientDto>>($"api/achievements/{id}/recipients?page={page}&pageSize=20", ct);
+    public Task<ProfilePageDto<AchievementRecipientDto>> RecipientsAsync(int id, int page = 1, CancellationToken ct = default) =>
+        RecipientsAsync(id, page, 20, ct);
+    public Task<ProfilePageDto<AchievementRecipientDto>> RecipientsAsync(int id, int page, int pageSize, CancellationToken ct = default) =>
+        GetAsync<ProfilePageDto<AchievementRecipientDto>>($"api/achievements/{id}/recipients?page={page}&pageSize={pageSize}", ct);
     public Task<ProfilePageDto<AchievementUserDto>> SearchRecipientsAsync(string query, int page = 1, CancellationToken ct = default) => GetAsync<ProfilePageDto<AchievementUserDto>>($"api/admin/achievement-recipients?query={Uri.EscapeDataString(query)}&page={page}&pageSize=20", ct);
     public Task<AchievementDefinitionDto> CreateAchievementAsync(SaveAchievementRequest request, CancellationToken ct = default) => PostAsync<AchievementDefinitionDto>("api/admin/achievements", request, ct);
     public Task<AchievementDefinitionDto> UpdateAchievementAsync(int id, SaveAchievementRequest request, CancellationToken ct = default) => PutAsync<AchievementDefinitionDto>($"api/admin/achievements/{id}", request, ct);

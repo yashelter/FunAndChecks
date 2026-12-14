@@ -689,6 +689,67 @@ public class ProfilesAchievementsFlowTests : IDisposable
         return (await response.Content.ReadFromJsonAsync<AchievementAwardDto>())!;
     }
 
+    [Fact]
+    public async Task StudentCatalog_SupportsSortingRarityActiveStateAndRecipientPreviews()
+    {
+        var seed = await SeedAsync();
+        using var super = Client(seed.SuperToken);
+        using var student = Client(seed.StudentToken);
+
+        var effects = new AchievementEffects { Name = new NameEffect { Color = "#66e4c1", Bold = true } };
+        var a = await (await super.PostAsJsonAsync("/api/admin/achievements",
+            new UpsertAchievementRequest("Alpha FX", "With effects", ActiveByDefault: true, Effects: effects)))
+            .Content.ReadFromJsonAsync<AchievementDto>();
+        var b = await (await super.PostAsJsonAsync("/api/admin/achievements",
+            new UpsertAchievementRequest("Beta Popular", "Popular award")))
+            .Content.ReadFromJsonAsync<AchievementDto>();
+        var c = await (await super.PostAsJsonAsync("/api/admin/achievements",
+            new UpsertAchievementRequest("Gamma Empty", "Nobody yet")))
+            .Content.ReadFromJsonAsync<AchievementDto>();
+
+        var awardA = await (await super.PostAsJsonAsync($"/api/admin/achievements/{a!.Id}/awards",
+            new GrantAchievementRequest(seed.StudentId))).Content.ReadFromJsonAsync<AchievementAwardDto>();
+        var awardB = await (await super.PostAsJsonAsync($"/api/admin/achievements/{b!.Id}/awards",
+            new GrantAchievementRequest(seed.StudentId))).Content.ReadFromJsonAsync<AchievementAwardDto>();
+        (await super.PostAsJsonAsync($"/api/admin/achievements/{b.Id}/awards",
+            new GrantAchievementRequest(seed.OtherAdminId))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var popular = await student.GetFromJsonAsync<AchievementPageDto>("/api/achievements?sort=popular&previewCount=1");
+        popular.Should().NotBeNull();
+        popular!.TotalStudents.Should().Be(1);
+        popular.Items.Select(x => x.Id).Should().Equal(b.Id, a.Id, c!.Id);
+
+        var popularB = popular.Items[0];
+        popularB.RecipientCount.Should().Be(2);
+        popularB.HasEffects.Should().BeFalse();
+        popularB.MyAwardId.Should().Be(awardB!.Id);
+        popularB.IsActiveForMe.Should().BeFalse();
+        popularB.PreviewRecipients.Should().HaveCount(1);
+
+        var popularA = popular.Items[1];
+        popularA.HasEffects.Should().BeTrue();
+        popularA.MyAwardId.Should().Be(awardA!.Id);
+        popularA.IsActiveForMe.Should().BeTrue();
+        popularA.PreviewRecipients.Should().ContainSingle(r => r.UserId == seed.StudentId);
+
+        var popularC = popular.Items[2];
+        popularC.MyAwardId.Should().BeNull();
+        popularC.IsActiveForMe.Should().BeFalse();
+
+        // Switching active achievement updates IsActiveForMe and rare/mine sorts return expected order.
+        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(awardB.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var rare = await student.GetFromJsonAsync<AchievementPageDto>("/api/achievements?sort=rare&previewCount=5");
+        rare!.Items.Select(x => x.Id).Should().Equal(c.Id, a.Id, b.Id);
+        rare.Items.Single(x => x.Id == b.Id).IsActiveForMe.Should().BeTrue();
+        rare.Items.Single(x => x.Id == b.Id).PreviewRecipients.Should().HaveCount(2);
+        rare.Items.Single(x => x.Id == a.Id).IsActiveForMe.Should().BeFalse();
+
+        var mine = await student.GetFromJsonAsync<AchievementPageDto>("/api/achievements?sort=mine");
+        mine!.Items.Select(x => x.Id).Should().Equal(b.Id, a.Id, c.Id);
+    }
+
     private HttpClient Client(string token)
     {
         var client = _factory.CreateClient();

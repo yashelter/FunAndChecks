@@ -1,0 +1,289 @@
+@page "/student/slots"
+@page "/student/slots/sessions/{SessionId:int}"
+@layout StudentLayout
+@attribute [Authorize(Roles = Roles.Student)]
+@implements IAsyncDisposable
+
+<PageTitle>@SlotText.T("Запись по слотам", "Slot booking")</PageTitle>
+
+<div class="fc-page-heading">
+    <div>
+        <span class="fc-eyebrow">@SlotText.T("Учёба", "Study")</span>
+        <MudText Typo="Typo.h4">@(SelectedPool?.Name ?? SlotText.T("Запись по слотам", "Slot booking"))</MudText>
+        @if (SelectedPool is not null)
+        {
+            <p class="fc-muted">
+                @SelectedPool.SubjectName · @SlotText.RepeatPolicy(SelectedPool.RepeatPolicy, SelectedPool.MaxAttempts)
+                @if (SelectedPool.ChangeFreezeMinutes > 0)
+                {
+                    <text> · @SlotText.T($"перенос до {SelectedPool.ChangeFreezeMinutes} мин", $"changes up to {SelectedPool.ChangeFreezeMinutes} min before")</text>
+                }
+            </p>
+        }
+    </div>
+    <div class="fc-row">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Refresh" Disabled="_loading" OnClick="RefreshAsync">
+            @SlotText.T("Обновить", "Refresh")
+        </MudButton>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="fc-loading"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+}
+else if (_pools.Count == 0)
+{
+    <div class="fc-panel fc-core-empty">
+        <MudIcon Icon="@Icons.Material.Outlined.EventNote" Size="Size.Large" />
+        <MudText Class="fc-muted">@SlotText.T("Сейчас для вас нет открытых записей по слотам.", "There are no active slot registrations available for you right now.")</MudText>
+    </div>
+}
+else if (SelectedPool is { } pool)
+{
+    @* Переключатель пулов, если студент состоит сразу в нескольких актуальных пулах *@
+    @if (_pools.Count > 1)
+    {
+        <div class="fc-slots-switcher" role="tablist">
+            @foreach (var p in _pools)
+            {
+                <button type="button" role="tab" aria-selected="@(p.Id == pool.Id)"
+                        class="fc-slots-pill-btn @(p.Id == pool.Id ? "is-active" : "")"
+                        @onclick="@(() => SelectPoolAsync(p.Id))">
+                    <strong>@p.Name</strong>
+                    <small>@p.SubjectName</small>
+                </button>
+            }
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(pool.Description))
+    {
+        <div class="fc-panel fc-slots-desc">@pool.Description</div>
+    }
+
+    @* Табло статуса студента в выбранном пуле *@
+    @if (pool.ActiveBooking is { } active)
+    {
+        <div class="fc-panel fc-slots-board @(active.Status == SlotBookingStatus.Checking ? "is-called" : "is-booked")" aria-live="polite">
+            <div class="fc-slots-board-main">
+                @if (active.Status == SlotBookingStatus.Checking)
+                {
+                    <span class="fc-slots-board-eyebrow">@SlotText.T("Вас вызвали!", "You have been called!")</span>
+                    <strong>
+                        @(string.IsNullOrWhiteSpace(active.CheckingByAdminName)
+                            ? SlotText.T("Подойдите к преподавателю", "Please proceed to the teacher")
+                            : SlotText.T($"Принимает: {active.CheckingByAdminName}", $"Reviewer: {active.CheckingByAdminName}"))
+                    </strong>
+                    <small class="fc-muted">
+                        @active.SessionName · @SlotText.FormatSlotRange(active.StartsAtUtc, active.EndsAtUtc)
+                        @if (!string.IsNullOrWhiteSpace(active.Location)) { <text> · @active.Location</text> }
+                    </small>
+                }
+                else
+                {
+                    <span class="fc-slots-board-eyebrow">@SlotText.T("Ваша текущая запись в пуле", "Your active booking in this pool")</span>
+                    <strong>@active.SessionName · @SlotText.FormatSlotRange(active.StartsAtUtc, active.EndsAtUtc)</strong>
+                    <small class="fc-muted">
+                        @active.StartsAtUtc.ToLocalTime().ToString("d MMM")
+                        @if (!string.IsNullOrWhiteSpace(active.Location)) { <text> · @active.Location</text> }
+                        @if (active.CanModify)
+                        {
+                            <text> · @SlotText.T("Чтобы сменить слот, нажмите «Перенести сюда» на свободном времени ниже.", "To reschedule, click “Move here” on any free slot below.")</text>
+                        }
+                        else if (active.FreezeAtUtc is DateTime fz)
+                        {
+                            <text> · @SlotText.T($"Смена слота закрылась {fz.ToLocalTime():t}.", $"Rescheduling locked at {fz.ToLocalTime():t}.")</text>
+                        }
+                    </small>
+                }
+            </div>
+            @if (active.Status == SlotBookingStatus.Booked && active.CanModify)
+            {
+                <div class="fc-slots-board-actions">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="_busy"
+                               StartIcon="@Icons.Material.Outlined.EventBusy" OnClick="@(() => CancelBookingAsync(active))">
+                        @SlotText.T("Отменить запись", "Cancel booking")
+                    </MudButton>
+                </div>
+            }
+        </div>
+    }
+    else if (!pool.Eligibility.CanBook)
+    {
+        <div class="fc-panel fc-slots-board is-locked">
+            <div class="fc-slots-board-main">
+                <span class="fc-slots-board-eyebrow">@SlotText.T("Запись пока недоступна", "Registration is currently locked")</span>
+                <strong>@EligibilityHeadline(pool.Eligibility)</strong>
+                <div class="fc-slots-checks">
+                    @if (!pool.Eligibility.WindowOpen)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
+                            @(pool.Eligibility.WindowOpensAtUtc is DateTime o && DateTime.UtcNow < o
+                                ? SlotText.T($"Откроется {o.ToLocalTime():g}", $"Opens {o.ToLocalTime():g}")
+                                : SlotText.T("Окно записи закрыто", "Registration closed"))
+                        </MudChip>
+                    }
+                    @if (!pool.Eligibility.CooldownPassed && pool.Eligibility.UnlockAtUtc is DateTime u)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">
+                            @SlotText.T($"Охлаждение до {u.ToLocalTime():g} (ост. {SlotText.FormatRemaining(u)})", $"Cooldown until {u.ToLocalTime():g} ({SlotText.FormatRemaining(u)} left)")
+                        </MudChip>
+                    }
+                    @if (pool.Eligibility.RequiredMinPoints is double minPts)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="@(pool.Eligibility.PointsMet ? Color.Success : Color.Error)" Variant="Variant.Outlined">
+                            @SlotText.T($"Баллы: {pool.Eligibility.CurrentPoints} / {minPts}", $"Points: {pool.Eligibility.CurrentPoints} / {minPts}")
+                        </MudChip>
+                    }
+                    @if (!pool.Eligibility.TasksMet)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">
+                            @SlotText.T($"Не зачтены задачи: {string.Join(", ", pool.Eligibility.MissingTaskNames)}", $"Missing tasks: {string.Join(", ", pool.Eligibility.MissingTaskNames)}")
+                        </MudChip>
+                    }
+                    @if (!pool.Eligibility.RepeatAllowed)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">
+                            @SlotText.T("Повторная запись в этот пул недоступна", "Repeat booking is not allowed in this pool")
+                        </MudChip>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="fc-panel fc-slots-board is-ready">
+            <div class="fc-slots-board-main">
+                <strong>@SlotText.T("Все условия выполнены — можно выбрать слот", "All requirements met — pick a slot")</strong>
+                <small class="fc-muted">@SlotText.T("Выберите удобное событие и свободное время в таблице ниже.", "Choose a session and an available time slot in the table below.")</small>
+            </div>
+        </div>
+    }
+
+    @* Переключатель физических событий внутри пула *@
+    @if (ActiveSessions(pool).Count > 0)
+    {
+        <div class="fc-slots-switcher" role="tablist">
+            @foreach (var s in ActiveSessions(pool))
+            {
+                <button type="button" role="tab" aria-selected="@(s.Id == _selectedSessionId)"
+                        class="fc-slots-pill-btn @(s.Id == _selectedSessionId ? "is-active" : "")"
+                        @onclick="@(() => SelectSessionAsync(s.Id))">
+                    <strong>@s.Name</strong>
+                    <small>
+                        @SlotText.FormatSessionDate(s.StartsAtUtc, s.EndsAtUtc)
+                        @if (!string.IsNullOrWhiteSpace(s.Location)) { <text> · @s.Location</text> }
+                    </small>
+                </button>
+            }
+        </div>
+    }
+
+    @* Таблица слотов выбранного события *@
+    @if (_loadingSession)
+    {
+        <div class="fc-panel fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+    }
+    else if (_sessionDetails is { } session)
+    {
+        <section class="fc-panel">
+            @if (session.IsEnded)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                    @SlotText.T("Это событие уже завершено (доступно только для просмотра).", "This session has already ended (read-only).")
+                </MudAlert>
+            }
+            <div class="fc-table-wrap">
+                <table class="fc-slots-table">
+                    <thead>
+                        <tr>
+                            <th class="fc-slots-col-time">@SlotText.T("Время", "Time")</th>
+                            <th>@SlotText.T("Доступность", "Availability")</th>
+                            <th>@SlotText.T("Кто записан / статус", "Participants / status")</th>
+                            <th class="fc-slots-col-actions">@SlotText.T("Действие", "Action")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var slot in session.Slots)
+                        {
+                            var isMine = pool.ActiveBooking?.TimeSlotId == slot.Id;
+                            var canBookNew = !session.IsEnded && !slot.IsBlocked && slot.FreeCount > 0 && pool.ActiveBooking is null && pool.Eligibility.CanBook;
+                            var canMoveHere = !session.IsEnded && !slot.IsBlocked && slot.FreeCount > 0 && pool.ActiveBooking is { CanModify: true } ab && ab.TimeSlotId != slot.Id;
+
+                            <tr @key="slot.Id" class="@(isMine ? "fc-slots-row-mine" : slot.IsBlocked ? "fc-slots-row-muted" : "")">
+                                <td class="fc-slots-time"><strong>@SlotText.FormatSlotRange(slot.StartsAtUtc, slot.EndsAtUtc)</strong></td>
+                                <td>
+                                    @if (isMine)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled">@SlotText.T("Ваш слот", "Your slot")</MudChip>
+                                    }
+                                    else if (slot.IsBlocked)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@SlotText.T("Перерыв", "Break")</MudChip>
+                                    }
+                                    else if (slot.FreeCount == 0)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@SlotText.T($"Занято ({slot.ActiveCount}/{slot.Capacity})", $"Full ({slot.ActiveCount}/{slot.Capacity})")</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text">
+                                            @SlotText.T($"Свободно {slot.FreeCount} из {slot.Capacity}", $"{slot.FreeCount} of {slot.Capacity} free")
+                                        </MudChip>
+                                    }
+                                </td>
+                                <td>
+                                    @if (slot.IsBlocked)
+                                    {
+                                        <span class="fc-muted">@(slot.Label ?? SlotText.T("Слот закрыт преподавателем", "Closed by teacher"))</span>
+                                    }
+                                    else if (slot.Bookings.Count == 0)
+                                    {
+                                        <span class="fc-muted">@SlotText.T("Пока никого нет", "No one yet")</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="fc-slots-inline-list">
+                                            @foreach (var b in slot.Bookings)
+                                            {
+                                                <span class="fc-slots-student-pill @(b.StudentId == _myId ? "is-me" : "")" @key="b.Id">
+                                                    <UserChip UserId="b.StudentId" Name="@($"{b.LastName} {b.FirstName}")" NameClass="fc-result-name" NameStyle="@QueueStyles.NameStyle(b.StudentColor)" Compact="true" />
+                                                    @if (b.Status != SlotBookingStatus.Booked)
+                                                    {
+                                                        <MudChip T="string" Size="Size.Small" Color="@SlotText.StatusColor(b.Status)" Variant="Variant.Outlined">@SlotText.Status(b.Status, b.CheckingByAdminName)</MudChip>
+                                                    }
+                                                </span>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td class="fc-slots-col-actions">
+                                    @if (isMine)
+                                    {
+                                        <span class="fc-slots-mine-label">@SlotText.T("✓ Вы записаны", "✓ Booked")</span>
+                                    }
+                                    else if (canBookNew)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy"
+                                                   OnClick="@(() => BookSlotAsync(slot))">@SlotText.T("Записаться", "Book")</MudButton>
+                                    }
+                                    else if (canMoveHere)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy"
+                                                   OnClick="@(() => MoveBookingAsync(pool.ActiveBooking!.BookingId, slot))">@SlotText.T("⇄ Перенести сюда", "⇄ Move here")</MudButton>
+                                    }
+                                    else
+                                    {
+                                        <span class="fc-muted">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}

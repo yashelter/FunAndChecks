@@ -94,7 +94,9 @@ public class AchievementsController(IAchievementService achievements) : Controll
     [HttpGet("api/achievements")]
     public async Task<ActionResult<AchievementPageDto>> Get([FromQuery] string? query,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 24, [FromQuery] bool includeArchived = false,
-        CancellationToken ct = default) => Ok(await achievements.GetAsync(query, page, pageSize, includeArchived, ct));
+        [FromQuery] string? sort = null, [FromQuery] int previewCount = 0,
+        CancellationToken ct = default) =>
+        Ok(await achievements.GetAsync(query, page, pageSize, includeArchived, sort, User.GetUserId(), previewCount, ct));
 
     [HttpGet("api/achievements/{id:int}")]
     // Бейджи видны и на публичной странице /results: диалог ачивки открывается без входа.

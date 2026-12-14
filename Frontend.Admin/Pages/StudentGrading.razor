@@ -19,6 +19,16 @@
         </MudSelect>
         <MudTextField @bind-Value="_query" Label="@Loc["Grading_SearchLabel"]" Variant="Variant.Outlined" Margin="Margin.Dense"
                       Immediate="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Clearable="true" />
+        <div class="fc-grading-view-toggle" role="group" aria-label="@Loc["Grading_ViewMode"]">
+            <button type="button" aria-pressed="@(!_tableMode ? "true" : "false")" @onclick="() => SetTableModeAsync(false)">
+                <MudIcon Icon="@Icons.Material.Outlined.ViewList" Size="Size.Small" />
+                <span>@Loc["Grading_ViewList"]</span>
+            </button>
+            <button type="button" aria-pressed="@(_tableMode ? "true" : "false")" @onclick="() => SetTableModeAsync(true)">
+                <MudIcon Icon="@Icons.Material.Outlined.GridOn" Size="Size.Small" />
+                <span>@Loc["Grading_ViewTable"]</span>
+            </button>
+        </div>
     </div>
 
     @if (_subjectId is not null && !_loading)
@@ -58,6 +68,15 @@
     else if (_loading)
     {
         <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_tableMode)
+    {
+        <GradingMatrix SubjectId="_subjectId.Value"
+                       Students="Visible"
+                       Results="_results"
+                       RestrictedGroups="_restrictedGroups"
+                       OnOpenStudent="OpenFromMatrixAsync"
+                       OnSubmissionsChanged="RefreshSilentlyAsync" />
     }
     else if (Visible is { Count: > 0 } visible)
     {

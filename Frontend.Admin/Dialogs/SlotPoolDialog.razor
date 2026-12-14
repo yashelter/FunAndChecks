@@ -1,0 +1,163 @@
+@inject SlotsApi Slots
+@inject SubjectsApi Subjects
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@SlotText.T("Новый пул записи по слотам", "New slot booking pool")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div class="fc-slots-form">
+            <MudSelect T="int" Value="_subjectId" ValueChanged="OnSubjectChangedAsync"
+                       Label="@SlotText.T("Предмет", "Subject")" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true">
+                @foreach (var s in _subjects)
+                {
+                    <MudSelectItem T="int" Value="s.Id">@s.Name</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudTextField @bind-Value="_name" Label="@SlotText.T("Название пула", "Pool name")"
+                          Placeholder="@SlotText.T("Напр. Защита курсовой работы", "e.g. Coursework defense")"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" MaxLength="200" />
+
+            <MudTextField @bind-Value="_description" Label="@SlotText.T("Памятка для студентов (необязательно)", "Note for students (optional)")"
+                          Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="1000" />
+
+            <div class="fc-slots-form-row">
+                <MudNumericField T="double?" @bind-Value="_minPoints" Min="0"
+                                 Label="@SlotText.T("Минимум баллов (Σ)", "Min points (Σ)")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                <MudNumericField T="int?" @bind-Value="_cooldownDays" Min="0" Max="365"
+                                 Label="@SlotText.T("Охлаждение (дней после добавления)", "Cooldown (days after adding)")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+            </div>
+
+            @if (_subjectTasks.Count > 0)
+            {
+                <MudSelect T="int" MultiSelection="true" @bind-SelectedValues="_selectedTaskIds"
+                           Label="@SlotText.T("Обязательные зачтённые задачи", "Required accepted tasks")"
+                           MultiSelectionTextFunc="FormatSelectedTasks"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var task in _subjectTasks)
+                    {
+                        <MudSelectItem T="int" Value="task.Id">@task.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            <div class="fc-slots-form-row">
+                <MudSelect T="SlotRepeatPolicy" @bind-Value="_repeatPolicy"
+                           Label="@SlotText.T("Политика повторов в пуле", "Repeat policy")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="SlotRepeatPolicy" Value="SlotRepeatPolicy.NoRepeat">@SlotText.RepeatPolicy(SlotRepeatPolicy.NoRepeat)</MudSelectItem>
+                    <MudSelectItem T="SlotRepeatPolicy" Value="SlotRepeatPolicy.OnSkipOnly">@SlotText.RepeatPolicy(SlotRepeatPolicy.OnSkipOnly)</MudSelectItem>
+                    <MudSelectItem T="SlotRepeatPolicy" Value="SlotRepeatPolicy.Allowed">@SlotText.RepeatPolicy(SlotRepeatPolicy.Allowed)</MudSelectItem>
+                </MudSelect>
+
+                @if (_repeatPolicy == SlotRepeatPolicy.Allowed)
+                {
+                    <MudNumericField T="int?" @bind-Value="_maxAttempts" Min="1" Max="100"
+                                     Label="@SlotText.T("Лимит попыток (пусто = без лимита)", "Max attempts (empty = unlimited)")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                }
+                else
+                {
+                    <MudNumericField T="int" @bind-Value="_freezeMinutes" Min="0" Max="43200"
+                                     Label="@SlotText.T("Запрет смены слота за (мин)", "Freeze changes before slot (min)")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" />
+                }
+            </div>
+
+            @if (_repeatPolicy == SlotRepeatPolicy.Allowed)
+            {
+                <MudNumericField T="int" @bind-Value="_freezeMinutes" Min="0" Max="43200"
+                                 Label="@SlotText.T("Запрет смены слота за (мин)", "Freeze changes before slot (min)")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+            }
+
+            <MudSwitch T="bool" @bind-Value="_isOpen" Color="Color.Primary"
+                       Label="@SlotText.T("Запись открыта сразу после создания", "Open registration immediately")" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_saving">@SlotText.T("Отмена", "Cancel")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_saving || _subjectId <= 0 || string.IsNullOrWhiteSpace(_name))">
+            @SlotText.T("Создать пул", "Create pool")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int? DefaultSubjectId { get; set; }
+
+    private List<SubjectDto> _subjects = [];
+    private List<TaskDto> _subjectTasks = [];
+    private int _subjectId;
+    private string _name = "";
+    private string? _description;
+    private double? _minPoints;
+    private int? _cooldownDays;
+    private IReadOnlyCollection<int> _selectedTaskIds = [];
+    private SlotRepeatPolicy _repeatPolicy = SlotRepeatPolicy.OnSkipOnly;
+    private int? _maxAttempts;
+    private int _freezeMinutes;
+    private bool _isOpen = true;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _subjects = await Subjects.GetAllAsync();
+            if (_subjects.Count > 0)
+            {
+                var initial = DefaultSubjectId is int id && _subjects.Any(s => s.Id == id) ? id : _subjects[0].Id;
+                await OnSubjectChangedAsync(initial);
+            }
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private async Task OnSubjectChangedAsync(int subjectId)
+    {
+        _subjectId = subjectId;
+        _selectedTaskIds = [];
+        try { _subjectTasks = await Subjects.GetTasksAsync(subjectId); }
+        catch (ApiException) { _subjectTasks = []; }
+    }
+
+    private string FormatSelectedTasks(IReadOnlyList<string> selected) =>
+        selected.Count == 0
+            ? ""
+            : selected.Count <= 3
+                ? string.Join(", ", _subjectTasks.Where(t => _selectedTaskIds.Contains(t.Id)).Select(t => t.Name))
+                : SlotText.T($"Выбрано задач: {selected.Count}", $"{selected.Count} tasks selected");
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        try
+        {
+            var req = new SaveSlotPoolRequest(
+                _name.Trim(),
+                string.IsNullOrWhiteSpace(_description) ? null : _description.Trim(),
+                _subjectId,
+                _isOpen,
+                null,
+                null,
+                _minPoints,
+                _cooldownDays is > 0 ? _cooldownDays.Value * 24 * 60 : null,
+                _repeatPolicy,
+                _repeatPolicy == SlotRepeatPolicy.Allowed ? _maxAttempts : null,
+                _freezeMinutes,
+                _selectedTaskIds.ToList());
+            var created = await Slots.CreatePoolAsync(req);
+            MudDialog.Close(DialogResult.Ok(created));
+        }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+        finally { _saving = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -9,8 +9,12 @@ public record UserProfileDto(Guid UserId, string FullName, string? GroupName, bo
     string? GitHubUrl, string? PortfolioUrl, MediaDto? Avatar, List<AchievementAwardDto> Awards, ActiveAchievementDto? ActiveAchievement = null);
 public record AchievementAwardDto(int Id, int AchievementId, string Name, string Description, MediaDto? Image,
     DateTime GrantedAtUtc, Guid? IssuedByUserId, string IssuedByName, bool IsActive, bool CanRevoke);
+public record AchievementRecipientPreviewDto(Guid UserId, string FullName, string? GroupName, bool IsAdmin);
 public record AchievementDefinitionDto(int Id, string Name, string Description, MediaDto? Image, bool IsArchived,
-    int RecipientCount, DateTime CreatedAtUtc, bool ActiveByDefault = false, AchievementEffects? Effects = null, string? CustomCss = null);
+    int RecipientCount, DateTime CreatedAtUtc, bool ActiveByDefault = false, AchievementEffects? Effects = null, string? CustomCss = null,
+    bool HasEffects = false, int? MyAwardId = null, bool IsActiveForMe = false,
+    List<AchievementRecipientPreviewDto>? PreviewRecipients = null);
+public record AchievementCatalogPageDto(List<AchievementDefinitionDto> Items, int TotalCount, int Page, int PageSize, int TotalStudents = 0);
 /// <summary>Достижение для страницы редактора; <c>Media</c> — картинки эффектов по имени слота (frame, pattern, banner, decor, badge).</summary>
 public record AchievementEditDto(AchievementDefinitionDto Achievement, Dictionary<string, MediaDto> Media);
 public record EffectPreviewRequest(AchievementEffects? Effects, string? CustomCss, int? AchievementId);

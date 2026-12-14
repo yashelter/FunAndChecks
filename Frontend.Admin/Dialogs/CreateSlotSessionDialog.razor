@@ -1,0 +1,118 @@
+@inject SlotsApi Slots
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@SlotText.T("Новое событие (сессия слотов)", "New slot session")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div class="fc-slots-form">
+            <MudTextField @bind-Value="_name" Label="@SlotText.T("Название события", "Session name")"
+                          Placeholder="@SlotText.T("Напр. День 1 — очная защита", "e.g. Day 1 — in-person defense")"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" MaxLength="200" />
+
+            <MudTextField @bind-Value="_location" Label="@SlotText.T("Аудитория / ссылка (необязательно)", "Room / link (optional)")"
+                          Placeholder="@SlotText.T("Ауд. 304 или ссылка на звонок", "Room 304 or meeting link")"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="200" />
+
+            <MudDatePicker @bind-Date="_date" Label="@SlotText.T("Дата", "Date")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" />
+
+            <div class="fc-slots-form-row">
+                <MudTimePicker @bind-Time="_startTime" Label="@SlotText.T("Начало", "Start time")"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTimePicker @bind-Time="_endTime" Label="@SlotText.T("Окончание", "End time")"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div>
+
+            <div class="fc-slots-form-row">
+                <MudNumericField T="int" @bind-Value="_duration" Min="5" Max="240"
+                                 Label="@SlotText.T("Длительность слота (мин)", "Slot duration (min)")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudNumericField T="int" @bind-Value="_breakMinutes" Min="0" Max="120"
+                                 Label="@SlotText.T("Перерыв между слотами (мин)", "Break between slots (min)")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudNumericField T="int" @bind-Value="_capacity" Min="1" Max="50"
+                                 Label="@SlotText.T("Мест в слоте", "Capacity per slot")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div>
+
+            <MudAlert Severity="@(PreviewSlotsCount > 0 ? Severity.Info : Severity.Warning)" Dense="true">
+                @if (PreviewSlotsCount > 0)
+                {
+                    @SlotText.T(
+                        $"Будет создано слотов: {PreviewSlotsCount} (по {_duration} мин · вместимость {_capacity} → {PreviewSlotsCount * _capacity} мест). Автозавершение через 24 ч после начала.",
+                        $"Will generate {PreviewSlotsCount} slots ({_duration} min each · capacity {_capacity} → {PreviewSlotsCount * _capacity} seats). Auto-ends 24h after start.")
+                }
+                else
+                {
+                    @SlotText.T("Укажите корректный интервал: время окончания должно быть позже начала и вмещать хотя бы 1 слот.", "End time must be after start time and fit at least 1 slot.")
+                }
+            </MudAlert>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_saving">@SlotText.T("Отмена", "Cancel")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
+                   Disabled="@(_saving || PreviewSlotsCount <= 0 || string.IsNullOrWhiteSpace(_name))">
+            @SlotText.T("Создать событие", "Create session")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public int PoolId { get; set; }
+
+    private string _name = "";
+    private string? _location;
+    private DateTime? _date = DateTime.Today.AddDays(1);
+    private TimeSpan? _startTime = new TimeSpan(10, 0, 0);
+    private TimeSpan? _endTime = new TimeSpan(12, 0, 0);
+    private int _duration = 15;
+    private int _breakMinutes;
+    private int _capacity = 1;
+    private bool _saving;
+
+    private int PreviewSlotsCount
+    {
+        get
+        {
+            if (_date is null || _startTime is null || _endTime is null || _duration < 5 || _endTime <= _startTime)
+                return 0;
+            var count = 0;
+            var cursor = _startTime.Value;
+            var end = _endTime.Value;
+            while (cursor + TimeSpan.FromMinutes(_duration) <= end && count <= 200)
+            {
+                count++;
+                cursor += TimeSpan.FromMinutes(_duration + Math.Max(0, _breakMinutes));
+            }
+            return count;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_date is null || _startTime is null || _endTime is null) return;
+        _saving = true;
+        try
+        {
+            var localStart = DateTime.SpecifyKind(_date.Value.Date + _startTime.Value, DateTimeKind.Local);
+            var localEnd = DateTime.SpecifyKind(_date.Value.Date + _endTime.Value, DateTimeKind.Local);
+            var created = await Slots.CreateSessionAsync(PoolId, new CreateSlotSessionRequest(
+                _name.Trim(),
+                string.IsNullOrWhiteSpace(_location) ? null : _location.Trim(),
+                localStart.ToUniversalTime(),
+                localEnd.ToUniversalTime(),
+                _duration,
+                _breakMinutes,
+                _capacity));
+            MudDialog.Close(DialogResult.Ok(created));
+        }
+        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
+        finally { _saving = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

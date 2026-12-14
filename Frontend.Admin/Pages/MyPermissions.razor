@@ -8,25 +8,50 @@
 @inject GroupsApi GroupsApi
 
 <PageTitle>@Loc["AdminPermissions_MyTitle"]</PageTitle>
-<MudText Typo="Typo.h4">@Loc["AdminPermissions_MyTitle"]</MudText>
+
+<div class="fc-page-heading">
+    <div>
+        <div class="fc-eyebrow">@Loc["AdminNav_Admins"]</div>
+        <MudText Typo="Typo.h4">@Loc["AdminPermissions_MyTitle"]</MudText>
+    </div>
+</div>
+
 @if (_access is { } access)
 {
-    <AdminPermissionList Access="access" Selected="@(access.EffectivePermissions ?? [])" />
-    <MudText Typo="Typo.subtitle1">@Loc["AdminPermissions_Subjects"]</MudText>
-    @if (access.Has(SpecialPermissions.ALL_SUBJECTS))
-    {
-        <MudText>@Loc["AdminPermission.subjects.all"]</MudText>
-    }
-    else
-    {
-        <MudText>@DisplayNames(access.ExplicitSubjectIds ?? [], _subjects)</MudText>
-    }
-    <MudText Typo="Typo.subtitle1">@Loc["AdminPermissions_Groups"]</MudText>
-    <MudText>@DisplayNames(access.RestrictedGroupIds, _groups)</MudText>
-    <MudText Typo="Typo.subtitle1">@Loc["AdminPermissions_HiddenSubjects"]</MudText>
-    <MudText>@DisplayNames(access.HiddenSubjectIds, _subjects)</MudText>
-    <MudText Typo="Typo.subtitle1">@Loc["AdminPermissions_HiddenGroups"]</MudText>
-    <MudText>@DisplayNames(access.HiddenGroupIds, _groups)</MudText>
+    <section class="fc-panel pa-4 mb-4">
+        <AdminPermissionList Access="access" Selected="@(access.EffectivePermissions ?? [])" />
+    </section>
+
+    <section class="fc-panel pa-4">
+        <div class="d-flex flex-column gap-3">
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-1">@Loc["AdminPermissions_Subjects"]</MudText>
+                @if (access.Has(SpecialPermissions.ALL_SUBJECTS))
+                {
+                    <MudText Typo="Typo.body2" Class="fc-muted">@Loc["AdminPermission.subjects.all"]</MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="fc-muted">@DisplayNames(access.ExplicitSubjectIds ?? [], _subjects)</MudText>
+                }
+            </div>
+            <MudDivider />
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-1">@Loc["AdminPermissions_Groups"]</MudText>
+                <MudText Typo="Typo.body2" Class="fc-muted">@DisplayNames(access.RestrictedGroupIds, _groups)</MudText>
+            </div>
+            <MudDivider />
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-1">@Loc["AdminPermissions_HiddenSubjects"]</MudText>
+                <MudText Typo="Typo.body2" Class="fc-muted">@DisplayNames(access.HiddenSubjectIds, _subjects)</MudText>
+            </div>
+            <MudDivider />
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-1">@Loc["AdminPermissions_HiddenGroups"]</MudText>
+                <MudText Typo="Typo.body2" Class="fc-muted">@DisplayNames(access.HiddenGroupIds, _groups)</MudText>
+            </div>
+        </div>
+    </section>
 }
 else if (_loading)
 {

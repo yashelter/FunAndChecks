@@ -1,0 +1,66 @@
+@using Frontend.Shared.Community
+@implements IDisposable
+@inject SlotsApi Slots
+@inject CommunityRealtime Realtime
+@inject NavigationManager Nav
+
+@if (_visible)
+{
+    <MudNavLink Href="/student/slots" Icon="@Icons.Material.Outlined.EventNote">
+        <span class="fc-nav-with-badge">
+            @SlotText.T("Запись по слотам", "Slot booking")
+            @if (_poolsCount > 0)
+            {
+                <span class="fc-nav-badge" aria-label="@SlotText.T($"Доступных пулов: {_poolsCount}", $"Available pools: {_poolsCount}")">@_poolsCount</span>
+            }
+        </span>
+    </MudNavLink>
+}
+
+@code {
+    private bool _visible;
+    private int _poolsCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Realtime.SlotsVisibilityChanged += Refresh;
+        Realtime.NotificationReceived += OnNotification;
+        Nav.LocationChanged += OnMoved;
+        await Task.WhenAll(Realtime.EnsureStartedAsync(), LoadAsync());
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var dto = await Slots.GetVisibilityAsync();
+            _visible = dto.HasVisiblePools;
+            _poolsCount = dto.ActivePoolsCount;
+        }
+        catch (ApiException) { /* Меню не должно падать при сетевой ошибке. */ }
+    }
+
+    private void Refresh() => InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private void OnNotification(NotificationDto n)
+    {
+        if (n.Type == NotificationType.SlotCalled) Refresh();
+    }
+
+    private void OnMoved(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        if (args.Location.Contains("/slots") || args.Location.TrimEnd('/').EndsWith("/student"))
+            Refresh();
+    }
+
+    public void Dispose()
+    {
+        Realtime.SlotsVisibilityChanged -= Refresh;
+        Realtime.NotificationReceived -= OnNotification;
+        Nav.LocationChanged -= OnMoved;
+    }
+}

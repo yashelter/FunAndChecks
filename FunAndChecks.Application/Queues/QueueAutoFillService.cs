@@ -22,7 +22,8 @@ public interface IQueueAutoFillService
 public class QueueAutoFillService(
     IApplicationDbContext db,
     IQueueNotifier queueNotifier,
-    ILogger<QueueAutoFillService> logger) : IQueueAutoFillService
+    ILogger<QueueAutoFillService> logger,
+    IQueueDetailsCache? detailsCache = null) : IQueueAutoFillService
 {
     public async Task EnrollAsync(Guid studentId, CancellationToken cancellationToken = default)
     {
@@ -68,6 +69,7 @@ public class QueueAutoFillService(
 
         foreach (var eventId in eventIds)
         {
+            detailsCache?.Invalidate(eventId);
             try
             {
                 await queueNotifier.QueueEntryUpdatedAsync(
