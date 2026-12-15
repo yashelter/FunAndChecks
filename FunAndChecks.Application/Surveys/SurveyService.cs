@@ -18,6 +18,7 @@ public interface ISurveyService
     Task<IReadOnlyList<MySurveyDto>> GetCompletedAsync(Guid studentId, CancellationToken ct = default);
 
     /// <summary>После сдачи: если у предмета есть опрос с триггером, клиент студента перечитает список.</summary>
+    Task NotifySubmissionsAsync(IReadOnlyCollection<Guid> studentIds, int subjectId, CancellationToken ct = default);
     Task NotifySubmissionAsync(Guid studentId, int subjectId, CancellationToken ct = default);
 }
 
@@ -109,17 +110,36 @@ public class SurveyService(IApplicationDbContext db, IUserNotifier userNotifier,
             select new MySurveyDto(s.Id, s.Title, s.Subject == null ? null : s.Subject.Name, s.IsAnonymous, p.CompletedAtUtc))
             .ToListAsync(ct);
 
-    public async Task NotifySubmissionAsync(Guid studentId, int subjectId, CancellationToken ct = default)
+    public Task NotifySubmissionAsync(Guid studentId, int subjectId, CancellationToken ct = default) =>
+        NotifySubmissionsAsync([studentId], subjectId, ct);
+
+    public async Task NotifySubmissionsAsync(IReadOnlyCollection<Guid> studentIds, int subjectId, CancellationToken ct = default)
     {
         try
         {
             var hasTrigger = await db.Surveys.AnyAsync(s => s.Status == SurveyStatus.Published && s.SubjectId == subjectId &&
                 s.TriggerType != SurveyTriggerType.Immediate, ct);
-            if (hasTrigger) await userNotifier.SurveysChangedAsync(studentId, ct);
+            if (!hasTrigger)
+            {
+                return;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Survey availability hint failed for student {StudentId}.", studentId);
+            logger.LogWarning(ex, "Survey trigger lookup failed for subject {SubjectId}.", subjectId);
+            return;
+        }
+
+        foreach (Guid studentId in studentIds)
+        {
+            try
+            {
+                await userNotifier.SurveysChangedAsync(studentId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Survey availability hint failed for student {StudentId}.", studentId);
+            }
         }
     }
 

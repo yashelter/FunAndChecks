@@ -11,6 +11,8 @@ namespace FunAndChecks.Application.Slots;
 /// </summary>
 internal static class SlotEligibilityEvaluator
 {
+    private sealed record TaskResult(int SubjectId, Guid StudentId, int TaskId, SubmissionStatus Status, int MaxPoints);
+
     public sealed record StudentSubjectProgress(int TotalPoints, HashSet<int> AcceptedTaskIds);
 
     public sealed record BookingSnapshot(
@@ -34,36 +36,30 @@ internal static class SlotEligibilityEvaluator
         IReadOnlyCollection<Guid> studentIds,
         CancellationToken ct)
     {
-        if (studentIds.Count == 0)
-            return [];
+        Dictionary<(int SubjectId, Guid StudentId), StudentSubjectProgress> progress =
+            await LoadProgressBySubjectAsync(db, [subjectId], studentIds, ct);
+        return progress.ToDictionary(pair => pair.Key.StudentId, pair => pair.Value);
+    }
 
-        var submissions = await db.Submissions
-            .AsNoTracking()
-            .Where(s => studentIds.Contains(s.StudentId) && s.Task.SubjectId == subjectId)
-            .Select(s => new { s.Id, s.StudentId, s.TaskId, s.Status, s.SubmittedAt, s.Task.MaxPoints })
-            .ToListAsync(ct);
-
-        var result = new Dictionary<Guid, StudentSubjectProgress>(studentIds.Count);
-        foreach (var group in submissions.GroupBy(s => s.StudentId))
+    public static async Task<Dictionary<(int SubjectId, Guid StudentId), StudentSubjectProgress>> LoadProgressBySubjectAsync(
+        IApplicationDbContext db, IReadOnlyCollection<int> subjectIds, IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
+    {
+        if (studentIds.Count == 0 || subjectIds.Count == 0)
         {
-            var points = 0;
-            var accepted = new HashSet<int>();
-            foreach (var taskGroup in group.GroupBy(s => s.TaskId))
-            {
-                var latest = taskGroup
-                    .OrderByDescending(s => s.SubmittedAt)
-                    .ThenByDescending(s => s.Id)
-                    .First();
-                if (latest.Status == SubmissionStatus.Accepted)
-                {
-                    points += latest.MaxPoints;
-                    accepted.Add(taskGroup.Key);
-                }
-            }
-            result[group.Key] = new StudentSubjectProgress(points, accepted);
+            return [];
         }
 
-        return result;
+        List<TaskResult> attempts = await db.Submissions.AsNoTracking()
+            .Where(s => studentIds.Contains(s.StudentId) && subjectIds.Contains(s.Task.SubjectId))
+            .GroupBy(s => new { s.StudentId, s.TaskId })
+            .Select(g => g.OrderByDescending(s => s.SubmittedAt).ThenByDescending(s => s.Id)
+                .Select(s => new TaskResult(s.Task.SubjectId, s.StudentId, s.TaskId, s.Status, s.Task.MaxPoints)).First())
+            .ToListAsync(ct);
+
+        return attempts.GroupBy(s => (s.SubjectId, s.StudentId))
+            .ToDictionary(g => g.Key, g => new StudentSubjectProgress(
+                g.Where(s => s.Status == SubmissionStatus.Accepted).Sum(s => s.MaxPoints),
+                g.Where(s => s.Status == SubmissionStatus.Accepted).Select(s => s.TaskId).ToHashSet()));
     }
 
     public static (

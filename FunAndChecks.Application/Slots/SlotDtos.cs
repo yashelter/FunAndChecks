@@ -191,7 +191,8 @@ public record SlotSessionDetailsDto(
     int DefaultCapacity,
     DateTime? ArchivedAtUtc,
     bool IsEnded,
-    List<TimeSlotDto> Slots);
+    List<TimeSlotDto> Slots,
+    bool PoolArchived = false);
 
 public record UpdateSlotBookingStatusRequest(SlotBookingStatus Status);
 

@@ -24,17 +24,34 @@ public class SlotSessionService(
     ILogger<SlotSessionService> logger,
     IProfileService? profiles = null) : ISlotSessionService
 {
+    private sealed record SessionAccess(int SubjectId, DateTime? ArchivedAtUtc);
+
     private const int MaxSlotsPerSession = 200;
 
-    public async Task EnsureSessionAllowedAsync(Guid adminId, int sessionId, CancellationToken ct = default)
+    private static void EnsureDuration(DateTime start, DateTime end)
     {
-        var subjectId = await db.SlotSessions
+        if (end - start > SlotVisibility.AutoEndAfter)
+        {
+            throw new ConflictException("Session exceeds its automatic end.", "slots.session_too_long");
+        }
+    }
+
+    public Task EnsureSessionAllowedAsync(Guid adminId, int sessionId, CancellationToken ct = default) =>
+        CheckSessionAsync(adminId, sessionId, false, ct);
+
+    private async Task CheckSessionAsync(Guid adminId, int sessionId, bool writing, CancellationToken ct)
+    {
+        SessionAccess access = await db.SlotSessions
             .Where(s => s.Id == sessionId)
-            .Select(s => (int?)s.SlotPool.SubjectId)
+            .Select(s => new SessionAccess(s.SlotPool.SubjectId, s.SlotPool.ArchivedAtUtc))
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
 
-        await accessService.EnsureSubjectAllowedAsync(adminId, subjectId, ct);
+        await accessService.EnsureSubjectAllowedAsync(adminId, access.SubjectId, ct);
+        if (writing && access.ArchivedAtUtc.HasValue)
+        {
+            throw new ConflictException("This pool is archived.", "slots.pool_archived");
+        }
     }
 
     public async Task<SlotSessionDetailsDto> CreateSessionAsync(
@@ -57,6 +74,7 @@ public class SlotSessionService(
         var startsAt = NormalizeUtc(request.StartsAtUtc);
         var endsAt = NormalizeUtc(request.EndsAtUtc);
 
+        EnsureDuration(startsAt, endsAt);
         var slots = GenerateSlots(startsAt, endsAt, request.SlotDurationMinutes, request.BreakMinutes, request.DefaultCapacity);
         if (slots.Count == 0)
             throw new ConflictException("Session interval is too short for the chosen slot duration.", "slots.no_slots_generated");
@@ -102,7 +120,7 @@ public class SlotSessionService(
         CancellationToken ct = default)
     {
         await updateValidator.ValidateAndThrowAsync(request, ct);
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
+        await CheckSessionAsync(adminId, sessionId, true, ct);
 
         var session = await db.SlotSessions.FirstOrDefaultAsync(s => s.Id == sessionId, ct)
             ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
@@ -126,46 +144,56 @@ public class SlotSessionService(
         CancellationToken ct = default)
     {
         await extendValidator.ValidateAndThrowAsync(request, ct);
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
 
-        var session = await db.SlotSessions
-            .Include(s => s.Slots)
-            .FirstOrDefaultAsync(s => s.Id == sessionId, ct)
-            ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
-
-        if (SlotVisibility.IsSessionEnded(session.StartsAtUtc, session.ArchivedAtUtc))
-            throw new ConflictException("Cannot extend an ended session.", "slots.session_ended");
-
-        if (session.Slots.Count + request.AdditionalSlotsCount > MaxSlotsPerSession)
-            throw new ConflictException($"A session cannot contain more than {MaxSlotsPerSession} slots.", "slots.too_many_slots");
-
-        var duration = request.SlotDurationMinutes ?? session.SlotDurationMinutes;
-        var breakMinutes = request.BreakMinutes ?? session.BreakMinutes;
-        var capacity = request.Capacity ?? session.DefaultCapacity;
-
-        var lastEnd = session.Slots.Count > 0
-            ? session.Slots.Max(t => t.EndsAtUtc)
-            : session.StartsAtUtc;
-
-        var cursor = session.Slots.Count > 0 ? lastEnd.AddMinutes(breakMinutes) : lastEnd;
-        for (var i = 0; i < request.AdditionalSlotsCount; i++)
+        int poolId = 0;
+        await db.ExecuteSerializableAsync(async innerCt =>
         {
-            var slotEnd = cursor.AddMinutes(duration);
-            session.Slots.Add(new TimeSlot
-            {
-                SlotSessionId = session.Id,
-                StartsAtUtc = cursor,
-                EndsAtUtc = slotEnd,
-                Capacity = capacity,
-            });
-            cursor = slotEnd.AddMinutes(breakMinutes);
-            session.EndsAtUtc = slotEnd;
-        }
+            await CheckSessionAsync(adminId, sessionId, true, innerCt);
+            SlotSession session = await db.SlotSessions
+                .Include(s => s.Slots)
+                .FirstOrDefaultAsync(s => s.Id == sessionId, innerCt)
+                ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
 
-        await db.SaveChangesAsync(ct);
+            if (SlotVisibility.IsSessionEnded(session.StartsAtUtc, session.ArchivedAtUtc))
+            {
+                throw new ConflictException("Cannot extend an ended session.", "slots.session_ended");
+            }
+
+            if (session.Slots.Count + request.AdditionalSlotsCount > MaxSlotsPerSession)
+            {
+                throw new ConflictException($"A session cannot contain more than {MaxSlotsPerSession} slots.", "slots.too_many_slots");
+            }
+
+            int duration = request.SlotDurationMinutes ?? session.SlotDurationMinutes;
+            int breakMinutes = request.BreakMinutes ?? session.BreakMinutes;
+            int capacity = request.Capacity ?? session.DefaultCapacity;
+
+            DateTime lastEnd = session.Slots.Count > 0
+                ? session.Slots.Max(t => t.EndsAtUtc)
+                : session.StartsAtUtc;
+
+            DateTime cursor = session.Slots.Count > 0 ? lastEnd.AddMinutes(breakMinutes) : lastEnd;
+            for (int i = 0; i < request.AdditionalSlotsCount; i++)
+            {
+                DateTime slotEnd = cursor.AddMinutes(duration);
+                EnsureDuration(session.StartsAtUtc, slotEnd);
+                session.Slots.Add(new TimeSlot
+                {
+                    SlotSessionId = session.Id,
+                    StartsAtUtc = cursor,
+                    EndsAtUtc = slotEnd,
+                    Capacity = capacity,
+                });
+                cursor = slotEnd.AddMinutes(breakMinutes);
+                session.EndsAtUtc = slotEnd;
+            }
+
+            poolId = session.SlotPoolId;
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
 
         await SafeNotifySessionChangedAsync(sessionId, ct);
-        await SafeNotifyPoolChangedAsync(session.SlotPoolId, ct);
+        await SafeNotifyPoolChangedAsync(poolId, ct);
         return await BuildSessionDetailsAsync(sessionId, adminId, ct);
     }
 
@@ -177,11 +205,11 @@ public class SlotSessionService(
         CancellationToken ct = default)
     {
         await slotValidator.ValidateAndThrowAsync(request, ct);
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
 
         int poolId = 0;
         await db.ExecuteSerializableAsync(async innerCt =>
         {
+            await CheckSessionAsync(adminId, sessionId, true, innerCt);
             var slot = await db.TimeSlots
                 .Include(t => t.SlotSession)
                 .Include(t => t.Bookings)
@@ -189,14 +217,20 @@ public class SlotSessionService(
                 ?? throw new NotFoundException($"Time slot {slotId} not found.", "slots.slot_not_found");
 
             if (SlotVisibility.IsSessionEnded(slot.SlotSession.StartsAtUtc, slot.SlotSession.ArchivedAtUtc))
+            {
                 throw new ConflictException("Cannot edit slots of an ended session.", "slots.session_ended");
+            }
 
             var activeCount = slot.Bookings.Count(b => b.Status is SlotBookingStatus.Booked or SlotBookingStatus.Checking);
             if (request.Capacity < activeCount)
+            {
                 throw new ConflictException("Slot capacity cannot be lower than the current number of active bookings.", "slots.capacity_below_bookings");
+            }
 
             if (request.IsBlocked && activeCount > 0)
+            {
                 throw new ConflictException("Cannot block a slot that already has active bookings.", "slots.slot_has_bookings");
+            }
 
             slot.Capacity = request.Capacity;
             slot.IsBlocked = request.IsBlocked;
@@ -212,12 +246,11 @@ public class SlotSessionService(
 
     public async Task ArchiveSessionAsync(Guid adminId, int sessionId, CancellationToken ct = default)
     {
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
-
         int poolId = 0;
         await db.ExecuteSerializableAsync(async innerCt =>
         {
-            var session = await db.SlotSessions.FirstOrDefaultAsync(s => s.Id == sessionId, innerCt)
+            await CheckSessionAsync(adminId, sessionId, true, innerCt);
+            SlotSession session = await db.SlotSessions.FirstOrDefaultAsync(s => s.Id == sessionId, innerCt)
                 ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
 
             if (session.ArchivedAtUtc is not null)
@@ -226,7 +259,9 @@ public class SlotSessionService(
             var hasChecking = await db.SlotBookings.AnyAsync(
                 b => b.TimeSlot.SlotSessionId == sessionId && b.Status == SlotBookingStatus.Checking, innerCt);
             if (hasChecking)
+            {
                 throw new ConflictException("Finish active reviews before archiving the session.", "slots.session_has_checking");
+            }
 
             session.ArchivedAtUtc = DateTime.UtcNow;
             poolId = session.SlotPoolId;
@@ -247,19 +282,24 @@ public class SlotSessionService(
 
     public async Task DeleteSessionAsync(Guid adminId, int sessionId, CancellationToken ct = default)
     {
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
+        int poolId = 0;
+        await db.ExecuteSerializableAsync(async innerCt =>
+        {
+            await CheckSessionAsync(adminId, sessionId, true, innerCt);
+            SlotSession session = await db.SlotSessions.FirstOrDefaultAsync(s => s.Id == sessionId, innerCt)
+                ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
 
-        var session = await db.SlotSessions.FirstOrDefaultAsync(s => s.Id == sessionId, ct)
-            ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
+            bool hasActiveOrFinished = await db.SlotBookings.AnyAsync(
+                b => b.TimeSlot.SlotSessionId == sessionId && b.Status != SlotBookingStatus.Cancelled, innerCt);
+            if (hasActiveOrFinished)
+            {
+                throw new ConflictException("Cannot delete a session that has bookings; archive it instead.", "slots.session_has_bookings");
+            }
 
-        var hasActiveOrFinished = await db.SlotBookings.AnyAsync(
-            b => b.TimeSlot.SlotSessionId == sessionId && b.Status != SlotBookingStatus.Cancelled, ct);
-        if (hasActiveOrFinished)
-            throw new ConflictException("Cannot delete a session that has bookings; archive it instead.", "slots.session_has_bookings");
-
-        var poolId = session.SlotPoolId;
-        db.SlotSessions.Remove(session);
-        await db.SaveChangesAsync(ct);
+            poolId = session.SlotPoolId;
+            db.SlotSessions.Remove(session);
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
 
         await SafeNotifyPoolChangedAsync(poolId, ct);
         var memberIds = await db.SlotPoolMembers.AsNoTracking()
@@ -276,7 +316,6 @@ public class SlotSessionService(
         UpdateSlotBookingStatusRequest request,
         CancellationToken ct = default)
     {
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
 
         if (request.Status == SlotBookingStatus.Cancelled)
             throw new ConflictException("Use removal/cancellation instead of setting Cancelled directly.", "slots.invalid_status");
@@ -288,13 +327,18 @@ public class SlotSessionService(
 
         await db.ExecuteSerializableAsync(async innerCt =>
         {
-            var booking = await db.SlotBookings
+            await CheckSessionAsync(adminId, sessionId, true, innerCt);
+            SlotBooking booking = await db.SlotBookings
                 .Include(b => b.TimeSlot).ThenInclude(t => t.SlotSession)
                 .FirstOrDefaultAsync(b => b.Id == bookingId && b.TimeSlot.SlotSessionId == sessionId, innerCt)
                 ?? throw new NotFoundException($"Booking {bookingId} not found.", "slots.booking_not_found");
 
-            if (SlotVisibility.IsSessionEnded(booking.TimeSlot.SlotSession.StartsAtUtc, booking.TimeSlot.SlotSession.ArchivedAtUtc))
+            bool closingReview = booking.Status == SlotBookingStatus.Checking &&
+                request.Status is SlotBookingStatus.Finished or SlotBookingStatus.Skipped;
+            if (!closingReview && SlotVisibility.IsSessionEnded(booking.TimeSlot.SlotSession.StartsAtUtc, booking.TimeSlot.SlotSession.ArchivedAtUtc))
+            {
                 throw new ConflictException("Cannot modify bookings in an ended session.", "slots.session_ended");
+            }
 
             await accessService.EnsureStudentAllowedAsync(adminId, booking.StudentId, innerCt);
 
@@ -304,11 +348,24 @@ public class SlotSessionService(
             poolId = booking.SlotPoolId;
             var utcNow = DateTime.UtcNow;
 
+            if (booking.Status is SlotBookingStatus.Finished or SlotBookingStatus.Skipped &&
+                request.Status is SlotBookingStatus.Booked or SlotBookingStatus.Checking)
+            {
+                if (booking.TimeSlot.IsBlocked)
+                {
+                    throw new ConflictException("This slot is blocked.", "slots.slot_blocked");
+                }
+                int occupied = await db.SlotBookings.CountAsync(b => b.TimeSlotId == booking.TimeSlotId &&
+                    (b.Status == SlotBookingStatus.Booked || b.Status == SlotBookingStatus.Checking), innerCt);
+                if (occupied >= booking.TimeSlot.Capacity)
+                {
+                    throw new ConflictException("This slot is full.", "slots.slot_full");
+                }
+                await EnsureNoOtherActiveBookingInPoolAsync(booking.SlotPoolId, booking.StudentId, booking.Id, utcNow, innerCt);
+            }
+
             if (request.Status == SlotBookingStatus.Checking)
             {
-                if (booking.Status is SlotBookingStatus.Finished or SlotBookingStatus.Skipped)
-                    await EnsureNoOtherActiveBookingInPoolAsync(booking.SlotPoolId, booking.StudentId, booking.Id, utcNow, innerCt);
-
                 booking.Status = SlotBookingStatus.Checking;
                 booking.CurrentAdminId = adminId;
                 booking.CalledAtUtc = utcNow;
@@ -341,9 +398,6 @@ public class SlotSessionService(
             }
             else if (request.Status == SlotBookingStatus.Booked)
             {
-                if (booking.Status is SlotBookingStatus.Finished or SlotBookingStatus.Skipped)
-                    await EnsureNoOtherActiveBookingInPoolAsync(booking.SlotPoolId, booking.StudentId, booking.Id, utcNow, innerCt);
-
                 booking.Status = SlotBookingStatus.Booked;
                 booking.CurrentAdminId = null;
                 booking.FinishedAtUtc = null;
@@ -377,10 +431,9 @@ public class SlotSessionService(
         CallNextSlotRequest? request = null,
         CancellationToken ct = default)
     {
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
 
         var access = await accessService.GetAccessAsync(adminId, ct);
-        var restrictedGroups = access.RestrictedGroupIds.ToHashSet();
+        HashSet<int> restrictedGroups = access.RestrictedGroupIds.Concat(access.HiddenGroupIds).ToHashSet();
         var groupFilter = request?.Groups?
             .Where(g => !string.IsNullOrWhiteSpace(g))
             .Select(g => g.Trim())
@@ -394,6 +447,7 @@ public class SlotSessionService(
 
         await db.ExecuteSerializableAsync(async innerCt =>
         {
+            await CheckSessionAsync(adminId, sessionId, true, innerCt);
             var session = await db.SlotSessions.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == sessionId, innerCt)
                 ?? throw new NotFoundException($"Slot session {sessionId} not found.", "slots.session_not_found");
@@ -401,19 +455,16 @@ public class SlotSessionService(
             if (SlotVisibility.IsSessionEnded(session.StartsAtUtc, session.ArchivedAtUtc))
                 throw new ConflictException("Cannot call students in an ended session.", "slots.session_ended");
 
-            var candidates = await db.SlotBookings
-                .Include(b => b.TimeSlot)
-                .Include(b => b.Student).ThenInclude(s => s.Group)
-                .Where(b => b.TimeSlot.SlotSessionId == sessionId && b.Status == SlotBookingStatus.Booked)
-                .OrderBy(b => b.TimeSlot.StartsAtUtc)
-                .ThenBy(b => b.BookedAtUtc)
-                .ThenBy(b => b.Id)
-                .ToListAsync(innerCt);
-
-            var next = candidates.FirstOrDefault(b =>
-                (!b.Student.GroupId.HasValue || !restrictedGroups.Contains(b.Student.GroupId.Value)) &&
-                (groupFilter is null || groupFilter.Count == 0 ||
-                 (b.Student.Group is not null && groupFilter.Contains(b.Student.Group.Name))));
+            IQueryable<SlotBooking> candidates = db.SlotBookings
+                .Where(b => b.TimeSlot.SlotSessionId == sessionId && b.Status == SlotBookingStatus.Booked &&
+                    (!b.Student.GroupId.HasValue || !restrictedGroups.Contains(b.Student.GroupId.Value)));
+            if (groupFilter is { Count: > 0 })
+            {
+                List<string> names = groupFilter.Select(name => name.ToLowerInvariant()).ToList();
+                candidates = candidates.Where(b => b.Student.Group != null && names.Contains(b.Student.Group.Name.ToLower()));
+            }
+            SlotBooking? next = await candidates.OrderBy(b => b.TimeSlot.StartsAtUtc)
+                .ThenBy(b => b.BookedAtUtc).ThenBy(b => b.Id).FirstOrDefaultAsync(innerCt);
 
             if (next is null)
                 throw new ConflictException("No waiting students to call.", "slots.no_waiting_students");
@@ -463,7 +514,6 @@ public class SlotSessionService(
         ManualBookSlotRequest request,
         CancellationToken ct = default)
     {
-        await EnsureSessionAllowedAsync(adminId, sessionId, ct);
         await accessService.EnsureStudentAllowedAsync(adminId, request.StudentId, ct);
 
         int createdBookingId = 0;
@@ -472,6 +522,7 @@ public class SlotSessionService(
 
         await db.ExecuteSerializableAsync(async innerCt =>
         {
+            await CheckSessionAsync(adminId, sessionId, true, innerCt);
             var slot = await db.TimeSlots
                 .Include(t => t.SlotSession).ThenInclude(s => s.SlotPool)
                 .Include(t => t.Bookings)
@@ -484,6 +535,7 @@ public class SlotSessionService(
             if (slot.IsBlocked)
                 throw new ConflictException("This slot is blocked.", "slots.slot_blocked");
 
+            SlotVisibility.EnsureNotExpired(slot.EndsAtUtc, DateTime.UtcNow);
             var activeInSlot = slot.Bookings.Count(b => b.Status is SlotBookingStatus.Booked or SlotBookingStatus.Checking);
             if (activeInSlot >= slot.Capacity)
                 throw new ConflictException("This slot is already full.", "slots.slot_full");
@@ -569,6 +621,7 @@ public class SlotSessionService(
                 s.Id,
                 s.SlotPoolId,
                 PoolName = s.SlotPool.Name,
+                PoolArchived = s.SlotPool.ArchivedAtUtc != null,
                 s.SlotPool.SubjectId,
                 SubjectName = s.SlotPool.Subject.Name,
                 s.Name,
@@ -669,7 +722,7 @@ public class SlotSessionService(
             session.DefaultCapacity,
             session.ArchivedAtUtc,
             SlotVisibility.IsSessionEnded(session.StartsAtUtc, session.ArchivedAtUtc, utcNow),
-            slotDtos);
+            slotDtos, session.PoolArchived);
     }
 
     private async Task<SlotBookingDto> LoadSingleBookingDtoAsync(int bookingId, Guid adminId, CancellationToken ct)
@@ -748,7 +801,7 @@ public class SlotSessionService(
         var cursor = startsAtUtc;
         while (cursor.AddMinutes(durationMinutes) <= endsAtUtc && result.Count <= MaxSlotsPerSession)
         {
-            var slotEnd = cursor.AddMinutes(durationMinutes);
+            DateTime slotEnd = cursor.AddMinutes(durationMinutes);
             result.Add(new TimeSlot
             {
                 StartsAtUtc = cursor,

@@ -6,6 +6,7 @@ using System.Security.Claims;
 using FunAndChecks.Application;
 using FunAndChecks.Application.Auditing;
 using FunAndChecks.Application.Backups;
+using FunAndChecks.Infrastructure.Backup;
 using FunAndChecks.Application.Common.Interfaces;
 using FunAndChecks.Common;
 using FunAndChecks.Domain.Constants;
@@ -513,6 +514,8 @@ if (!app.Environment.IsEnvironment("Testing"))
     var logger = services.GetRequiredService<ILogger<Program>>();
     try
     {
+        DatabaseRestoreService.CheckForInterruptedRestore(
+            services.GetRequiredService<Microsoft.Extensions.Options.IOptions<BackupOptions>>().Value);
         var context = services.GetRequiredService<ApplicationDbContext>();
 
         if (context.Database.GetPendingMigrations().Any())

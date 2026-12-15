@@ -577,3 +577,30 @@ test('pwa.js checks for SW updates periodically and on tab visibility with throt
     await Promise.resolve();
     assert.equal(updateCalls, 3);
 });
+
+test('two tabs serialize refresh and release the lock after completion', async () => {
+    let tail = Promise.resolve();
+    const locks = {
+        request(key, task) {
+            assert.equal(key, 'fc-token-refresh');
+            tail = tail.then(task);
+            return tail;
+        }
+    };
+    function tab() {
+        const window = {};
+        vm.runInNewContext(pwaJsSource, { window, navigator: { locks } });
+        return window.fcPwa;
+    }
+    const a = tab(), b = tab();
+    assert.equal(await a.acquireRefresh(), true);
+    let acquired = false;
+    const second = b.acquireRefresh().then(() => { acquired = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(acquired, false);
+    a.releaseRefresh();
+    await second;
+    b.releaseRefresh();
+    await tail;
+    assert.equal(acquired, true);
+});

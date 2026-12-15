@@ -26,9 +26,8 @@ public class ResultsCacheService(IQueueDetailsCache? queueDetailsCache = null) :
 
     private readonly ConcurrentDictionary<int, SubjectResultsDto> _cache = new();
     private readonly SemaphoreSlim[] _locks = Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
-    // Запись появляется только при инвалидации, то есть при реальном изменении данных предмета.
-    // Отсутствие записи равнозначно поколению 0.
-    private readonly ConcurrentDictionary<int, long> _generations = new();
+    private readonly long[] _generations = new long[LockStripes];
+    private long _epoch;
 
     public SubjectResultsDto? GetResults(int subjectId) =>
         _cache.TryGetValue(subjectId, out var results) ? results : null;
@@ -79,17 +78,18 @@ public class ResultsCacheService(IQueueDetailsCache? queueDetailsCache = null) :
 
     public void Invalidate(int subjectId)
     {
-        _generations.AddOrUpdate(subjectId, 1, static (_, current) => current + 1);
+        Interlocked.Increment(ref _generations[(uint)subjectId % LockStripes]);
         _cache.TryRemove(subjectId, out _);
         queueDetailsCache?.InvalidateBySubject(subjectId);
     }
 
     public void Clear()
     {
-        foreach (var subjectId in _cache.Keys.Concat(_generations.Keys).Distinct().ToList())
-            Invalidate(subjectId);
+        Interlocked.Increment(ref _epoch);
+        _cache.Clear();
         queueDetailsCache?.Clear();
     }
 
-    private long Generation(int subjectId) => _generations.TryGetValue(subjectId, out var generation) ? generation : 0;
+    private (long Epoch, long Stripe) Generation(int subjectId) =>
+        (Volatile.Read(ref _epoch), Volatile.Read(ref _generations[(uint)subjectId % LockStripes]));
 }

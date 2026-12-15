@@ -14,6 +14,7 @@ public sealed class ProfileMediaCache : IAsyncDisposable
     private readonly SemaphoreSlim _transfers = new(2, 2);
     private CancellationTokenSource _accountLifetime = new();
     private IJSObjectReference? _module;
+    private Task<IJSObjectReference>? _import;
     private string? _account;
     private bool _initialized;
     private bool _disposed;
@@ -48,7 +49,19 @@ public sealed class ProfileMediaCache : IAsyncDisposable
         await _transfers.WaitAsync(ct);
         try
         {
-            _module ??= await _js.InvokeAsync<IJSObjectReference>("import", ProfileMediaModule.Url);
+            Task<IJSObjectReference> import = _import ??= _js.InvokeAsync<IJSObjectReference>("import", ProfileMediaModule.Url).AsTask();
+            try
+            {
+                _module = await import;
+            }
+            catch
+            {
+                if (ReferenceEquals(_import, import))
+                {
+                    _import = null;
+                }
+                throw;
+            }
             string? url = null;
             await _api.ConsumeMediaAsync(media.Id, poster, async stream =>
             {
@@ -95,9 +108,26 @@ public sealed class ProfileMediaCache : IAsyncDisposable
     {
         _accountLifetime.Cancel(); _accountLifetime.Dispose(); _accountLifetime = new();
         var entries = _entries.Values.ToArray(); _entries.Clear();
-        foreach (var entry in entries)
-            try { entry.Released = true; var url = await entry.Load; if (_module is not null) await _module.InvokeVoidAsync("release", url); }
+        foreach (Entry entry in entries)
+        {
+            entry.Released = true;
+        }
+        foreach (Entry entry in entries)
+        {
+            try
+            {
+                string url = await entry.Load;
+                if (_module is not null)
+                {
+                    await _module.InvokeVoidAsync("release", url);
+                }
+            }
             catch (Exception ex) when (ex is OperationCanceledException or JSException or Frontend.Shared.Api.ApiException) { }
+            finally
+            {
+                entry.Cancellation?.Dispose();
+            }
+        }
         if (entries.Length > 0 && !_disposed) Cleared?.Invoke();
     }
     public async ValueTask DisposeAsync()

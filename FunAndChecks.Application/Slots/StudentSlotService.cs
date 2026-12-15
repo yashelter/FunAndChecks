@@ -148,13 +148,8 @@ public class StudentSlotService(
         var bookingsByPool = bookings.ToLookup(b => b.SlotPoolId);
 
         var subjectIds = activeMemberships.Select(m => m.SlotPool.SubjectId).Distinct().ToList();
-        var progressBySubject = new Dictionary<int, SlotEligibilityEvaluator.StudentSubjectProgress>();
-        foreach (var sid in subjectIds)
-        {
-            var map = await SlotEligibilityEvaluator.LoadProgressAsync(db, sid, [studentId], ct);
-            progressBySubject[sid] = map.GetValueOrDefault(studentId)
-                ?? new SlotEligibilityEvaluator.StudentSubjectProgress(0, []);
-        }
+        Dictionary<(int SubjectId, Guid StudentId), SlotEligibilityEvaluator.StudentSubjectProgress> progressBySubject =
+            await SlotEligibilityEvaluator.LoadProgressBySubjectAsync(db, subjectIds, [studentId], ct);
 
         return activeMemberships
             .Select(m =>
@@ -163,7 +158,8 @@ public class StudentSlotService(
                 var requiredTasks = TaskOrder.Apply(pool.RequiredTasks.Select(rt => rt.Task))
                     .Select(t => new SlotRequiredTaskDto(t.Id, t.Name, t.MaxPoints))
                     .ToList();
-                var progress = progressBySubject[pool.SubjectId];
+                SlotEligibilityEvaluator.StudentSubjectProgress progress = progressBySubject.GetValueOrDefault((pool.SubjectId, studentId))
+                    ?? new SlotEligibilityEvaluator.StudentSubjectProgress(0, []);
                 var (eligibility, activeBooking, completed, skipped) = SlotEligibilityEvaluator.Evaluate(
                     pool,
                     requiredTasks,
@@ -239,6 +235,7 @@ public class StudentSlotService(
             if (SlotVisibility.IsSessionEnded(session.StartsAtUtc, session.ArchivedAtUtc, utcNow))
                 throw new ConflictException("This session has already ended.", "slots.session_ended");
 
+            SlotVisibility.EnsureNotExpired(slot.EndsAtUtc, utcNow);
             if (slot.IsBlocked)
                 throw new ConflictException("This slot is blocked.", "slots.slot_blocked");
 
@@ -363,6 +360,7 @@ public class StudentSlotService(
             if (SlotVisibility.IsSessionEnded(targetSlot.SlotSession.StartsAtUtc, targetSlot.SlotSession.ArchivedAtUtc, utcNow))
                 throw new ConflictException("Target session has already ended.", "slots.session_ended");
 
+            SlotVisibility.EnsureNotExpired(targetSlot.EndsAtUtc, utcNow);
             if (targetSlot.IsBlocked)
                 throw new ConflictException("Target slot is blocked.", "slots.slot_blocked");
 
@@ -419,6 +417,10 @@ public class StudentSlotService(
 
             poolId = booking.SlotPoolId;
             sessionId = booking.TimeSlot.SlotSessionId;
+            if (booking.SlotPool.ArchivedAtUtc.HasValue)
+            {
+                throw new ConflictException("This pool is archived.", "slots.pool_archived");
+            }
 
             if (booking.Status != SlotBookingStatus.Booked)
                 throw new ConflictException("Only a waiting booking can be cancelled.", "slots.booking_not_movable");

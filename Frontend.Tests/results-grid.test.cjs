@@ -127,7 +127,7 @@ test('own row gets a "you" label inside the pinned name cell', () => {
     assert.match(row, /@if \(IsMe\)\s*\{\s*<span class="fc-results-you">/);
     const community = read('Frontend.Shared/wwwroot/community.css');
     assert.match(community, /\.fc-results-you\{flex-shrink:0;/);
-    assert.match(community, /\.fc-results-me td\.fc-results-name-column,[^{]*\{background:color-mix/);
+    assert.match(community, /\.fc-results-me td\.fc-results-name-column,[^{]*\{background(?:-color)?:color-mix/);
 });
 
 test('many tasks get vertical, truncated headers', () => {
@@ -138,7 +138,8 @@ test('many tasks get vertical, truncated headers', () => {
 
 test('teacher colors toggle by a class, without re-rendering the grid', () => {
     assert.match(css, /\.fc-results-show-teacher \.fc-result-cell\[style\*="--tc"\]/);
-    assert.equal(row.match(/--tc:\{cell\.AdminColor\}/g).length, 2, 'both the student and the teacher cell keep the color in --tc');
+    assert.equal(row.match(/return TeacherColorVars\(cell\.AdminColor\)/g).length, 2, 'both the student and the teacher cell keep the color in --tc');
+    assert.match(row, /--tc:\{color\};--tf:/);
     assert.doesNotMatch(adminGrid + tableCode, /ShowTeacherColors/);
 });
 

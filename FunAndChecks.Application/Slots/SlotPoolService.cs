@@ -21,15 +21,32 @@ public class SlotPoolService(
     ILogger<SlotPoolService> logger,
     IProfileService? profiles = null) : ISlotPoolService
 {
-    public async Task EnsurePoolAllowedAsync(Guid adminId, int poolId, CancellationToken ct = default)
+    private sealed record PoolAccess(int SubjectId, DateTime? ArchivedAtUtc);
+
+    private static void EnsureWritable(DateTime? archivedAt)
     {
-        var subjectId = await db.SlotPools
+        if (archivedAt.HasValue)
+        {
+            throw new ConflictException("This pool is archived.", "slots.pool_archived");
+        }
+    }
+
+    public Task EnsurePoolAllowedAsync(Guid adminId, int poolId, CancellationToken ct = default) =>
+        CheckPoolAsync(adminId, poolId, false, ct);
+
+    private async Task CheckPoolAsync(Guid adminId, int poolId, bool writing, CancellationToken ct)
+    {
+        PoolAccess pool = await db.SlotPools
             .Where(p => p.Id == poolId)
-            .Select(p => (int?)p.SubjectId)
+            .Select(p => new PoolAccess(p.SubjectId, p.ArchivedAtUtc))
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException($"Slot pool {poolId} not found.", "slots.pool_not_found");
 
-        await accessService.EnsureSubjectAllowedAsync(adminId, subjectId, ct);
+        await accessService.EnsureSubjectAllowedAsync(adminId, pool.SubjectId, ct);
+        if (writing)
+        {
+            EnsureWritable(pool.ArchivedAtUtc);
+        }
     }
 
     public async Task<List<SlotPoolSummaryDto>> ListPoolsAsync(
@@ -157,6 +174,7 @@ public class SlotPoolService(
             ?? throw new NotFoundException($"Slot pool {poolId} not found.", "slots.pool_not_found");
 
         await accessService.EnsureSubjectAllowedAsync(adminId, pool.SubjectId, ct);
+        EnsureWritable(pool.ArchivedAtUtc);
 
         // Предмет существующего пула менять нельзя, если уже есть участники или обязательные задачи другого предмета.
         if (request.SubjectId != pool.SubjectId)
@@ -191,25 +209,30 @@ public class SlotPoolService(
 
     public async Task ArchivePoolAsync(Guid adminId, int poolId, bool archived, CancellationToken ct = default)
     {
-        var pool = await db.SlotPools.FirstOrDefaultAsync(p => p.Id == poolId, ct)
-            ?? throw new NotFoundException($"Slot pool {poolId} not found.", "slots.pool_not_found");
-
-        await accessService.EnsureSubjectAllowedAsync(adminId, pool.SubjectId, ct);
-
-        if (archived)
+        await db.ExecuteSerializableAsync(async innerCt =>
         {
-            var hasChecking = await db.SlotBookings.AnyAsync(
-                b => b.SlotPoolId == poolId && b.Status == SlotBookingStatus.Checking, ct);
-            if (hasChecking)
-                throw new ConflictException("Cannot archive a pool while someone is currently being checked.", "slots.session_has_checking");
-            pool.ArchivedAtUtc ??= DateTime.UtcNow;
-        }
-        else
-        {
-            pool.ArchivedAtUtc = null;
-        }
+            SlotPool pool = await db.SlotPools.FirstOrDefaultAsync(p => p.Id == poolId, innerCt)
+                ?? throw new NotFoundException($"Slot pool {poolId} not found.", "slots.pool_not_found");
 
-        await db.SaveChangesAsync(ct);
+            await accessService.EnsureSubjectAllowedAsync(adminId, pool.SubjectId, innerCt);
+
+            if (archived)
+            {
+                bool hasChecking = await db.SlotBookings.AnyAsync(
+                    b => b.SlotPoolId == poolId && b.Status == SlotBookingStatus.Checking, innerCt);
+                if (hasChecking)
+                {
+                    throw new ConflictException("Cannot archive a pool while someone is currently being checked.", "slots.session_has_checking");
+                }
+                pool.ArchivedAtUtc ??= DateTime.UtcNow;
+            }
+            else
+            {
+                pool.ArchivedAtUtc = null;
+            }
+
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
 
         var memberIds = await db.SlotPoolMembers.AsNoTracking()
             .Where(m => m.SlotPoolId == poolId)
@@ -225,6 +248,7 @@ public class SlotPoolService(
             ?? throw new NotFoundException($"Slot pool {poolId} not found.", "slots.pool_not_found");
 
         await accessService.EnsureSubjectAllowedAsync(adminId, pool.SubjectId, ct);
+        EnsureWritable(pool.ArchivedAtUtc);
 
         var memberIds = await db.SlotPoolMembers.AsNoTracking()
             .Where(m => m.SlotPoolId == poolId)
@@ -411,6 +435,7 @@ public class SlotPoolService(
             ?? throw new NotFoundException($"Slot pool {poolId} not found.", "slots.pool_not_found");
 
         await accessService.EnsureSubjectAllowedAsync(adminId, pool.SubjectId, ct);
+        EnsureWritable(pool.ArchivedAtUtc);
 
         var access = await accessService.GetAccessAsync(adminId, ct);
         var restrictedGroups = access.RestrictedGroupIds.ToHashSet();
@@ -515,7 +540,7 @@ public class SlotPoolService(
         CancellationToken ct = default)
     {
         await memberValidator.ValidateAndThrowAsync(request, ct);
-        await EnsurePoolAllowedAsync(adminId, poolId, ct);
+        await CheckPoolAsync(adminId, poolId, true, ct);
         await accessService.EnsureStudentAllowedAsync(adminId, studentId, ct);
 
         var member = await db.SlotPoolMembers
@@ -537,7 +562,7 @@ public class SlotPoolService(
         bool cancelActiveBooking = true,
         CancellationToken ct = default)
     {
-        await EnsurePoolAllowedAsync(adminId, poolId, ct);
+        await CheckPoolAsync(adminId, poolId, true, ct);
         await accessService.EnsureStudentAllowedAsync(adminId, studentId, ct);
 
         var affectedSessionIds = new HashSet<int>();

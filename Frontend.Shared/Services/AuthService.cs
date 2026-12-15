@@ -21,7 +21,8 @@ public class AuthService(
     TokenStore tokenStore,
     IStringLocalizer<AppStrings> loc,
     TokenRefresher? refresher = null,
-    IClientPasswordHasher? hasher = null)
+    IClientPasswordHasher? hasher = null,
+    PwaService? pwa = null)
 {
     /// <summary>
     /// Access-токен для SignalR (AccessTokenProvider). Хабы не ходят через AuthHeaderHandler, поэтому истекающий
@@ -41,7 +42,7 @@ public class AuthService(
             var payload = request;
             if (hasher is not null && !string.IsNullOrEmpty(request.Password) && request.MigratedPassword is null)
             {
-                var schemeResponse = await http.PostAsJsonAsync("api/auth/login-scheme", new LoginSchemeRequest(request.Email));
+                using HttpResponseMessage schemeResponse = await http.PostAsJsonAsync("api/auth/login-scheme", new LoginSchemeRequest(request.Email));
                 if (!schemeResponse.IsSuccessStatusCode)
                     return await ReadResultAsync(schemeResponse);
 
@@ -55,7 +56,7 @@ public class AuthService(
                     : new LoginRequest(request.Email, request.Password, verifier, scheme.Salt);
             }
 
-            var response = await http.PostAsJsonAsync("api/auth/login", payload);
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/login", payload);
             if (!response.IsSuccessStatusCode)
             {
                 var (message, code) = await response.ReadErrorInfoAsync(loc);
@@ -66,6 +67,10 @@ public class AuthService(
             if (string.IsNullOrEmpty(auth?.AccessToken) || string.IsNullOrEmpty(auth.RefreshToken))
                 return new AuthResult(false, loc["Auth_EmptyTokensError"]);
 
+            if (sharedComputer && pwa is not null)
+            {
+                await pwa.DetachAsync();
+            }
             await tokenStore.SetTokensAsync(auth.AccessToken, auth.RefreshToken, sharedComputer);
             return AuthResult.Ok;
         }, loc);
@@ -82,7 +87,7 @@ public class AuthService(
                 payload = request with { Password = verifier, ClientSalt = salt };
             }
 
-            var response = await http.PostAsJsonAsync("api/auth/register", payload);
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/register", payload);
             await response.EnsureSuccessAsync(loc);
             return true;
         }, loc);
@@ -90,7 +95,7 @@ public class AuthService(
     public Task<AuthResult> ConfirmEmailAsync(ConfirmEmailRequest request) =>
         ApiClientBase.GuardAsync(async () =>
         {
-            var response = await http.PostAsJsonAsync("api/auth/confirm-email", request);
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/confirm-email", request);
             return await ReadResultAsync(response);
         }, loc);
 
@@ -98,7 +103,7 @@ public class AuthService(
     public Task<AuthResult> ResendConfirmationAsync(string email) =>
         ApiClientBase.GuardAsync(async () =>
         {
-            var response = await http.PostAsJsonAsync("api/auth/resend-confirmation", new ResendConfirmationRequest(email));
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/resend-confirmation", new ResendConfirmationRequest(email));
             return await ReadResultAsync(response);
         }, loc);
 
@@ -106,7 +111,7 @@ public class AuthService(
     public Task<AuthResult> ForgotPasswordAsync(string email) =>
         ApiClientBase.GuardAsync(async () =>
         {
-            var response = await http.PostAsJsonAsync("api/auth/forgot-password", new ForgotPasswordRequest(email));
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/forgot-password", new ForgotPasswordRequest(email));
             return await ReadResultAsync(response);
         }, loc);
 
@@ -121,7 +126,7 @@ public class AuthService(
                 payload = request with { NewPassword = verifier, ClientSalt = salt };
             }
 
-            var response = await http.PostAsJsonAsync("api/auth/reset-password", payload);
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/reset-password", payload);
             return await ReadResultAsync(response);
         }, loc);
 
@@ -130,10 +135,14 @@ public class AuthService(
         // Отзываем refresh на сервере (best-effort), затем чистим локально.
         try
         {
+            if (pwa is not null)
+            {
+                await pwa.DetachAsync();
+            }
             var refreshToken = await tokenStore.GetRefreshTokenAsync();
             // Even without a local refresh token the server must clear the
             // dedicated monitoring cookie, which JavaScript cannot access.
-            using var response = await http.PostAsJsonAsync("api/auth/logout", new RefreshRequest(refreshToken ?? ""));
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/logout", new RefreshRequest(refreshToken ?? ""));
         }
         catch
         {
@@ -148,7 +157,7 @@ public class AuthService(
     public async Task<PrivacyPolicyStatus> GetPrivacyPolicyStatusAsync() =>
         await ApiClientBase.GuardAsync<PrivacyPolicyStatus>(async () =>
         {
-            var response = await http.GetAsync("api/auth/privacy-policy-status");
+            using HttpResponseMessage response = await http.GetAsync("api/auth/privacy-policy-status");
             if (!response.IsSuccessStatusCode)
             {
                 var (message, _) = await response.ReadErrorInfoAsync(loc);
@@ -162,7 +171,7 @@ public class AuthService(
     public async Task AcceptPrivacyPolicyAsync() =>
         await ApiClientBase.GuardAsync<int>(async () =>
         {
-            var response = await http.PostAsJsonAsync("api/auth/accept-privacy-policy", new AcceptLegalRequest(true, true));
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/accept-privacy-policy", new AcceptLegalRequest(true, true));
             await response.EnsureSuccessAsync(loc);
             return 0;
         }, loc);

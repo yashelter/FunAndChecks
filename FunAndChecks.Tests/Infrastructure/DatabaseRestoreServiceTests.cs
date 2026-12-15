@@ -58,6 +58,7 @@ public class DatabaseRestoreServiceTests : IDisposable
         status.WarningCode.Should().BeNull();
         maintenanceDuringReplace.Should().BeTrue();
         _maintenance.IsActive.Should().BeFalse();
+        DatabaseRestoreService.CheckForInterruptedRestore(new BackupOptions { Directory = BackupDirectory });
         Received.InOrder(() =>
         {
             _backups.CreateBackupAsync(Arg.Any<CancellationToken>());
@@ -143,13 +144,15 @@ public class DatabaseRestoreServiceTests : IDisposable
         File.Exists(Path.Combine(AttachmentsDirectory, "other")).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Restore_WhenMigrationsFail_RollsBackToSafetyBackupAndClearsCache()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Restore_WhenMigrationsFail_RollsBackToSafetyBackupAndClearsCache(bool cancelled)
     {
         await File.WriteAllTextAsync(Path.Combine(BackupDirectory, "old.dump"), "PGDMP");
         var migrations = 0;
         _target.MigrateAndSeedAsync(Arg.Any<CancellationToken>())
-            .Returns(_ => ++migrations == 1 ? Task.FromException(new InvalidOperationException("bad schema")) : Task.CompletedTask);
+            .Returns(_ => ++migrations == 1 ? Task.FromException(cancelled ? new OperationCanceledException() : new InvalidOperationException("bad schema")) : Task.CompletedTask);
         var sut = Service();
 
         sut.Start("old.dump");
@@ -176,6 +179,8 @@ public class DatabaseRestoreServiceTests : IDisposable
         sut.GetStatus().ErrorCode.Should().Be("restore.rollback_failed");
         _cache.Received().Clear();
         _maintenance.IsActive.Should().BeTrue();
+        Action restart = () => DatabaseRestoreService.CheckForInterruptedRestore(new BackupOptions { Directory = BackupDirectory });
+        restart.Should().Throw<InvalidOperationException>();
     }
 
     [Fact]
@@ -205,6 +210,39 @@ public class DatabaseRestoreServiceTests : IDisposable
         var act = () => Service().Start(fileName);
         act.Should().Throw<Exception>().Which.Should().Match<Exception>(e =>
             e is FluentValidation.ValidationException || e is NotFoundException);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoreAttachments_PartialMovePreservesBothOriginals(bool rollbackFails)
+    {
+        string dump = Path.Combine(BackupDirectory, "test.dump");
+        File.WriteAllText(Path.Combine(AttachmentsDirectory, "one"), "first");
+        File.WriteAllText(Path.Combine(AttachmentsDirectory, "two"), "second");
+        CreateArchive("test.attachments.zip", ("new", "replacement"));
+        int moves = 0;
+        void Move(string source, string destination)
+        {
+            if (++moves == 2 || (moves > 2 && rollbackFails))
+            {
+                throw new IOException("Simulated failure");
+            }
+            File.Move(source, destination);
+        }
+
+        Func<string?> restore = () => Service().RestoreAttachments("test.dump", dump, Move);
+        if (rollbackFails)
+        {
+            restore.Should().Throw<RestoreStepException>();
+        }
+        else
+        {
+            restore().Should().Be("restore.attachments_failed");
+            Directory.GetFiles(AttachmentsDirectory).Should().HaveCount(2);
+        }
+        Directory.EnumerateFiles(AttachmentsDirectory, "*", SearchOption.AllDirectories)
+            .Select(File.ReadAllText).Should().BeEquivalentTo(["first", "second"]);
     }
 
     [Fact]

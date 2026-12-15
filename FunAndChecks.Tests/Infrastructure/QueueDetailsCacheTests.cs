@@ -62,6 +62,22 @@ public class QueueDetailsCacheTests
     }
 
     [Fact]
+    public async Task SubjectInvalidationDuringFirstLoadDiscardsOldSnapshot()
+    {
+        QueueDetailsCacheService cache = new();
+        int calls = 0;
+        QueueDetailsDto result = await cache.GetOrAddAsync(5, () =>
+        {
+            if (++calls == 1)
+            {
+                cache.InvalidateBySubject(1);
+            }
+            return Task.FromResult(MakeDetails(5, 1, $"v{calls}"));
+        });
+        result.EventName.Should().Be("v2");
+    }
+
+    [Fact]
     public async Task Invalidate_EvictsSingleEvent()
     {
         var cache = new QueueDetailsCacheService(TimeSpan.FromSeconds(15));

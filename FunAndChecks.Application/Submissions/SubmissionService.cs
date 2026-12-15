@@ -159,8 +159,7 @@ public class SubmissionService(
                 throw new NotFoundException("One or more students were not found.");
 
             var groupIds = students.Where(s => s.GroupId.HasValue).Select(s => s.GroupId!.Value).Distinct().ToList();
-            foreach (var groupId in groupIds)
-                await accessService.EnsureGroupAllowedAsync(adminId, groupId, ct);
+            await accessService.EnsureGroupsAllowedAsync(adminId, groupIds, ct);
 
             var enrolledGroupIds = (await db.GroupSubjects.AsNoTracking()
                 .Where(gs => gs.SubjectId == request.SubjectId && groupIds.Contains(gs.GroupId))
@@ -235,8 +234,8 @@ public class SubmissionService(
 
             if (surveys is not null)
             {
-                foreach (var sid in applied.Select(a => a.StudentId).Distinct())
-                    await surveys.NotifySubmissionAsync(sid, request.SubjectId, cancellationToken);
+                await surveys.NotifySubmissionsAsync(applied.Select(a => a.StudentId).Distinct().ToList(),
+                    request.SubjectId, cancellationToken);
             }
         }
 
@@ -274,8 +273,8 @@ public class SubmissionService(
             if (students.Count != studentIds.Count)
                 throw new NotFoundException("One or more students were not found.");
 
-            foreach (var groupId in students.Where(s => s.GroupId.HasValue).Select(s => s.GroupId!.Value).Distinct())
-                await accessService.EnsureGroupAllowedAsync(adminId, groupId, ct);
+            await accessService.EnsureGroupsAllowedAsync(adminId,
+                students.Where(s => s.GroupId.HasValue).Select(s => s.GroupId!.Value), ct);
 
             var allAttempts = await db.Submissions
                 .Where(s => studentIds.Contains(s.StudentId) && taskIds.Contains(s.TaskId))

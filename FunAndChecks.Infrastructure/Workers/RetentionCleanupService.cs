@@ -50,13 +50,18 @@ public class RetentionCleanupService(
         var tokens = await db.RefreshTokens.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(cancellationToken);
         int drafts = await db.AchievementDrafts.Where(draft => draft.ExpiresAtUtc <= now).ExecuteDeleteAsync(cancellationToken);
 
-        var crowded = await db.Notifications.GroupBy(n => n.UserId)
-            .Where(g => g.Count() > NotificationService.KeepPerUser)
-            .Select(g => g.Key)
-            .ToListAsync(cancellationToken);
-        var notifications = 0;
-        foreach (var userId in crowded)
-            notifications += await NotificationService.TrimAsync(db, userId, cancellationToken);
+        int notifications = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM "Notifications"
+            WHERE "Id" IN (
+                SELECT "Id" FROM (
+                    SELECT "Id", ROW_NUMBER() OVER (
+                        PARTITION BY "UserId" ORDER BY "CreatedAtUtc" DESC, "Id" DESC
+                    ) AS position_in_box
+                    FROM "Notifications"
+                ) ranked
+                WHERE position_in_box > {NotificationService.KeepPerUser}
+            )
+            """, cancellationToken);
 
         if (tokens > 0 || notifications > 0)
             logger.LogInformation("Retention cleanup removed {Tokens} expired refresh token(s) and {Notifications} old notification(s).",

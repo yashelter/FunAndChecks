@@ -18,7 +18,9 @@ public sealed class QueueDetailsCacheService(TimeSpan? ttl = null) : IQueueDetai
     private readonly TimeSpan _ttl = ttl ?? DefaultTtl;
     private readonly ConcurrentDictionary<int, CacheEntry> _cache = new();
     private readonly SemaphoreSlim[] _locks = Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
-    private readonly ConcurrentDictionary<int, long> _generations = new();
+    private readonly long[] _generations = new long[LockStripes];
+    private long _epoch;
+    private long _nextSweep;
 
     private sealed record CacheEntry(QueueDetailsDto Details, DateTime ExpiresAtUtc);
 
@@ -42,6 +44,7 @@ public sealed class QueueDetailsCacheService(TimeSpan? ttl = null) : IQueueDetai
                 if (generation == Generation(eventId))
                 {
                     var entry = new CacheEntry(details, DateTime.UtcNow + _ttl);
+                    SweepExpired();
                     _cache[eventId] = entry;
                     if (generation != Generation(eventId))
                         _cache.TryRemove(new KeyValuePair<int, CacheEntry>(eventId, entry));
@@ -61,14 +64,32 @@ public sealed class QueueDetailsCacheService(TimeSpan? ttl = null) : IQueueDetai
         }
     }
 
+    private void SweepExpired()
+    {
+        DateTime now = DateTime.UtcNow;
+        long scheduled = Volatile.Read(ref _nextSweep);
+        if (scheduled > now.Ticks || Interlocked.CompareExchange(ref _nextSweep, (now + _ttl).Ticks, scheduled) != scheduled)
+        {
+            return;
+        }
+        foreach (KeyValuePair<int, CacheEntry> pair in _cache)
+        {
+            if (pair.Value.ExpiresAtUtc <= now)
+            {
+                _cache.TryRemove(pair);
+            }
+        }
+    }
+
     public void Invalidate(int eventId)
     {
-        _generations.AddOrUpdate(eventId, 1, static (_, current) => current + 1);
+        Interlocked.Increment(ref _generations[(uint)eventId % LockStripes]);
         _cache.TryRemove(eventId, out _);
     }
 
     public void InvalidateBySubject(int subjectId)
     {
+        Interlocked.Increment(ref _epoch);
         foreach (var pair in _cache)
         {
             if (pair.Value.Details.SubjectId == subjectId)
@@ -78,8 +99,8 @@ public sealed class QueueDetailsCacheService(TimeSpan? ttl = null) : IQueueDetai
 
     public void Clear()
     {
-        foreach (var eventId in _cache.Keys.Concat(_generations.Keys).Distinct().ToList())
-            Invalidate(eventId);
+        Interlocked.Increment(ref _epoch);
+        _cache.Clear();
     }
 
     private bool TryGetFresh(int eventId, out QueueDetailsDto details)
@@ -93,5 +114,6 @@ public sealed class QueueDetailsCacheService(TimeSpan? ttl = null) : IQueueDetai
         return false;
     }
 
-    private long Generation(int eventId) => _generations.TryGetValue(eventId, out var generation) ? generation : 0;
+    private (long Epoch, long Stripe) Generation(int eventId) =>
+        (Volatile.Read(ref _epoch), Volatile.Read(ref _generations[(uint)eventId % LockStripes]));
 }

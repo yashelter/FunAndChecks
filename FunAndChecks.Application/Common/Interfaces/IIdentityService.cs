@@ -154,6 +154,9 @@ public interface IIdentityService
     Task<IReadOnlyDictionary<Guid, FunAndChecks.Application.Profiles.ProfileAccountInfo>> GetProfileAccountsAsync(
         IEnumerable<Guid> userIds, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<FunAndChecks.Application.Profiles.AchievementRecipientAccountDto>> SearchAudienceAsync(
+        string term, IReadOnlyCollection<Guid> audience, int limit, CancellationToken cancellationToken = default);
+
     /// <summary>Global eligible directory for achievement granting, without academic access restrictions.</summary>
     Task<FunAndChecks.Application.Profiles.AchievementRecipientAccountPageDto> SearchAchievementRecipientsAsync(
         string? query, int page, int pageSize, CancellationToken cancellationToken = default);

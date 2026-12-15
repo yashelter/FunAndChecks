@@ -80,6 +80,28 @@ public class FrontendTokenRefresherTests
         seenAuth.Should().Equal("stale-access", "fresh-access");
     }
 
+    [Fact]
+    public async Task LateRefreshDoesNotReplaceNewLogin()
+    {
+        StorageJsRuntime storage = new();
+        TokenStore store = new(storage);
+        await store.SetTokensAsync("old", "first", true);
+        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(new DelegateHandler(_ =>
+        {
+            storage.Local["refresh_token"] = "second";
+            storage.Session.Clear();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new AuthResponse("late", "obsolete"))
+            };
+        })) { BaseAddress = new Uri("https://localhost/") });
+
+        TokenRefresher refresher = new(factory, store);
+        (await refresher.RefreshAsync()).Should().BeNull();
+        (await store.GetRefreshTokenAsync()).Should().Be("second");
+    }
+
     private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
@@ -104,14 +126,14 @@ public class FrontendTokenRefresherTests
     private sealed class StorageJsRuntime : IJSRuntime
     {
         public Dictionary<string, string> Local { get; } = [];
-        private readonly Dictionary<string, string> _session = [];
+        public Dictionary<string, string> Session { get; } = [];
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
-            var store = identifier.StartsWith("sessionStorage", StringComparison.Ordinal) ? _session : Local;
+            Dictionary<string, string> store = identifier.StartsWith("sessionStorage", StringComparison.Ordinal) ? Session : Local;
             var key = args?.FirstOrDefault() as string ?? "";
             switch (identifier.Split('.').Last())
             {

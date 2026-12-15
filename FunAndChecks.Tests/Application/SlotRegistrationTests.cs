@@ -162,11 +162,18 @@ public class SlotRegistrationTests : IDisposable
             new CreateSlotSessionRequest("Day 1", null, start, start.AddMinutes(30), 15, 0, DefaultCapacity: 2));
 
         var slotId = session.Slots[0].Id;
-        await studentApi.BookSlotAsync(data.Alice, slotId);
+        StudentActiveBookingSummaryDto alice = await studentApi.BookSlotAsync(data.Alice, slotId);
         await studentApi.BookSlotAsync(data.Bob, slotId);
 
         var third = () => studentApi.BookSlotAsync(data.Charlie, slotId);
         (await third.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("slots.slot_full");
+
+        await sessions.UpdateBookingStatusAsync(data.AdminId, session.Id, alice.BookingId,
+            new UpdateSlotBookingStatusRequest(SlotBookingStatus.Skipped));
+        await studentApi.BookSlotAsync(data.Charlie, slotId);
+        Func<Task> reopen = () => sessions.UpdateBookingStatusAsync(data.AdminId, session.Id, alice.BookingId,
+            new UpdateSlotBookingStatusRequest(SlotBookingStatus.Booked));
+        (await reopen.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("slots.slot_full");
 
         // Cannot block a booked slot, can block an empty slot
         var blockBooked = () => sessions.UpdateTimeSlotAsync(data.AdminId, session.Id, slotId, new UpdateTimeSlotRequest(2, true, "Break"));
@@ -282,6 +289,32 @@ public class SlotRegistrationTests : IDisposable
         vis.HasVisiblePools.Should().BeTrue();
         vis.ActivePoolsCount.Should().Be(1);
 
+        TimeSlot expired = await db.TimeSlots.SingleAsync(slot => slot.Id == session.Slots[0].Id);
+        expired.StartsAtUtc = DateTime.UtcNow.AddMinutes(-30);
+        expired.EndsAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        Func<Task> bookExpired = () => studentApi.BookSlotAsync(data.Alice, expired.Id);
+        (await bookExpired.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("slots.slot_ended");
+        StudentActiveBookingSummaryDto reservation = await studentApi.BookSlotAsync(data.Alice, session.Slots[1].Id);
+        Func<Task> moveExpired = () => studentApi.MoveBookingAsync(data.Alice, reservation.BookingId, new MoveSlotBookingRequest(expired.Id));
+        (await moveExpired.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("slots.slot_ended");
+
+        await pools.ArchivePoolAsync(data.AdminId, pool.Id, true);
+        (await sessions.GetSessionAsync(data.AdminId, session.Id)).PoolArchived.Should().BeTrue();
+        (await pools.GetPoolAsync(data.AdminId, pool.Id)).ArchivedAtUtc.Should().NotBeNull();
+        Func<Task> cancel = () => studentApi.CancelBookingAsync(data.Alice, reservation.BookingId);
+        Func<Task> call = () => sessions.CallNextAsync(data.AdminId, session.Id);
+        Func<Task> remove = () => pools.DeletePoolAsync(data.AdminId, pool.Id);
+        foreach (Func<Task> action in new[] { cancel, call, remove })
+        {
+            (await action.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("slots.pool_archived");
+        }
+        await pools.ArchivePoolAsync(data.AdminId, pool.Id, false);
+        Func<Task> extend = () => sessions.ExtendSessionAsync(data.AdminId, session.Id, new ExtendSlotSessionRequest(60));
+        (await extend.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("slots.session_too_long");
+        db.ChangeTracker.Clear();
+        await call();
+
         // Shift session start to 25 hours ago -> auto-ended (>24h), menu hidden, booking rejected!
         var entity = await db.SlotSessions.SingleAsync(s => s.Id == session.Id);
         entity.StartsAtUtc = DateTime.UtcNow.AddHours(-25);
@@ -291,6 +324,9 @@ public class SlotRegistrationTests : IDisposable
         (await studentApi.GetVisibilityAsync(data.Alice)).HasVisiblePools.Should().BeFalse();
         var tryEnded = () => studentApi.BookSlotAsync(data.Alice, session.Slots[0].Id);
         (await tryEnded.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("slots.session_ended");
+        await sessions.UpdateBookingStatusAsync(data.AdminId, session.Id, reservation.BookingId,
+            new UpdateSlotBookingStatusRequest(SlotBookingStatus.Finished));
+        await pools.ArchivePoolAsync(data.AdminId, pool.Id, true);
     }
 
     [Fact]

@@ -26,7 +26,11 @@ else
                 @_session.SubjectName · @SlotText.FormatSessionDate(_session.StartsAtUtc, _session.EndsAtUtc)
                 @if (!string.IsNullOrWhiteSpace(_session.Location)) { <text> · @_session.Location</text> }
             </MudText>
-            @if (_session.IsEnded)
+            @if (_session.PoolArchived)
+            {
+                <MudChip T="string">@SlotText.T("Пул в архиве. Только просмотр.", "Archived pool. Read only.")</MudChip>
+            }
+            else if (_session.IsEnded)
             {
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Inventory2" Class="fc-queue-archived-chip">
                     @(_session.ArchivedAtUtc is DateTime arch
@@ -36,7 +40,7 @@ else
             }
         </div>
         <div class="fc-queue-heading-actions">
-            @if (!_session.IsEnded)
+            @if (!_session.PoolArchived && !_session.IsEnded)
             {
                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.MoreTime" OnClick="ExtendOneSlotAsync">
                     @SlotText.T("+ Добавить слот", "+ Add slot")
@@ -45,9 +49,9 @@ else
                            OnClick="ArchiveSessionAsync" Disabled="@(CheckingBookings.Count > 0 || _busy)">
                     @SlotText.T("Завершить и архивировать", "Finish & archive")
                 </MudButton>
-                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Color="@(_hub?.State == HubConnectionState.Connected ? Color.Success : Color.Warning)"
-                         Icon="@(_hub?.State == HubConnectionState.Connected ? Icons.Material.Filled.Circle : Icons.Material.Outlined.SyncProblem)">
-                    @(_hub?.State == HubConnectionState.Connected ? "Live" : "Offline")
+                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Color="@(_subscription?.Connected == true ? Color.Success : Color.Warning)"
+                         Icon="@(_subscription?.Connected == true ? Icons.Material.Filled.Circle : Icons.Material.Outlined.SyncProblem)">
+                    @(_subscription?.Connected == true ? "Live" : "Offline")
                 </MudChip>
             }
         </div>
@@ -60,7 +64,7 @@ else
         <div class="fc-stat"><span>@SlotText.T("Не явились", "No-show")</span><strong class="fc-semantic-error">@SkippedCount</strong></div>
     </div>
 
-    @if (!_session.IsEnded)
+    @if (!_session.PoolArchived && !_session.IsEnded)
     {
         <div class="fc-panel fc-queue-next">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.NotificationsActive"
@@ -84,7 +88,7 @@ else
                             <small>@SlotText.FormatSlotRange(item.Slot.StartsAtUtc, item.Slot.EndsAtUtc) · @item.Booking.LastName @item.Booking.FirstName</small>
                         </span>
                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => OpenStudentCardAsync(item.Booking))">@SlotText.T("Карточка", "Card")</MudButton>
-                        @if (!_session.IsEnded && item.Booking.CanManage)
+                        @if (!_session.PoolArchived && item.Booking.CanManage)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" OnClick="@(() => SetStatusAsync(item.Booking, SlotBookingStatus.Finished))">@SlotText.T("Завершить", "Finish")</MudButton>
                         }
@@ -138,9 +142,9 @@ else
                                             @(slot.IsBlocked ? (slot.Label ?? SlotText.T("Перерыв / закрыт", "Break / blocked")) : SlotText.T($"Свободный слот (мест: {slot.Capacity})", $"Free slot (capacity: {slot.Capacity})"))
                                         </td>
                                         <td class="fc-slots-col-actions">
-                                            @if (!_session.IsEnded && !slot.IsBlocked)
+                                            @if (!_session.PoolArchived && !_session.IsEnded && !slot.IsBlocked && slot.EndsAtUtc > DateTime.UtcNow)
                                             {
-                                                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => OpenManualBookAsync(slot))">@SlotText.T("+ Посадить", "+ Book")</MudButton>
+                                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(slot.EndsAtUtc <= DateTime.UtcNow)" OnClick="@(() => OpenManualBookAsync(slot))">@SlotText.T("+ Посадить", "+ Book")</MudButton>
                                             }
                                         </td>
                                     </tr>
@@ -173,7 +177,7 @@ else
                                                 <MudChip T="string" Size="Size.Small" Color="@SlotText.StatusColor(b.Status)" Variant="Variant.Text">@SlotText.Status(b.Status, b.CheckingByAdminName)</MudChip>
                                             </td>
                                             <td class="fc-slots-col-actions">
-                                                @if (!_session.IsEnded && b.CanManage)
+                                                @if (!_session.PoolArchived && !_session.IsEnded && b.CanManage)
                                                 {
                                                     @if (b.Status == SlotBookingStatus.Booked)
                                                     {
@@ -237,7 +241,7 @@ else
                                             <MudChip T="string" Size="Size.Small" Color="@(slot.IsBlocked ? Color.Default : slot.FreeCount == 0 ? Color.Warning : Color.Success)" Variant="Variant.Text">
                                                 @(slot.IsBlocked ? SlotText.T("Блок", "Blocked") : $"{slot.ActiveCount} / {slot.Capacity}")
                                             </MudChip>
-                                            @if (!_session.IsEnded && !slot.IsBlocked)
+                                            @if (!_session.PoolArchived && !_session.IsEnded && !slot.IsBlocked)
                                             {
                                                 <MudIconButton Icon="@Icons.Material.Outlined.Remove" Size="Size.Small" Disabled="@(slot.Capacity <= Math.Max(1, slot.ActiveCount) || _busy)"
                                                                OnClick="@(() => ChangeCapacityAsync(slot, -1))" />
@@ -267,11 +271,11 @@ else
                                     </td>
                                     <td class="fc-muted">@(slot.Label ?? "—")</td>
                                     <td class="fc-slots-col-actions">
-                                        @if (!_session.IsEnded)
+                                        @if (!_session.PoolArchived && !_session.IsEnded)
                                         {
                                             @if (!slot.IsBlocked && slot.FreeCount > 0)
                                             {
-                                                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => OpenManualBookAsync(slot))">@SlotText.T("+ Посадить", "+ Book")</MudButton>
+                                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(slot.EndsAtUtc <= DateTime.UtcNow)" OnClick="@(() => OpenManualBookAsync(slot))">@SlotText.T("+ Посадить", "+ Book")</MudButton>
                                             }
                                             <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@((!slot.IsBlocked && slot.ActiveCount > 0) || _busy)"
                                                        OnClick="@(() => ToggleBlockAsync(slot))">

@@ -24,15 +24,32 @@ public class TokenRefresher(IHttpClientFactory httpClientFactory, TokenStore tok
 
     private async Task<string?> DoRefreshAsync()
     {
+        long version = tokenStore.Version;
+        await Task.Yield();
+        bool locked = false;
         try
         {
-            var refreshToken = await tokenStore.GetRefreshTokenAsync();
+            bool shared = await tokenStore.IsSharedAsync();
+            string? originalAccess = await tokenStore.GetTokenAsync();
+            string? refreshToken = await tokenStore.GetRefreshTokenAsync();
             if (string.IsNullOrEmpty(refreshToken))
                 return null;
 
             // Отдельный клиент без AuthHeaderHandler — иначе обновление зациклится.
-            var http = httpClientFactory.CreateClient("ApiRaw");
-            using var response = await http.PostAsJsonAsync("api/auth/refresh", new RefreshRequest(refreshToken));
+            if (!shared)
+            {
+                locked = await tokenStore.AcquireRefreshAsync();
+            }
+            if (version != tokenStore.Version)
+            {
+                return null;
+            }
+            if (refreshToken != await tokenStore.GetRefreshTokenAsync())
+            {
+                return await ReadSiblingAccessAsync(originalAccess);
+            }
+            using HttpClient http = httpClientFactory.CreateClient("ApiRaw");
+            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/refresh", new RefreshRequest(refreshToken));
 
             if (!response.IsSuccessStatusCode)
             {
@@ -40,18 +57,18 @@ public class TokenRefresher(IHttpClientFactory httpClientFactory, TokenStore tok
                 // токены сохраняем, следующая попытка обновит их. Выходим из сессии только на явный отказ.
                 if (!IsRejection(response.StatusCode))
                     return null;
-                return await TakeSiblingTokenOrClearAsync(refreshToken);
+                return await TakeSiblingTokenOrClearAsync(version, refreshToken, shared, originalAccess);
             }
 
-            var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
-            if (auth is null || string.IsNullOrEmpty(auth.AccessToken))
+            AuthResponse? auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+            if (auth is null || string.IsNullOrEmpty(auth.AccessToken) || string.IsNullOrEmpty(auth.RefreshToken))
             {
-                await tokenStore.ClearAsync();
+                await tokenStore.TryRotateAsync(version, refreshToken, shared, null, null);
                 return null;
             }
 
-            await tokenStore.SetTokensAsync(auth.AccessToken, auth.RefreshToken);
-            return auth.AccessToken;
+            return await tokenStore.TryRotateAsync(version, refreshToken, shared, auth.AccessToken, auth.RefreshToken)
+                ? auth.AccessToken : null;
         }
         catch
         {
@@ -59,6 +76,11 @@ public class TokenRefresher(IHttpClientFactory httpClientFactory, TokenStore tok
         }
         finally
         {
+            if (locked)
+            {
+                try { await tokenStore.ReleaseRefreshAsync(); }
+                catch (Microsoft.JSInterop.JSException) { }
+            }
             lock (_lock)
             {
                 _inFlight = null;
@@ -70,23 +92,38 @@ public class TokenRefresher(IHttpClientFactory httpClientFactory, TokenStore tok
     /// Отказ при refresh может значить, что соседняя вкладка с тем же localStorage успела ротировать
     /// токен раньше нас. Тогда её пара уже (или вот-вот) в хранилище — берём её вместо выхода из системы.
     /// </summary>
-    private async Task<string?> TakeSiblingTokenOrClearAsync(string sentRefreshToken)
+    private async Task<string?> TakeSiblingTokenOrClearAsync(long version, string sentRefreshToken, bool shared, string? originalAccess)
     {
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var current = await tokenStore.GetRefreshTokenAsync();
-            if (string.IsNullOrEmpty(current))
+            if (version != tokenStore.Version || string.IsNullOrEmpty(current))
                 return null;
             if (current != sentRefreshToken)
-                return await tokenStore.GetTokenAsync();
+                return await ReadSiblingAccessAsync(originalAccess);
 
             // Ответ проигравшему может прийти раньше, чем победитель запишет новую пару.
             if (attempt == 0)
                 await Task.Delay(SiblingWriteGrace);
         }
 
-        await tokenStore.ClearAsync();
+        await tokenStore.TryRotateAsync(version, sentRefreshToken, shared, null, null);
         return null;
+    }
+
+    private async Task<string?> ReadSiblingAccessAsync(string? originalAccess)
+    {
+        string? current = await tokenStore.GetTokenAsync();
+        if (originalAccess is null || current is null || originalAccess == current ||
+            !JwtPayloadParser.TryParse(originalAccess, out JwtPayload? original) ||
+            !JwtPayloadParser.TryParse(current, out JwtPayload? updated) || updated!.ValidTo <= DateTime.UtcNow)
+        {
+            return null;
+        }
+        string? owner = JwtAuthenticationStateProvider.CreateIdentity(original!.Claims)
+            .FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return owner is not null && JwtAuthenticationStateProvider.CreateIdentity(updated.Claims)
+            .HasClaim(System.Security.Claims.ClaimTypes.NameIdentifier, owner) ? current : null;
     }
 
     private static readonly TimeSpan SiblingWriteGrace = TimeSpan.FromMilliseconds(500);

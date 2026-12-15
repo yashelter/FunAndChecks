@@ -64,7 +64,24 @@
         await _lock.WaitAsync();
         try
         {
-            foreach (var eventId in EventIds.Where(id => !_subscribed.Contains(id)).ToList())
+            if (_disposed || _hub?.State != HubConnectionState.Connected)
+            {
+                return;
+            }
+            HashSet<int> visible = EventIds.ToHashSet();
+            foreach (int id in _subscribed.Except(visible).ToList())
+            {
+                try
+                {
+                    await _hub.InvokeAsync("UnsubscribeFromQueue", id);
+                    _subscribed.Remove(id);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Queue unsubscribe failed: {ex.Message}");
+                }
+            }
+            foreach (int eventId in visible.Except(_subscribed).ToList())
             {
                 try
                 {

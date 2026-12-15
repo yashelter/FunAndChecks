@@ -1,6 +1,7 @@
 using FunAndChecks.Application.Backups;
 using FunAndChecks.Application.Common;
 using FunAndChecks.Application.Common.Interfaces;
+using FunAndChecks.Application.Notifications;
 using FunAndChecks.Application.Profiles;
 using FunAndChecks.Infrastructure.Backup;
 using FunAndChecks.Infrastructure.Caching;
@@ -87,6 +88,9 @@ public static class DependencyInjection
         // Фоновая очистка неподтверждённых аккаунтов.
         services.AddHostedService<UnconfirmedAccountCleanupService>();
         // Просроченные refresh-токены и лишние уведомления.
+        services.AddSingleton<NotificationDeliveryQueue>();
+        services.AddScoped<NotificationService>();
+        services.AddHostedService<NotificationDeliveryService>();
         services.AddHostedService<RetentionCleanupService>();
 
         services.AddScoped<DataSeeder>();

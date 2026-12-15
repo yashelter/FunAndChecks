@@ -124,7 +124,7 @@ public partial class Management : IAsyncDisposable
         _allSubjects = permissions?.Has(FunAndChecks.Domain.Constants.AdminPermissions.ALL_SUBJECTS) == true;
         _canReadStatistics = permissions?.Has(FunAndChecks.Domain.Constants.AdminPermissions.STATISTICS) == true;
         _canDeleteCatalog = permissions?.Has(FunAndChecks.Domain.Constants.AdminPermissions.DELETE_CATALOG) == true;
-        await ReloadAsync();
+        await ReloadAsync(permissions);
         if (await CurrentSubject.PickAsync(AvailableSubjects.Select(s => s.Id)) is int current)
         {
             _queueSubjectId = current;
@@ -134,14 +134,16 @@ public partial class Management : IAsyncDisposable
         _loading = false;
     }
 
-    private async Task ReloadAsync()
+    private Task ReloadAsync() => ReloadAsync(null);
+
+    private async Task ReloadAsync(AdminAccessDto? initialAccess)
     {
         try
         {
             _subjects = (await Subjects.GetAllAsync()).Select(s => new SubjectRow { Id = s.Id, Name = s.Name, AttendanceEnabled = s.AttendanceEnabled }).ToList();
             _groups = (await Groups.GetAllAsync()).Select(g => new GroupRow { Id = g.Id, Name = g.Name }).ToList();
 
-            var access = await Me.GetMyAccessAsync();
+            AdminAccessDto access = initialAccess ?? await Me.GetMyAccessAsync();
             _hiddenSubjects = [.. access.HiddenSubjectIds];
             _hiddenGroups = [.. access.HiddenGroupIds];
             _restrictedSubjects = [.. access.RestrictedSubjectIds];

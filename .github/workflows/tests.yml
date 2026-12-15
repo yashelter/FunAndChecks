@@ -33,3 +33,9 @@ jobs:
 
       - name: Test
         run: dotnet test FunAndChecks.Tests/FunAndChecks.Tests.csproj --no-build -c Release --logger "console;verbosity=minimal"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test frontend
+        run: node --test Frontend.Tests/*.test.cjs

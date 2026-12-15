@@ -488,18 +488,36 @@ public class IdentityService(
     {
         if (page < 1 || pageSize is < 1 or > 100 || page > int.MaxValue / pageSize)
             throw new FluentValidation.ValidationException("Page must be positive and page size must be between 1 and 100.");
-        var profiles = EligibleProfiles();
-        var term = query?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrWhiteSpace(term))
-            profiles = profiles.Where(p => (p.LastName + " " + p.FirstName).ToLower().Contains(term) ||
-                (p.FirstName + " " + p.LastName).ToLower().Contains(term) ||
-                (p.GroupName != null && p.GroupName.ToLower().Contains(term)));
+        IQueryable<ProfileDirectoryRow> profiles = MatchingProfiles(query);
         var count = await profiles.CountAsync(cancellationToken);
         var items = await profiles.OrderBy(p => p.LastName).ThenBy(p => p.FirstName).ThenBy(p => p.UserId)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(p => new AchievementRecipientAccountDto(p.UserId, p.LastName + " " + p.FirstName, p.GroupName, p.IsAdmin))
             .ToListAsync(cancellationToken);
         return new(items, count, page, pageSize);
+    }
+
+    public async Task<IReadOnlyList<AchievementRecipientAccountDto>> SearchAudienceAsync(
+        string term, IReadOnlyCollection<Guid> audience, int limit, CancellationToken cancellationToken = default)
+    {
+        return await MatchingProfiles(term).Where(p => audience.Contains(p.UserId))
+            .OrderBy(p => p.LastName).ThenBy(p => p.FirstName).ThenBy(p => p.UserId)
+            .Take(limit)
+            .Select(p => new AchievementRecipientAccountDto(p.UserId, p.LastName + " " + p.FirstName, p.GroupName, p.IsAdmin))
+            .ToListAsync(cancellationToken);
+    }
+
+    private IQueryable<ProfileDirectoryRow> MatchingProfiles(string? query)
+    {
+        IQueryable<ProfileDirectoryRow> profiles = EligibleProfiles();
+        string? term = query?.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            profiles = profiles.Where(p => (p.LastName + " " + p.FirstName).ToLower().Contains(term) ||
+                (p.FirstName + " " + p.LastName).ToLower().Contains(term) ||
+                (p.GroupName != null && p.GroupName.ToLower().Contains(term)));
+        }
+        return profiles;
     }
 
     private IQueryable<ProfileDirectoryRow> EligibleProfiles() => dbContext.Users.AsNoTracking()

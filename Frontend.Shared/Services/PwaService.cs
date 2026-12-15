@@ -5,11 +5,12 @@ using Microsoft.JSInterop;
 namespace Frontend.Shared.Services;
 
 /// <summary>Координирует Service Worker (обновления приложения) и Web Push подписки.</summary>
-public sealed class PwaService(IJSRuntime js, PushApi pushApi) : IDisposable
+public sealed class PwaService(IJSRuntime js, PushApi pushApi, TokenStore? tokens = null) : IDisposable
 {
     private DotNetObjectReference<PwaService>? _dotNetRef;
     private Task? _initTask;
     private string? _publicKey;
+    private int _pushVersion;
 
     public event Action? StateChanged;
 
@@ -78,6 +79,13 @@ public sealed class PwaService(IJSRuntime js, PushApi pushApi) : IDisposable
 
     public async Task RefreshPushStateAsync(CancellationToken ct = default)
     {
+        if (tokens is not null && await tokens.IsSharedAsync())
+        {
+            PushEnabled = false;
+            PushConfigured = false;
+            StateChanged?.Invoke();
+            return;
+        }
         PushJsState? browserState = null;
         try
         {
@@ -113,6 +121,11 @@ public sealed class PwaService(IJSRuntime js, PushApi pushApi) : IDisposable
 
     public async Task<(bool Ok, string? Error)> EnablePushAsync(CancellationToken ct = default)
     {
+        int version = _pushVersion;
+        if (tokens is not null && await tokens.IsSharedAsync())
+        {
+            return (false, CommunityText.T("На общем компьютере push отключён.", "Push is disabled on shared computers."));
+        }
         if (IsBusy) return (false, null);
         IsBusy = true;
         StateChanged?.Invoke();
@@ -145,6 +158,12 @@ public sealed class PwaService(IJSRuntime js, PushApi pushApi) : IDisposable
                 return (false, msg);
             }
 
+            if (version != _pushVersion)
+            {
+                await DetachAsync();
+                return (false, null);
+            }
+
             await pushApi.SubscribeAsync(
                 new PushSubscribeRequest(
                     result.Subscription.Endpoint,
@@ -152,6 +171,11 @@ public sealed class PwaService(IJSRuntime js, PushApi pushApi) : IDisposable
                     result.Subscription.Auth),
                 ct);
 
+            if (version != _pushVersion)
+            {
+                await DetachAsync();
+                return (false, null);
+            }
             PushEnabled = true;
             return (true, null);
         }
@@ -167,6 +191,24 @@ public sealed class PwaService(IJSRuntime js, PushApi pushApi) : IDisposable
         {
             IsBusy = false;
             StateChanged?.Invoke();
+        }
+    }
+
+    internal async Task DetachAsync()
+    {
+        _pushVersion++;
+        PushEnabled = false;
+        try
+        {
+            PushUnsubscribeJsResult result = await js.InvokeAsync<PushUnsubscribeJsResult>("fcPwa.unsubscribePush");
+            if (!string.IsNullOrEmpty(result.Endpoint))
+            {
+                await pushApi.UnsubscribeAsync(new PushUnsubscribeRequest(result.Endpoint));
+            }
+        }
+        catch (Exception ex) when (ex is JSException or ApiException or HttpRequestException or OperationCanceledException)
+        {
+            // Logout must still clear local credentials when offline.
         }
     }
 

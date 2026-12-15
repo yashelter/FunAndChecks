@@ -11,11 +11,14 @@ public class NotificationService(
     IApplicationDbContext db,
     IUserNotifier notifier,
     ILogger<NotificationService> logger,
-    IPushSubscriptionService? push = null)
+    IPushSubscriptionService? push = null,
+    NotificationDeliveryQueue? delivery = null)
     : INotificationService
 {
     /// <summary>Уведомления не копятся бесконечно: храним последние на пользователя.</summary>
     public const int KeepPerUser = 200;
+
+    private sealed record Counts(int Total, int Unread);
 
     public async Task NotifyAsync(IEnumerable<Guid> userIds, NotificationRequest request, CancellationToken ct = default)
     {
@@ -53,6 +56,16 @@ public class NotificationService(
         db.Notifications.AddRange(created);
         await db.SaveChangesAsync(ct);
 
+        if (delivery is not null)
+        {
+            delivery.Enqueue(created);
+            return;
+        }
+        await DeliverAsync(created, ct);
+    }
+
+    public async Task DeliverAsync(IReadOnlyCollection<Notification> created, CancellationToken ct)
+    {
         foreach (Notification notification in created)
         {
             if (ct.IsCancellationRequested)
@@ -96,8 +109,11 @@ public class NotificationService(
         ProfileValidation.Page(page, pageSize);
         if (page == 1) await TrimAsync(db, userId, ct);
         var mine = db.Notifications.AsNoTracking().Where(n => n.UserId == userId);
-        var total = await mine.CountAsync(ct);
-        var unread = await mine.CountAsync(n => n.ReadAtUtc == null, ct);
+        Counts? counts = await mine.GroupBy(n => n.UserId)
+            .Select(g => new Counts(g.Count(), g.Count(n => n.ReadAtUtc == null)))
+            .SingleOrDefaultAsync(ct);
+        int total = counts?.Total ?? 0;
+        int unread = counts?.Unread ?? 0;
         var items = await mine.OrderByDescending(n => n.CreatedAtUtc).ThenByDescending(n => n.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new(items.Select(ToDto).ToList(), total, unread, page, pageSize);

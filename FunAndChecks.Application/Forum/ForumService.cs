@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using FluentValidation;
 using FunAndChecks.Application.Admins.Interfaces;
 using FunAndChecks.Application.Attachments;
+using FunAndChecks.Application.Common;
 using FunAndChecks.Application.Common.Exceptions;
 using FunAndChecks.Application.Common.Interfaces;
 using FunAndChecks.Application.Notifications;
@@ -393,7 +394,14 @@ public partial class ForumService(
         if (active && existing is null) db.ForumReactions.Add(new ForumReaction { PostId = postId, UserId = userId, ReactionTypeId = reactionId });
         if (!active && existing is not null) db.ForumReactions.Remove(existing);
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) when (active) { /* Двойной клик: реакция уже стоит. */ }
+        catch (DbUpdateException ex) when (active && DatabaseErrors.IsUniqueViolation(ex))
+        {
+            if (!await db.ForumReactions.AnyAsync(r => r.PostId == postId && r.UserId == userId &&
+                r.ReactionTypeId == reactionId, ct))
+            {
+                throw;
+            }
+        }
         await PublishAsync(new(post.TopicId, ForumEventKinds.PostChanged, postId), ct);
         var reactions = await db.ForumReactions.AsNoTracking().Where(r => r.PostId == postId).ToListAsync(ct);
         return Summaries(reactions, userId);
@@ -419,7 +427,13 @@ public partial class ForumService(
         if (subscribed && existing is null) db.ForumSubscriptions.Add(new ForumSubscription { TopicId = topicId, UserId = userId });
         if (!subscribed && existing is not null) db.ForumSubscriptions.Remove(existing);
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) when (subscribed) { }
+        catch (DbUpdateException ex) when (subscribed && DatabaseErrors.IsUniqueViolation(ex))
+        {
+            if (!await db.ForumSubscriptions.AnyAsync(s => s.TopicId == topicId && s.UserId == userId, ct))
+            {
+                throw;
+            }
+        }
     }
 
     public async Task<IReadOnlyList<ForumMentionCandidateDto>> GetMentionCandidatesAsync(Guid userId, int topicId, string? query,
@@ -429,9 +443,11 @@ public partial class ForumService(
         var topic = await access.RequireTopicAsync(viewer, topicId, ct);
         var term = query?.Trim().ToLowerInvariant() ?? "";
         if (term.Length < 2) return [];
-        var page = await identity.SearchAchievementRecipientsAsync(term, 1, 50, ct);
-        var audience = await access.AudienceAsync(topic, ct);
-        return page.Items.Where(u => audience.Contains(u.UserId) && u.UserId != userId).Take(8)
+        const int MENTION_LIMIT = 8;
+        IReadOnlySet<Guid> audience = await access.AudienceAsync(topic, ct);
+        IReadOnlyList<AchievementRecipientAccountDto> matches = await identity.SearchAudienceAsync(
+            term, audience.Where(id => id != userId).ToList(), MENTION_LIMIT, ct);
+        return matches
             .Select(u => new ForumMentionCandidateDto(u.UserId, u.FullName, u.GroupName, u.IsAdmin)).ToList();
     }
 
@@ -727,7 +743,7 @@ public partial class ForumService(
             }, ct);
             return topic;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (DatabaseErrors.IsUniqueViolation(ex))
         {
             // Чат одновременно открыли двое: берём созданный другим запросом.
             return await db.ForumTopics.AsNoTracking().SingleAsync(t => t.DirectKey == key, ct);

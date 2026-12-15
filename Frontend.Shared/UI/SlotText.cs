@@ -86,6 +86,8 @@ public static class SlotText
         "slots.slot_not_found" => T("Слот не найден.", "Time slot not found."),
         "slots.booking_not_found" => T("Запись не найдена.", "Booking not found."),
         "slots.pool_archived" => T("Пул находится в архиве.", "This pool is archived."),
+        "slots.slot_ended" => T("Время слота уже прошло.", "This slot has ended."),
+        "slots.session_too_long" => T("Событие не может длиться больше суток.", "Sessions cannot exceed 24 hours."),
         "slots.session_ended" => T("Событие уже завершено (прошли сутки или архивировано).", "This session has already ended."),
         "slots.session_has_checking" => T("Сначала завершите текущие проверки (статус «Сдаёт»).", "Finish active reviews first."),
         "slots.session_has_bookings" => T("Нельзя удалить событие, в котором есть записи — используйте архив.", "Cannot delete a session with bookings; archive it instead."),

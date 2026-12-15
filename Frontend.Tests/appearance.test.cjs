@@ -9,7 +9,12 @@ function appearance({ stored = {}, blocked = false } = {}) {
     const storage = new Map(Object.entries(stored));
     const window = {};
     const document = {
-        documentElement: { dataset: {}, style: { setProperty() { } } },
+        documentElement: { dataset: {}, attributes: new Set(), toggleAttribute(name, on) {
+            if (on) this.attributes.add(name);
+            else this.attributes.delete(name);
+            return on;
+        }, style: { setProperty() { } } },
+        getElementById() { return null; },
         cookie: ''
     };
     const localStorage = {
@@ -67,4 +72,12 @@ test('blocked storage does not break the appearance', () => {
     // При недоступном хранилище применяются дефолты — все сезонные темы включены.
     assert.deepEqual([...app.load().disabledSeasons], []);
     app.apply(false, false, null, '#66e4c1', '#09251f', [], true);
+});
+
+test('effects follow the toggle on the document root', () => {
+    const { app, document } = appearance();
+    app.setEffects(true);
+    assert.ok(document.documentElement.attributes.has('data-fx-off'));
+    app.setEffects(false);
+    assert.equal(document.documentElement.attributes.has('data-fx-off'), false);
 });

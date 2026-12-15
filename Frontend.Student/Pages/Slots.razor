@@ -209,8 +209,8 @@ else if (SelectedPool is { } pool)
                         @foreach (var slot in session.Slots)
                         {
                             var isMine = pool.ActiveBooking?.TimeSlotId == slot.Id;
-                            var canBookNew = !session.IsEnded && !slot.IsBlocked && slot.FreeCount > 0 && pool.ActiveBooking is null && pool.Eligibility.CanBook;
-                            var canMoveHere = !session.IsEnded && !slot.IsBlocked && slot.FreeCount > 0 && pool.ActiveBooking is { CanModify: true } ab && ab.TimeSlotId != slot.Id;
+                            var canBookNew = !session.PoolArchived && !session.IsEnded && slot.EndsAtUtc > DateTime.UtcNow && !slot.IsBlocked && slot.FreeCount > 0 && pool.ActiveBooking is null && pool.Eligibility.CanBook;
+                            var canMoveHere = !session.PoolArchived && !session.IsEnded && slot.EndsAtUtc > DateTime.UtcNow && !slot.IsBlocked && slot.FreeCount > 0 && pool.ActiveBooking is { CanModify: true } ab && ab.TimeSlotId != slot.Id;
 
                             <tr @key="slot.Id" class="@(isMine ? "fc-slots-row-mine" : slot.IsBlocked ? "fc-slots-row-muted" : "")">
                                 <td class="fc-slots-time"><strong>@SlotText.FormatSlotRange(slot.StartsAtUtc, slot.EndsAtUtc)</strong></td>
@@ -218,6 +218,10 @@ else if (SelectedPool is { } pool)
                                     @if (isMine)
                                     {
                                         <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled">@SlotText.T("Ваш слот", "Your slot")</MudChip>
+                                    }
+                                    else if (slot.EndsAtUtc <= DateTime.UtcNow)
+                                    {
+                                        <span class="fc-muted">@SlotText.T("Время прошло", "Ended")</span>
                                     }
                                     else if (slot.IsBlocked)
                                     {

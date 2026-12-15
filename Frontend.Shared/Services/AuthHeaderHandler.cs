@@ -21,27 +21,27 @@ public class AuthHeaderHandler(TokenStore tokenStore, TokenRefresher refresher) 
 
         // Запросы к самому auth-эндпоинту не трогаем (вход/refresh/logout не требуют обновления).
         var isAuthRequest = request.RequestUri?.AbsolutePath.Contains("/api/auth/", StringComparison.OrdinalIgnoreCase) == true;
-        var refreshedProactively = false;
+        bool attemptedRefresh = false;
 
         if (!isAuthRequest && !string.IsNullOrEmpty(token) && IsExpiredOrSoon(token))
         {
-            var refreshed = await refresher.RefreshAsync();
+            attemptedRefresh = true;
+            string? refreshed = await refresher.RefreshAsync().WaitAsync(cancellationToken);
             if (!string.IsNullOrEmpty(refreshed))
             {
                 token = refreshed;
-                refreshedProactively = true;
             }
         }
 
         ApplyHeaders(request, token);
 
         var response = await base.SendAsync(request, cancellationToken);
-        if (!isAuthRequest && !refreshedProactively &&
+        if (!isAuthRequest && !attemptedRefresh &&
             response.StatusCode == HttpStatusCode.Unauthorized &&
             !string.IsNullOrEmpty(token) &&
             IsSafeToRetry(request))
         {
-            var refreshed = await refresher.RefreshAsync();
+            string? refreshed = await refresher.RefreshAsync().WaitAsync(cancellationToken);
             if (!string.IsNullOrEmpty(refreshed))
             {
                 response.Dispose();

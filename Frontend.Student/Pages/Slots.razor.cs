@@ -5,7 +5,6 @@ using Frontend.Shared.Services;
 using Frontend.Shared.UI;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.SignalR.Client;
 using MudBlazor;
 
 namespace Frontend.Student.Pages;
@@ -24,6 +23,8 @@ public partial class Slots : IAsyncDisposable
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
 
     private List<StudentSlotPoolDto> _pools = [];
+    private int _poolVersion;
+    private int? _lastRoute;
     private int? _selectedPoolId;
     private int? _selectedSessionId;
     private SlotSessionDetailsDto? _sessionDetails;
@@ -31,8 +32,9 @@ public partial class Slots : IAsyncDisposable
     private bool _loading = true;
     private bool _loadingSession;
     private bool _busy;
-    private HubConnection? _hub;
-    private int? _subscribedSessionId;
+    private SlotSessionSubscription? _subscription;
+    private int _loadVersion;
+    private SlotSessionSubscription Subscription => _subscription ??= new SlotSessionSubscription(Nav, Auth, ScheduleReload);
     private bool _disposed;
     private bool _reloadScheduled;
 
@@ -51,6 +53,11 @@ public partial class Slots : IAsyncDisposable
 
     protected override async Task OnParametersSetAsync()
     {
+        if (_lastRoute == SessionId)
+        {
+            return;
+        }
+        _lastRoute = SessionId;
         if (SessionId is int routeSid && routeSid != _selectedSessionId && !_loading)
         {
             var matchingPool = _pools.FirstOrDefault(p => p.Sessions.Any(s => s.Id == routeSid));
@@ -66,22 +73,31 @@ public partial class Slots : IAsyncDisposable
 
     private async Task LoadAllAsync()
     {
+        int version = ++_poolVersion;
         if (_pools.Count == 0) _loading = true;
         try
         {
-            _pools = await SlotsApi.GetMyPoolsAsync();
+            List<StudentSlotPoolDto> pools = await SlotsApi.GetMyPoolsAsync();
+            if (_disposed || version != _poolVersion)
+            {
+                return;
+            }
+            _pools = pools;
 
             if (_pools.Count == 0)
             {
                 _selectedPoolId = null;
                 _selectedSessionId = null;
                 _sessionDetails = null;
-                await StopHubAsync();
+                _loadVersion++;
+                _loadingSession = false;
+                await Subscription.SelectAsync(null);
                 return;
             }
 
-            if (SessionId is int routeSid && _pools.FirstOrDefault(p => p.Sessions.Any(s => s.Id == routeSid)) is { } routePool)
+            if (SessionId != _lastRoute && SessionId is int routeSid && _pools.FirstOrDefault(p => p.Sessions.Any(s => s.Id == routeSid)) is { } routePool)
             {
+                _lastRoute = routeSid;
                 _selectedPoolId = routePool.Id;
                 _selectedSessionId = routeSid;
             }
@@ -101,7 +117,13 @@ public partial class Slots : IAsyncDisposable
             }
         }
         catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
-        finally { _loading = false; }
+        finally
+        {
+            if (version == _poolVersion)
+            {
+                _loading = false;
+            }
+        }
     }
 
     private async Task SelectPoolAsync(int poolId)
@@ -124,15 +146,35 @@ public partial class Slots : IAsyncDisposable
 
     private async Task LoadSessionAsync(int sessionId)
     {
-        if (_sessionDetails?.Id != sessionId) _loadingSession = true;
+        int version = ++_loadVersion;
+        if (_sessionDetails?.Id != sessionId)
+        {
+            _sessionDetails = null;
+            _loadingSession = true;
+        }
         try
         {
-            _sessionDetails = await SlotsApi.GetStudentSessionAsync(sessionId);
-            if (!_disposed && _subscribedSessionId != sessionId)
-                await SwitchHubSessionAsync(sessionId);
+            SlotSessionDetailsDto session = await SlotsApi.GetStudentSessionAsync(sessionId);
+            if (!_disposed && version == _loadVersion && _selectedSessionId == sessionId)
+            {
+                _sessionDetails = session;
+                await Subscription.SelectAsync(sessionId);
+            }
         }
-        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
-        finally { _loadingSession = false; }
+        catch (ApiException ex)
+        {
+            if (!_disposed && version == _loadVersion)
+            {
+                Snackbar.Add(SlotText.Error(ex), Severity.Error);
+            }
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _loadingSession = false;
+            }
+        }
     }
 
     private async Task BookSlotAsync(TimeSlotDto slot)
@@ -179,44 +221,6 @@ public partial class Slots : IAsyncDisposable
         finally { _busy = false; }
     }
 
-    private async Task SwitchHubSessionAsync(int sessionId)
-    {
-        if (_hub is null)
-        {
-            try
-            {
-                var hub = new HubConnectionBuilder()
-                    .WithUrl(Nav.ToAbsoluteUri("/apiHub/slotHub"), o => o.AccessTokenProvider = () => Auth.GetTokenAsync())
-                    .WithAutomaticReconnect()
-                    .Build();
-                hub.On<int>("SessionChanged", _ => ScheduleReload());
-                hub.Reconnected += async _ =>
-                {
-                    if (_subscribedSessionId is int sid)
-                    {
-                        try { await hub.InvokeAsync("SubscribeToSession", sid); } catch { }
-                    }
-                    ScheduleReload();
-                };
-                await hub.StartAsync();
-                _hub = hub;
-            }
-            catch { return; }
-        }
-
-        if (_subscribedSessionId is int prev && prev != sessionId)
-        {
-            try { await _hub.InvokeAsync("UnsubscribeFromSession", prev); } catch { }
-        }
-
-        try
-        {
-            await _hub.InvokeAsync("SubscribeToSession", sessionId);
-            _subscribedSessionId = sessionId;
-        }
-        catch { }
-    }
-
     private void ScheduleReload()
     {
         if (_disposed || _reloadScheduled) return;
@@ -246,21 +250,12 @@ public partial class Slots : IAsyncDisposable
         _ => SlotText.T("Условия записи пока не выполнены", "Registration conditions are not met"),
     };
 
-    private async Task StopHubAsync()
-    {
-        if (_hub is null) return;
-        if (_subscribedSessionId is int sid)
-        {
-            try { await _hub.InvokeAsync("UnsubscribeFromSession", sid); } catch { }
-        }
-        try { await _hub.DisposeAsync(); } catch { }
-        _hub = null;
-        _subscribedSessionId = null;
-    }
-
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        await StopHubAsync();
+        if (_subscription is not null)
+        {
+            await _subscription.DisposeAsync();
+        }
     }
 }

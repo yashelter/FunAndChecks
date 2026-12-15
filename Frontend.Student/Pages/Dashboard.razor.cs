@@ -32,7 +32,7 @@ public partial class Dashboard : IDisposable
             _subjects = await Me.GetMySubjectsAsync();
             var id = await CurrentSubject.PickAsync(_subjects.Select(s => s.Id));
             if ((_subjects.FirstOrDefault(s => s.Id == id) ?? _subjects.FirstOrDefault()) is { } subject)
-                await OnSubjectSelectedAsync(subject);
+                await Task.WhenAll(OnSubjectSelectedAsync(subject), ReloadQueuesAsync());
         }
         catch (ApiException ex)
         {
@@ -129,20 +129,30 @@ public partial class Dashboard : IDisposable
         var tableVersion = ++_tableVersion;
         var mineVersion = includeMine ? ++_mineVersion : -1;
         var tableTask = Results.GetSubjectResultsAsync(subjectId, ct);
-        var mineTask = includeMine ? Me.GetMyResultsAsync(subjectId, ct) : null;
-        var queuesTask = includeMine ? Me.GetMyQueueEventsAsync(ct: ct) : null;
-        var table = await tableTask;
+        Task<StudentSubjectResultsDto?> mineTask = includeMine
+            ? LoadMineAsync(subjectId, ct)
+            : Task.FromResult<StudentSubjectResultsDto?>(null);
+        await Task.WhenAll(tableTask, mineTask);
         if (tableVersion == _tableVersion && _selectedSubject?.Id == subjectId)
-            _results = table;
-        if (mineTask is null || queuesTask is null) return;
+        {
+            _results = await tableTask;
+        }
+        if (includeMine && mineVersion == _mineVersion && _selectedSubject?.Id == subjectId)
+        {
+            _mine = await mineTask;
+        }
+    }
 
-        StudentSubjectResultsDto? mine;
-        try { mine = await mineTask; } catch (ApiException) { mine = null; }
-        List<QueueEventDto> queues;
-        try { queues = await queuesTask; } catch (ApiException) { queues = []; }
-        if (mineVersion != _mineVersion || _selectedSubject?.Id != subjectId) return;
-        _mine = mine;
-        _queues = queues;
+    private async Task<StudentSubjectResultsDto?> LoadMineAsync(int subjectId, CancellationToken ct)
+    {
+        try
+        {
+            return await Me.GetMyResultsAsync(subjectId, ct);
+        }
+        catch (ApiException)
+        {
+            return null;
+        }
     }
 
     public void Dispose()

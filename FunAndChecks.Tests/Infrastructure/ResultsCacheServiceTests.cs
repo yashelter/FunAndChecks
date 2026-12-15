@@ -37,8 +37,10 @@ public class ResultsCacheServiceTests
         results.Should().AllSatisfy(x => x.SubjectId.Should().Be(subjectId));
     }
 
-    [Fact]
-    public async Task GetOrAddAsync_InvalidatedDuringLoad_DoesNotPublishStaleResult()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetOrAddAsync_InvalidatedDuringLoad_DoesNotPublishStaleResult(bool clearAll)
     {
         var sut = new ResultsCacheService();
         var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -60,7 +62,14 @@ public class ResultsCacheServiceTests
 
         var loading = sut.GetOrAddAsync(1, Factory);
         await firstLoadStarted.Task;
-        sut.Invalidate(1);
+        if (clearAll)
+        {
+            sut.Clear();
+        }
+        else
+        {
+            sut.Invalidate(1);
+        }
         releaseFirstLoad.SetResult();
 
         var result = await loading;

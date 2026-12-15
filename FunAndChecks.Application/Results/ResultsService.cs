@@ -17,6 +17,9 @@ public class ResultsService(
     IProfileService? profiles = null)
     : IResultsService
 {
+    private sealed record LatestSubmission(Guid StudentId, int TaskId, SubmissionStatus Status, Guid AdminId,
+        string? AdminLetter, string? AdminColor);
+
     public async Task<SubjectResultsDto> GetSubjectResultsAsync(int subjectId, CancellationToken cancellationToken = default)
     {
         return await cache.GetOrAddAsync(subjectId, async () =>
@@ -47,6 +50,7 @@ public class ResultsService(
         var subject = await db.Subjects
             .Include(s => s.Tasks).ThenInclude(t => t.TaskGroup)
             .Include(s => s.GradeComponents.OrderBy(c => c.Name))
+            .AsSplitQuery()
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == subjectId, cancellationToken);
 
@@ -76,34 +80,16 @@ public class ResultsService(
             ? new Dictionary<Guid, ActiveAchievementDto>()
             : await profiles.GetActiveAchievementsAsync(studentIds, cancellationToken);
 
-        var allSubmissions = await db.Submissions
-            .AsNoTracking()
+        List<LatestSubmission> allSubmissions = await db.Submissions.AsNoTracking()
             .Where(s => s.Task.SubjectId == subjectId && studentIds.Contains(s.StudentId))
-            .Select(s => new
-            {
-                s.StudentId,
-                s.TaskId,
-                s.Id,
-                s.Status,
-                s.SubmittedAt,
-                s.AdminId,
-                AdminLetter = s.Admin != null ? s.Admin.Letter : "?",
-                AdminColor = s.Admin != null ? s.Admin.Color : null
-            })
+            .GroupBy(s => new { s.StudentId, s.TaskId })
+            .Select(g => g.OrderByDescending(s => s.SubmittedAt).ThenByDescending(s => s.Id)
+                .Select(s => new LatestSubmission(s.StudentId, s.TaskId, s.Status, s.AdminId,
+                    s.Admin != null ? s.Admin.Letter : "?", s.Admin != null ? s.Admin.Color : null)).First())
             .ToListAsync(cancellationToken);
 
-        var latestSubmissionsByStudent = allSubmissions
-            .GroupBy(s => s.StudentId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.GroupBy(s => s.TaskId)
-                      .ToDictionary(
-                          tg => tg.Key,
-                          tg => tg.OrderByDescending(s => s.SubmittedAt)
-                                  .ThenByDescending(s => s.Id)
-                                  .First()
-                      )
-            );
+        Dictionary<Guid, Dictionary<int, LatestSubmission>> latestSubmissionsByStudent = allSubmissions
+            .GroupBy(s => s.StudentId).ToDictionary(g => g.Key, g => g.ToDictionary(s => s.TaskId));
 
         var tasks = TaskOrder.Apply(subject.Tasks);
         var taskHeaders = tasks.Select(t => new TaskHeaderDto(t.Id, t.Name, t.MaxPoints)).ToList();
@@ -172,21 +158,22 @@ public class ResultsService(
     {
         var subject = await db.Subjects
             .Include(s => s.Tasks).ThenInclude(t => t.TaskGroup)
-            .Include(s => s.GradeComponents)
+            .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == subjectId, cancellationToken)
             ?? throw new NotFoundException($"Subject with ID {subjectId} not found.");
 
         var submissions = await db.Submissions
+            .AsNoTracking()
             .Include(s => s.Admin)
             .Where(s => s.StudentId == studentId && s.Task.SubjectId == subjectId)
             .ToListAsync(cancellationToken);
 
+        ILookup<int, Submission> byTask = submissions.ToLookup(s => s.TaskId);
         var taskResults = new List<StudentTaskResultDto>();
 
         foreach (var task in TaskOrder.Apply(subject.Tasks))
         {
-            var taskSubmissions = submissions
-                .Where(s => s.TaskId == task.Id)
+            List<Submission> taskSubmissions = byTask[task.Id]
                 .OrderByDescending(s => s.SubmittedAt)
                 .ThenByDescending(s => s.Id)
                 .ToList();

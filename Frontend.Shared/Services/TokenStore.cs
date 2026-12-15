@@ -8,6 +8,40 @@ namespace Frontend.Shared.Services;
 /// </summary>
 public class TokenStore(IJSRuntime js)
 {
+    private readonly SemaphoreSlim _changes = new(1, 1);
+    internal long Version { get; private set; }
+
+    internal ValueTask<bool> AcquireRefreshAsync() => js.InvokeAsync<bool>("fcPwa.acquireRefresh");
+    internal ValueTask ReleaseRefreshAsync() => js.InvokeVoidAsync("fcPwa.releaseRefresh");
+
+    internal async Task<bool> IsSharedAsync() =>
+        !string.IsNullOrEmpty(await ReadAsync("sessionStorage", RefreshKey));
+
+    internal async Task<bool> TryRotateAsync(long version, string original, bool shared, string? access, string? refresh)
+    {
+        await _changes.WaitAsync();
+        try
+        {
+            if (version != Version || original != await GetRefreshTokenAsync() || shared != await IsSharedAsync())
+            {
+                return false;
+            }
+            if (access is null || refresh is null)
+            {
+                await ClearCoreAsync();
+            }
+            else
+            {
+                await WriteAsync(access, refresh, shared);
+            }
+            return true;
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
     private const string AccessKey = "access_token";
     private const string RefreshKey = "refresh_token";
 
@@ -21,7 +55,20 @@ public class TokenStore(IJSRuntime js)
     /// </param>
     public async Task SetTokensAsync(string accessToken, string refreshToken, bool? sharedComputer = null)
     {
-        var session = sharedComputer ?? !string.IsNullOrEmpty(await ReadAsync("sessionStorage", RefreshKey));
+        await _changes.WaitAsync();
+        try
+        {
+            Version++;
+            await WriteAsync(accessToken, refreshToken, sharedComputer ?? await IsSharedAsync());
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
+    private async Task WriteAsync(string accessToken, string refreshToken, bool session)
+    {
         var (target, other) = session ? ("sessionStorage", "localStorage") : ("localStorage", "sessionStorage");
         await js.InvokeVoidAsync($"{target}.setItem", AccessKey, accessToken);
         await js.InvokeVoidAsync($"{target}.setItem", RefreshKey, refreshToken);
@@ -44,6 +91,20 @@ public class TokenStore(IJSRuntime js)
     }
 
     public async Task ClearAsync()
+    {
+        await _changes.WaitAsync();
+        try
+        {
+            Version++;
+            await ClearCoreAsync();
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
+    private async Task ClearCoreAsync()
     {
         await js.InvokeVoidAsync("localStorage.removeItem", AccessKey);
         await js.InvokeVoidAsync("localStorage.removeItem", RefreshKey);

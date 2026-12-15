@@ -115,7 +115,7 @@ test('winter component disposes its timer', () => {
 test('winter theme plugs in its animations and the snowflake logo', () => {
     assert.match(theme, /Decorations\s*=>\s*typeof\(WinterAnimations\)/);
     assert.match(theme, /BrandMark\s*=>\s*typeof\(WinterBrandMark\)/);
-    assert.match(theme, /new\(12,\s*1,\s*1,\s*30\)/, 'winter runs from 1 December to 30 January');
+    assert.match(theme, /new\(12,\s*1,\s*2,\s*29\)/, 'winter runs from 1 December through February');
     assert.ok(brandMark.includes('fc-winter-logo') && brandMark.includes('fc-winter-flake'));
 });
 

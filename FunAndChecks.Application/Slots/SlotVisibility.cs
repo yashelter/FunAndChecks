@@ -1,3 +1,5 @@
+using FunAndChecks.Application.Common.Exceptions;
+
 namespace FunAndChecks.Application.Slots;
 
 /// <summary>
@@ -6,6 +8,14 @@ namespace FunAndChecks.Application.Slots;
 /// </summary>
 public static class SlotVisibility
 {
+    internal static void EnsureNotExpired(DateTime endsAtUtc, DateTime utcNow)
+    {
+        if (utcNow >= endsAtUtc)
+        {
+            throw new ConflictException("This slot has ended.", "slots.slot_ended");
+        }
+    }
+
     public static readonly TimeSpan AutoEndAfter = TimeSpan.FromHours(24);
 
     public static DateTime AutoEndsAtUtc(DateTime startsAtUtc) => startsAtUtc + AutoEndAfter;

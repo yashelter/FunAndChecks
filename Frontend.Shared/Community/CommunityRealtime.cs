@@ -50,6 +50,15 @@ public sealed class CommunityRealtime : IAsyncDisposable
             SlotsVisibilityChanged?.Invoke();
             return Task.CompletedTask;
         };
+        hub.Closed += async _ =>
+        {
+            if (ReferenceEquals(_hub, hub))
+            {
+                _hub = null;
+                _starting = null;
+                await hub.DisposeAsync();
+            }
+        };
         _hub = hub;
         try { await hub.StartAsync(); }
         catch (Exception)
@@ -80,6 +89,11 @@ public sealed class CommunityRealtime : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _authentication.AuthenticationStateChanged -= AccountChanged;
-        if (_hub is not null) await _hub.DisposeAsync();
+        HubConnection? hub = _hub;
+        _hub = null;
+        if (hub is not null)
+        {
+            await hub.DisposeAsync();
+        }
     }
 }

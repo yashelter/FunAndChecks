@@ -158,7 +158,21 @@
         }
     }
 
+    let releaseRefresh;
     window.fcPwa = {
+        acquireRefresh() {
+            if (!navigator.locks) return false;
+            return new Promise((resolve, reject) => {
+                navigator.locks.request('fc-token-refresh', () => new Promise(unlock => {
+                    releaseRefresh = unlock;
+                    resolve(true);
+                })).catch(reject);
+            });
+        },
+        releaseRefresh() {
+            releaseRefresh?.();
+            releaseRefresh = null;
+        },
         async init(ref) {
             dotNetRef = ref || null;
             const reg = await ensureRegistration();

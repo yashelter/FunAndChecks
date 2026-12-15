@@ -25,6 +25,17 @@ public sealed class DatabaseRestoreService(
     ILogger<DatabaseRestoreService> logger,
     IHostApplicationLifetime? lifetime = null) : IDatabaseRestoreService
 {
+    internal const string RESTORE_MARKER = ".restore-in-progress";
+
+    public static void CheckForInterruptedRestore(BackupOptions options)
+    {
+        string marker = Path.Combine(Path.GetFullPath(options.Directory), RESTORE_MARKER);
+        if (File.Exists(marker))
+        {
+            throw new InvalidOperationException($"Interrupted database restore. Check the safety backup and attachments before removing {marker}.");
+        }
+    }
+
     private static readonly TimeSpan RequestDrainTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Lock _gate = new();
@@ -91,7 +102,9 @@ public sealed class DatabaseRestoreService(
             // Неудачная замена кэш не портит: pg_restore идёт одной транзакцией и откатывается целиком.
             var cacheStale = false;
             // Выходим из техрежима, только если база гарантированно в рабочем состоянии.
-            var leaveMaintenance = true;
+            bool leaveMaintenance = true;
+            bool ownsMarker = false;
+            string marker = Path.Combine(Path.GetDirectoryName(dumpPath)!, RESTORE_MARKER);
             try
             {
                 // Новые запросы уже получают 503; ждём завершения начатых, чтобы их записи не разошлись
@@ -107,19 +120,27 @@ public sealed class DatabaseRestoreService(
 
                 Update(RestoreSteps.RestoringDatabase);
                 await target.TerminateOtherSessionsAsync(cancellationToken);
+                await using (FileStream stream = new(marker, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                {
+                    ownsMarker = true;
+                    await System.Text.Json.JsonSerializer.SerializeAsync(stream, new { fileName, safety },
+                        cancellationToken: cancellationToken);
+                    stream.Flush(flushToDisk: true);
+                }
                 await target.ReplaceDatabaseAsync(dumpPath, cancellationToken);
                 cacheStale = true;
+                leaveMaintenance = false;
 
                 Update(RestoreSteps.Migrating);
                 try
                 {
                     await target.MigrateAndSeedAsync(cancellationToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException and not RestoreStepException)
+                catch (Exception ex)
                 {
                     logger.LogError(ex, "Migrations failed after restoring {FileName}; rolling back to safety backup {Safety}.",
                         fileName, safety);
-                    leaveMaintenance = await RollBackAsync(safetyPath, cancellationToken);
+                    leaveMaintenance = await RollBackAsync(safetyPath, CancellationToken.None);
                     throw new RestoreStepException(
                         leaveMaintenance ? "restore.migration_failed_rolled_back" : "restore.rollback_failed",
                         $"The database was restored, but migrations or seeding failed: {ex.Message}", ex);
@@ -129,6 +150,7 @@ public sealed class DatabaseRestoreService(
 
                 Update(RestoreSteps.RestoringAttachments);
                 var warning = RestoreAttachments(fileName, dumpPath);
+                leaveMaintenance = true;
                 Finish(RestoreState.Succeeded, null, null, warning);
                 logger.LogWarning("Restore from backup {FileName} completed (safety backup {Safety}, warning {Warning}).",
                     fileName, safety, warning ?? "none");
@@ -138,10 +160,16 @@ public sealed class DatabaseRestoreService(
                 if (cacheStale)
                     resultsCache.Clear();
                 if (leaveMaintenance)
+                {
+                    if (ownsMarker)
+                    {
+                        File.Delete(marker);
+                    }
                     maintenance.Exit();
+                }
                 else
                     logger.LogCritical("Restore from {FileName} left the database in an unknown state; " +
-                                       "maintenance mode stays on until the application is restarted.", fileName);
+                                       "maintenance mode stays on until recovery is verified.", fileName);
             }
         }
         catch (RestoreStepException ex)
@@ -196,8 +224,9 @@ public sealed class DatabaseRestoreService(
     /// тома, поэтому меняем его содержимое: распаковка во временный подкаталог, затем перенос.
     /// Возвращает код предупреждения: БД уже восстановлена, поэтому ошибки здесь не фатальны.
     /// </summary>
-    internal string? RestoreAttachments(string fileName, string dumpPath)
+    internal string? RestoreAttachments(string fileName, string dumpPath, Action<string, string>? move = null)
     {
+        move ??= MoveEntry;
         var archivePath = dumpPath[..^".dump".Length] + PgDumpBackupService.AttachmentsSuffix;
         if (!File.Exists(archivePath) || !PgDumpBackupService.IsRegularFile(new FileInfo(archivePath)))
             return "restore.attachments_missing";
@@ -205,6 +234,7 @@ public sealed class DatabaseRestoreService(
         var root = Path.GetFullPath(attachmentOptions.Value.RootDirectory);
         var staging = Path.Combine(root, $".restore-{Guid.NewGuid():N}");
         var previous = Path.Combine(root, $".previous-{Guid.NewGuid():N}");
+        bool preservePrevious = false;
         try
         {
             EnsureArchiveFits(archivePath, root);
@@ -214,31 +244,53 @@ public sealed class DatabaseRestoreService(
 
             // Текущие файлы не удаляем, а откладываем: если перенос новых сорвётся, их можно вернуть.
             Directory.CreateDirectory(previous);
-            foreach (var entry in TopLevelEntries(root, staging, previous))
-                MoveEntry(entry, Path.Combine(previous, Path.GetFileName(entry)));
+            List<string> installed = new();
+            preservePrevious = true;
             try
             {
-                foreach (var entry in Directory.EnumerateFileSystemEntries(staging).ToList())
-                    MoveEntry(entry, Path.Combine(root, Path.GetFileName(entry)));
+                foreach (string entry in TopLevelEntries(root, staging, previous))
+                {
+                    move(entry, Path.Combine(previous, Path.GetFileName(entry)));
+                }
+                foreach (string entry in Directory.EnumerateFileSystemEntries(staging).ToList())
+                {
+                    string destination = Path.Combine(root, Path.GetFileName(entry));
+                    move(entry, destination);
+                    installed.Add(destination);
+                }
             }
             catch
             {
-                foreach (var entry in TopLevelEntries(root, staging, previous))
+                foreach (string entry in installed)
+                {
                     DeleteEntry(entry);
-                foreach (var entry in Directory.EnumerateFileSystemEntries(previous).ToList())
-                    MoveEntry(entry, Path.Combine(root, Path.GetFileName(entry)));
+                }
+                foreach (string entry in Directory.EnumerateFileSystemEntries(previous).ToList())
+                {
+                    move(entry, Path.Combine(root, Path.GetFileName(entry)));
+                }
+                preservePrevious = false;
                 throw;
             }
+            preservePrevious = false;
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            if (preservePrevious)
+            {
+                throw new RestoreStepException("restore.rollback_failed", "Attachment rollback failed. Original files retained.", ex);
+            }
             logger.LogError(ex, "Database was restored from {FileName}, but attachments could not be restored.", fileName);
             return "restore.attachments_failed";
         }
         finally
         {
-            foreach (var temporary in new[] { staging, previous })
+            if (preservePrevious)
+            {
+                logger.LogCritical("Attachment rollback incomplete. Original files retained at {Path}.", previous);
+            }
+            foreach (string temporary in preservePrevious ? new[] { staging } : new[] { staging, previous })
             {
                 try { if (Directory.Exists(temporary)) Directory.Delete(temporary, recursive: true); }
                 catch { /* Best effort */ }

@@ -47,9 +47,12 @@ public class ReviewRegressionTests : IDisposable
             await act.Should().ThrowAsync<NotFoundException>();
         }
 
-        var generations = (ConcurrentDictionary<int, long>)typeof(ResultsCacheService)
+        long[] generations = (long[])typeof(ResultsCacheService)
             .GetField("_generations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(cache)!;
-        generations.Should().BeEmpty();
+        generations.Should().OnlyContain(value => value == 0);
+        ConcurrentDictionary<int, SubjectResultsDto> snapshots = (ConcurrentDictionary<int, SubjectResultsDto>)typeof(ResultsCacheService)
+            .GetField("_cache", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(cache)!;
+        snapshots.Should().BeEmpty();
     }
 
     // REV-04: инвалидация во время построения не даёт закэшировать устаревшую таблицу.

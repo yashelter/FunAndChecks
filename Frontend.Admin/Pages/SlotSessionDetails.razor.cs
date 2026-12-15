@@ -4,7 +4,6 @@ using Frontend.Shared.Models;
 using Frontend.Shared.Services;
 using Frontend.Shared.UI;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.SignalR.Client;
 using MudBlazor;
 
 namespace Frontend.Admin.Pages;
@@ -28,8 +27,9 @@ public partial class SlotSessionDetails : IAsyncDisposable
     private int _viewTab;
     private bool _hideEmptySlots;
     private IReadOnlyCollection<string> _selectedGroups = [];
-    private HubConnection? _hub;
-    private int? _subscribedSessionId;
+    private SlotSessionSubscription? _subscription;
+    private int _loadVersion;
+    private SlotSessionSubscription Subscription => _subscription ??= new SlotSessionSubscription(Nav, Auth, ScheduleReload);
     private bool _disposed;
     private bool _reloadScheduled;
 
@@ -67,45 +67,40 @@ public partial class SlotSessionDetails : IAsyncDisposable
         return now >= slot.StartsAtUtc && now < slot.EndsAtUtc;
     }
 
-    protected override async Task OnParametersSetAsync()
-    {
-        if (_subscribedSessionId is int prev && prev != SessionId)
-            await StopHubAsync(prev);
-
-        await LoadAsync();
-        if (_session is not null && !_disposed && _subscribedSessionId != SessionId)
-            await StartHubAsync();
-    }
+    protected override Task OnParametersSetAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
-        if (_session is null) _loading = true;
-        try { _session = await Slots.GetSessionAsync(SessionId); }
-        catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
-        finally { _loading = false; }
-    }
-
-    private async Task StartHubAsync()
-    {
+        int id = SessionId;
+        int version = ++_loadVersion;
+        if (_session?.Id != id)
+        {
+            _session = null;
+            _loading = true;
+        }
         try
         {
-            var hub = new HubConnectionBuilder()
-                .WithUrl(Nav.ToAbsoluteUri("/apiHub/slotHub"), o => o.AccessTokenProvider = () => Auth.GetTokenAsync())
-                .WithAutomaticReconnect()
-                .Build();
-            hub.On<int>("SessionChanged", _ => ScheduleReload());
-            hub.Reconnected += async _ =>
+            SlotSessionDetailsDto session = await Slots.GetSessionAsync(id);
+            if (!_disposed && version == _loadVersion && id == SessionId)
             {
-                try { await hub.InvokeAsync("SubscribeToSession", SessionId); }
-                catch { }
-                ScheduleReload();
-            };
-            await hub.StartAsync();
-            await hub.InvokeAsync("SubscribeToSession", SessionId);
-            _hub = hub;
-            _subscribedSessionId = SessionId;
+                _session = session;
+                await Subscription.SelectAsync(id);
+            }
         }
-        catch { /* Деградируем до ручного обновления, не роняем страницу. */ }
+        catch (ApiException ex)
+        {
+            if (!_disposed && version == _loadVersion)
+            {
+                Snackbar.Add(SlotText.Error(ex), Severity.Error);
+            }
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _loading = false;
+            }
+        }
     }
 
     private void ScheduleReload()
@@ -221,7 +216,14 @@ public partial class SlotSessionDetails : IAsyncDisposable
         _busy = true;
         try
         {
-            _session = await Slots.ExtendSessionAsync(SessionId, new ExtendSlotSessionRequest(1));
+            int id = SessionId;
+            int version = ++_loadVersion;
+            SlotSessionDetailsDto updated = await Slots.ExtendSessionAsync(id, new ExtendSlotSessionRequest(1));
+            if (_disposed || version != _loadVersion || SessionId != id)
+            {
+                return;
+            }
+            _session = updated;
             Snackbar.Add(SlotText.T("Добавлен ещё 1 слот в конец события.", "Added 1 slot at the end of the session."), Severity.Success);
         }
         catch (ApiException ex) { Snackbar.Add(SlotText.Error(ex), Severity.Error); }
@@ -245,19 +247,12 @@ public partial class SlotSessionDetails : IAsyncDisposable
         finally { _busy = false; }
     }
 
-    private async Task StopHubAsync(int sessionId)
-    {
-        if (_hub is null) return;
-        try { await _hub.InvokeAsync("UnsubscribeFromSession", sessionId); } catch { }
-        try { await _hub.DisposeAsync(); } catch { }
-        _hub = null;
-        _subscribedSessionId = null;
-    }
-
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        if (_subscribedSessionId is int sid)
-            await StopHubAsync(sid);
+        if (_subscription is not null)
+        {
+            await _subscription.DisposeAsync();
+        }
     }
 }
