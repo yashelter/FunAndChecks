@@ -41,10 +41,12 @@ public sealed partial class MobileWorkspaceState : IDisposable
 
     public readonly record struct MobileNavSnapshot(MobilePaneKey Pane, int? QueueEventId, int? ChatTopicId, bool PdfOpen);
 
-    public bool HasBackHistory =>
-        PeekStudentId is not null
-        || (ActivePane.Kind == MobilePaneKind.Chats && OpenPdfAttachment is not null)
-        || _backStack.Count > 0;
+    public int BackDepth =>
+        (PeekStudentId is not null ? 1 : 0)
+        + (ActivePane.Kind == MobilePaneKind.Chats && OpenPdfAttachment is not null ? 1 : 0)
+        + _backStack.Count;
+
+    public bool HasBackHistory => BackDepth > 0;
 
     public MobilePaneKey ActivePane { get; private set; } = MobilePaneKey.Hub;
     public MobilePaneKey LastQueueAreaPane { get; private set; } = MobilePaneKey.Queue;

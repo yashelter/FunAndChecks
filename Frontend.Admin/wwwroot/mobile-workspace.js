@@ -24,15 +24,15 @@ function hasHorizontalScroller(target, stopAt, dx) {
     return false;
 }
 
-export function init(rootEl, viewportEl, trackEl, dotNetRef, activeIndex, paneCount, hasBackHistory) {
+export function init(rootEl, viewportEl, trackEl, dotNetRef, activeIndex, paneCount, backDepth) {
     dispose(rootEl, viewportEl);
     attachVisualViewport(rootEl);
     attachSwipe(viewportEl, trackEl, dotNetRef, activeIndex, paneCount);
     attachBrush(rootEl, dotNetRef);
-    attachHardwareBack(rootEl, dotNetRef, !!hasBackHistory);
+    attachHardwareBack(rootEl, dotNetRef, Number(backDepth) || 0);
 }
 
-export function sync(viewportEl, trackEl, activeIndex, paneCount, hasBackHistory) {
+export function sync(viewportEl, trackEl, activeIndex, paneCount, backDepth) {
     const st = swipeStates.get(viewportEl);
     if (st) {
         st.index = activeIndex;
@@ -45,45 +45,88 @@ export function sync(viewportEl, trackEl, activeIndex, paneCount, hasBackHistory
     const rootEl = viewportEl && viewportEl.closest ? viewportEl.closest('.fc-m-workspace') : null;
     const bs = rootEl && backStates.get(rootEl);
     if (bs) {
-        bs.hasBack = !!hasBackHistory;
-        if (bs.hasBack) bs.exitArmedUntil = 0;
+        bs.syncDepth(Number(backDepth) || 0);
     }
 }
 
-function attachHardwareBack(rootEl, dotNetRef, initialHasBack) {
+function baseUrlWithoutHash() {
+    return window.location.pathname + window.location.search;
+}
+
+function attachHardwareBack(rootEl, dotNetRef, initialDepth) {
     if (!rootEl || typeof window === 'undefined' || !window.history) return;
-    const state = { hasBack: initialHasBack, exitArmedUntil: 0, exiting: false };
 
-    const pushSentinel = () => {
-        try { window.history.pushState({ fcMobileGuard: true }, '', window.location.href); } catch { }
+    // Android Chrome / PWA History Manipulation Intervention:
+    // history.pushState работает для перехвата аппаратной кнопки «Назад», только если запись
+    // создана во время реального жеста пользователя (userActivation) и имеет отличающийся #hash.
+    const state = {
+        backDepth: initialDepth,
+        pushedDepth: -1, // -1 = нет ни одной #fc-m записи; 0 = стоит страж выхода (#fc-m-0); N >= 1 = глубина стека
+        handlingPop: false,
     };
 
-    if (!window.history.state || !window.history.state.fcMobileGuard) {
-        pushSentinel();
-    }
+    const pushLevel = level => {
+        try {
+            window.history.pushState({ fcMobileDepth: level }, '', `${baseUrlWithoutHash()}#fc-m-${level}`);
+            state.pushedDepth = level;
+        } catch { }
+    };
 
-    const onPopState = () => {
-        if (state.exiting) return;
-        if (state.hasBack) {
-            state.exitArmedUntil = 0;
-            pushSentinel();
+    const ensureArmed = () => {
+        if (state.handlingPop) return;
+        const cur = window.history.state && typeof window.history.state.fcMobileDepth === 'number'
+            ? window.history.state.fcMobileDepth
+            : -1;
+        state.pushedDepth = cur;
+        // Минимум уровень 0 (#fc-m-0) как страж первого нажатия «Назад» при пустом пуле.
+        const target = Math.max(0, state.backDepth);
+        if (state.pushedDepth < target) {
+            for (let d = Math.max(0, state.pushedDepth + 1); d <= target; d++) {
+                pushLevel(d);
+            }
+        }
+    };
+
+    state.syncDepth = nextDepth => {
+        state.backDepth = Math.max(0, nextDepth);
+        if (state.handlingPop) return;
+        // Если пользователь недавно взаимодействовал (в Chrome transient activation длится 5 с),
+        // сразу допушиваем реальные #fc-m-* записи до текущей глубины стека.
+        const active = !navigator.userActivation || navigator.userActivation.isActive;
+        if (active) ensureArmed();
+    };
+
+    const onUserGesture = () => {
+        ensureArmed();
+    };
+
+    const onPopState = e => {
+        const curLevel = e.state && typeof e.state.fcMobileDepth === 'number'
+            ? e.state.fcMobileDepth
+            : -1;
+        state.pushedDepth = curLevel;
+
+        if (state.backDepth > 0) {
+            state.handlingPop = true;
+            state.backDepth = Math.max(0, state.backDepth - 1);
             try { dotNetRef.invokeMethodAsync('OnHardwareBack'); } catch { }
+            setTimeout(() => { state.handlingPop = false; }, 120);
             return;
         }
-        const now = Date.now();
-        if (now < state.exitArmedUntil) {
-            // Второе нажатие «Назад» подряд при пустом стеке — отпускаем браузер/PWA на сворачивание.
-            state.exiting = true;
-            try { window.history.back(); } catch { }
-            return;
+
+        // Пул переключений пуст: если только что откатили страж #fc-m-0 -> базовый URL (curLevel === -1),
+        // показываем подсказку и НЕ пушим страж заново — следующее «Назад» естественно свернёт PWA!
+        if (curLevel === -1) {
+            try { dotNetRef.invokeMethodAsync('OnHardwareBackExitHint'); } catch { }
         }
-        state.exitArmedUntil = now + 2000;
-        pushSentinel();
-        try { dotNetRef.invokeMethodAsync('OnHardwareBackExitHint'); } catch { }
     };
 
+    window.addEventListener('pointerdown', onUserGesture, { passive: true, capture: true });
     window.addEventListener('popstate', onPopState);
-    state.cleanup = () => window.removeEventListener('popstate', onPopState);
+    state.cleanup = () => {
+        window.removeEventListener('pointerdown', onUserGesture, { capture: true });
+        window.removeEventListener('popstate', onPopState);
+    };
     backStates.set(rootEl, state);
 }
 

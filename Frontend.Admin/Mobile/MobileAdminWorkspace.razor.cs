@@ -48,7 +48,7 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
     private bool _jsAttached;
     private string _lastLocation = "";
 
-    private bool HasAnyBackHistory => (IsNavDrawerOpen?.Invoke() == true) || State.HasBackHistory;
+    private int TotalBackDepth => (IsNavDrawerOpen?.Invoke() == true ? 1 : 0) + State.BackDepth;
 
     protected override async Task OnInitializedAsync()
     {
@@ -56,7 +56,7 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
         Guid.TryParse(auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out _currentAdminId);
         State.Changed += OnStateChanged;
         Nav.LocationChanged += OnLocationChanged;
-        _lastLocation = Nav.Uri;
+        _lastLocation = StripFragment(Nav.Uri);
         _isInterceptedRoute = State.ApplyRoute(Nav.Uri, recordHistory: false);
     }
 
@@ -67,15 +67,15 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
             _jsAttached = true;
             try
             {
-                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Frontend.Admin/mobile-workspace.js?v=2");
+                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Frontend.Admin/mobile-workspace.js?v=3");
                 _dotNetRef = DotNetObjectReference.Create(this);
-                await _jsModule.InvokeVoidAsync("init", _rootRef, _viewportRef, _trackRef, _dotNetRef, State.GetActiveIndex(), State.GetOrderedPanes().Count, HasAnyBackHistory);
+                await _jsModule.InvokeVoidAsync("init", _rootRef, _viewportRef, _trackRef, _dotNetRef, State.GetActiveIndex(), State.GetOrderedPanes().Count, TotalBackDepth);
             }
             catch (JSException) { }
         }
         else if (_jsModule is not null)
         {
-            try { await _jsModule.InvokeVoidAsync("sync", _viewportRef, _trackRef, State.GetActiveIndex(), State.GetOrderedPanes().Count, HasAnyBackHistory); }
+            try { await _jsModule.InvokeVoidAsync("sync", _viewportRef, _trackRef, State.GetActiveIndex(), State.GetOrderedPanes().Count, TotalBackDepth); }
             catch (JSException) { }
         }
     }
@@ -84,11 +84,18 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
-        // Одинаковый URL при системном popstate-перехвате кнопки «Назад» не должен сбрасывать активную вкладку.
-        if (string.Equals(args.Location, _lastLocation, StringComparison.Ordinal)) return;
-        _lastLocation = args.Location;
+        // Смена только #fc-m-* хэша при перехвате кнопки «Назад» не должна сбрасывать активную вкладку.
+        var clean = StripFragment(args.Location);
+        if (string.Equals(clean, _lastLocation, StringComparison.Ordinal)) return;
+        _lastLocation = clean;
         _isInterceptedRoute = State.ApplyRoute(args.Location, recordHistory: true);
         InvokeAsync(StateHasChanged);
+    }
+
+    private static string StripFragment(string uri)
+    {
+        var idx = uri.IndexOf('#');
+        return idx >= 0 ? uri[..idx] : uri;
     }
 
     [JSInvokable]
