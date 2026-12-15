@@ -4,27 +4,47 @@
 
 @if (Pwa.ShowUpdateBanner)
 {
-    <div role="status" style="padding: 10px 24px 0;">
-        <MudAlert Severity="Severity.Info"
-                  Variant="Variant.Filled"
-                  Dense="true"
-                  ShowCloseIcon="true"
-                  CloseIconClicked="Dismiss">
-            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
-                <span>@CommunityText.T("Доступна новая версия приложения", "New version available")</span>
-                <MudButton Variant="Variant.Text"
-                           Color="Color.Inherit"
-                           Size="Size.Small"
-                           OnClick="ReloadAsync"
-                           Style="font-weight: 600; text-decoration: underline; min-width: auto; padding: 2px 8px;">
-                    @CommunityText.T("Обновить", "Reload")
-                </MudButton>
+    <aside class="fc-pwa-toast" role="status" aria-live="polite"
+           aria-label="@CommunityText.T("Доступно обновление приложения", "Application update available")">
+        <div class="fc-pwa-toast-icon @(_applying ? "is-spinning" : "")" aria-hidden="true">
+            <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />
+        </div>
+        <div class="fc-pwa-toast-body">
+            <div class="fc-pwa-toast-head">
+                <strong class="fc-pwa-toast-title">@CommunityText.T("Доступно обновление", "Update available")</strong>
+                <button type="button" class="fc-pwa-toast-close" @onclick="Dismiss" disabled="@_applying"
+                        aria-label="@CommunityText.T("Закрыть", "Close")">
+                    <MudIcon Icon="@Icons.Material.Outlined.Close" Size="Size.Small" />
+                </button>
             </div>
-        </MudAlert>
-    </div>
+            <p class="fc-pwa-toast-text">
+                @CommunityText.T(
+                    "Вышла новая версия FunAndChecks. Обновите страницу, чтобы применить изменения.",
+                    "A new version of FunAndChecks is ready. Reload to apply the update.")
+            </p>
+            <div class="fc-pwa-toast-actions">
+                <button type="button" class="fc-pwa-toast-primary" @onclick="ReloadAsync" disabled="@_applying">
+                    @if (_applying)
+                    {
+                        <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" Class="fc-pwa-spin" />
+                        <span>@CommunityText.T("Обновляем…", "Updating…")</span>
+                    }
+                    else
+                    {
+                        <span>@CommunityText.T("Обновить", "Reload")</span>
+                    }
+                </button>
+                <button type="button" class="fc-pwa-toast-secondary" @onclick="Dismiss" disabled="@_applying">
+                    @CommunityText.T("Позже", "Later")
+                </button>
+            </div>
+        </div>
+    </aside>
 }
 
 @code {
+    private bool _applying;
+
     protected override void OnInitialized()
     {
         Pwa.StateChanged += OnStateChanged;
@@ -40,7 +60,13 @@
 
     private void Dismiss() => Pwa.DismissUpdate();
 
-    private Task ReloadAsync() => Pwa.ApplyUpdateAsync();
+    private async Task ReloadAsync()
+    {
+        if (_applying) return;
+        _applying = true;
+        StateHasChanged();
+        await Pwa.ApplyUpdateAsync();
+    }
 
     public void Dispose()
     {

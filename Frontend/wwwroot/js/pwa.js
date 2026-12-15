@@ -4,8 +4,12 @@
     let dotNetRef = null;
     let updateAvailable = false;
     let reloadOnControllerChange = false;
+    let updatePollingStarted = false;
+    let lastUpdateCheckAt = 0;
     let resumeNextId = 1;
     const resumeWatchers = new Map();
+    const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+    const UPDATE_CHECK_MIN_GAP_MS = 5 * 60 * 1000;
 
     function isPushSupported() {
         return typeof navigator !== 'undefined' &&
@@ -63,9 +67,48 @@
         }
     }
 
+    async function maybeCheckForUpdate(force) {
+        if (updateAvailable) return false;
+        if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+        const now = Date.now();
+        if (!force && lastUpdateCheckAt && (now - lastUpdateCheckAt) < UPDATE_CHECK_MIN_GAP_MS) return false;
+        const reg = await ensureRegistration();
+        if (!reg || typeof reg.update !== 'function') return false;
+        lastUpdateCheckAt = now;
+        try {
+            await reg.update();
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function startPeriodicUpdateChecks() {
+        if (updatePollingStarted) return;
+        updatePollingStarted = true;
+        if (!lastUpdateCheckAt) lastUpdateCheckAt = Date.now();
+
+        if (typeof setInterval === 'function') {
+            setInterval(() => { maybeCheckForUpdate(false); }, UPDATE_CHECK_INTERVAL_MS);
+        }
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    maybeCheckForUpdate(false);
+                }
+            });
+        }
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('online', () => { maybeCheckForUpdate(false); });
+        }
+    }
+
     function trackRegistration(reg) {
         if (!reg) return;
         registration = reg;
+        lastUpdateCheckAt = Date.now();
+        startPeriodicUpdateChecks();
 
         if (reg.waiting && navigator.serviceWorker && navigator.serviceWorker.controller) {
             notifyUpdateAvailable();
@@ -142,10 +185,7 @@
         },
 
         async checkForUpdate() {
-            const reg = await ensureRegistration();
-            if (reg && typeof reg.update === 'function') {
-                await reg.update();
-            }
+            await maybeCheckForUpdate(true);
         },
 
         async getPushState() {

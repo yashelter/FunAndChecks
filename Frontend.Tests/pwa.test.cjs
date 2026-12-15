@@ -497,3 +497,83 @@ test('pwa.js handles SW update lifecycle and Web Push subscribe/unsubscribe', as
     assert.equal(deniedRes.permission, 'denied');
     assert.equal(deniedRes.subscription, null);
 });
+
+test('pwa.js checks for SW updates periodically and on tab visibility with throttling', async () => {
+    const docListeners = new Map();
+    const winListeners = new Map();
+    const intervals = [];
+    let now = 1_000_000;
+    let updateCalls = 0;
+    let visibilityState = 'visible';
+
+    const registration = {
+        waiting: null,
+        installing: null,
+        addEventListener() {},
+        async update() { updateCalls++; }
+    };
+
+    const windowObj = {
+        location: { reload() {} },
+        addEventListener(type, fn) { winListeners.set(type, fn); }
+    };
+
+    const documentObj = {
+        readyState: 'complete',
+        get visibilityState() { return visibilityState; },
+        addEventListener(type, fn) { docListeners.set(type, fn); }
+    };
+
+    const navigatorObj = {
+        onLine: true,
+        serviceWorker: {
+            controller: {},
+            async register() { return registration; },
+            addEventListener() {}
+        }
+    };
+
+    vm.runInNewContext(pwaJsSource, {
+        window: windowObj,
+        document: documentObj,
+        navigator: navigatorObj,
+        Date: { now: () => now },
+        setInterval(fn, ms) { intervals.push({ fn, ms }); return 1; }
+    });
+
+    await windowObj.fcPwa.init(null);
+    assert.equal(intervals.length, 1);
+    assert.equal(intervals[0].ms, 15 * 60 * 1000);
+    assert.equal(updateCalls, 0);
+
+    // Immediate visibility return within throttle window (< 5 min) should not call update()
+    now += 60 * 1000;
+    docListeners.get('visibilitychange')();
+    await Promise.resolve();
+    assert.equal(updateCalls, 0);
+
+    // After 6 minutes, returning to visible tab triggers reg.update()
+    now += 6 * 60 * 1000;
+    docListeners.get('visibilitychange')();
+    await Promise.resolve();
+    assert.equal(updateCalls, 1);
+
+    // Periodic timer while tab is hidden should skip update()
+    now += 15 * 60 * 1000;
+    visibilityState = 'hidden';
+    intervals[0].fn();
+    await Promise.resolve();
+    assert.equal(updateCalls, 1);
+
+    // Periodic timer while visible triggers update()
+    visibilityState = 'visible';
+    intervals[0].fn();
+    await Promise.resolve();
+    assert.equal(updateCalls, 2);
+
+    // Online event after throttle triggers update()
+    now += 6 * 60 * 1000;
+    winListeners.get('online')();
+    await Promise.resolve();
+    assert.equal(updateCalls, 3);
+});
