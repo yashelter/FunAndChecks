@@ -23,8 +23,23 @@ public partial class ChatPane : IAsyncDisposable
     [Parameter] public bool IsAdmin { get; set; }
     [Parameter] public Guid ViewerId { get; set; }
     [Parameter] public bool Live { get; set; } = true;
+    [Parameter] public bool Embedded { get; set; }
+    [Parameter] public EventCallback<int?> TopicSelected { get; set; }
+    [Parameter] public EventCallback<(int TopicId, long PostId)> ForwardSelected { get; set; }
+    [Parameter] public EventCallback<AttachmentDto> PdfOpened { get; set; }
     /// <summary>Чат изменился так, что список слева стоит перечитать (отправка, переименование, удаление).</summary>
     [Parameter] public EventCallback ListChanged { get; set; }
+
+    public string? FindAttachmentUrl(Guid attachmentId) =>
+        _items?.SelectMany(p => p.Attachments).FirstOrDefault(a => a.Id == attachmentId)?.Url;
+
+    private Task SelectTopicOrNavigateAsync(int? topicId)
+    {
+        if (Embedded && TopicSelected.HasDelegate)
+            return TopicSelected.InvokeAsync(topicId);
+        Nav.NavigateTo(topicId is int id ? $"{BasePath}/forum/{id}" : $"{BasePath}/forum");
+        return Task.CompletedTask;
+    }
 
     private string BasePath => IsAdmin ? "/admin" : "/student";
     private ForumTopicDto? _topic;
@@ -312,7 +327,7 @@ public partial class ChatPane : IAsyncDisposable
         try
         {
             var chat = await Api.OpenDirectAsync(userId);
-            Nav.NavigateTo($"{BasePath}/forum/{chat.Topic.Id}");
+            await SelectTopicOrNavigateAsync(chat.Topic.Id);
         }
         catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
     }
@@ -368,7 +383,7 @@ public partial class ChatPane : IAsyncDisposable
         {
             await Api.DeleteTopicAsync(TopicId);
             await ListChanged.InvokeAsync();
-            Nav.NavigateTo($"{BasePath}/forum");
+            await SelectTopicOrNavigateAsync(null);
         }
         catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
     }
@@ -443,7 +458,7 @@ public partial class ChatPane : IAsyncDisposable
             await Api.RemoveMemberAsync(TopicId, ViewerId);
             _membersOpen = false;
             await ListChanged.InvokeAsync();
-            Nav.NavigateTo($"{BasePath}/forum");
+            await SelectTopicOrNavigateAsync(null);
         }
         catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
         finally { _membersBusy = false; }

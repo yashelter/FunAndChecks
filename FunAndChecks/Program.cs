@@ -457,6 +457,7 @@ staticFileContentTypes.Mappings[".wasm"] = "application/wasm";
 staticFileContentTypes.Mappings[".dat"] = "application/octet-stream";
 staticFileContentTypes.Mappings[".br"] = "application/octet-stream";
 staticFileContentTypes.Mappings[".gz"] = "application/x-gzip";
+staticFileContentTypes.Mappings[".mjs"] = "text/javascript";
 
 app.UseStaticFiles(new StaticFileOptions
 {

@@ -22,9 +22,18 @@
             }
             @if (!Post.IsDeleted && Post.ForwardedFrom is { } forward)
             {
-                <a class="fc-msg-forward" href="@($"{BasePath}/forum/{forward.TopicId}?post={forward.PostId}")">
-                    <MudIcon Icon="@Icons.Material.Outlined.Shortcut" Size="Size.Small" />
-                    <span>@ForwardLabel(forward)</span></a>
+                @if (Embedded && ForwardSelected.HasDelegate)
+                {
+                    <button type="button" class="fc-msg-forward fc-msg-forward-btn" @onclick="() => ForwardSelected.InvokeAsync((forward.TopicId, forward.PostId))">
+                        <MudIcon Icon="@Icons.Material.Outlined.Shortcut" Size="Size.Small" />
+                        <span>@ForwardLabel(forward)</span></button>
+                }
+                else
+                {
+                    <a class="fc-msg-forward" href="@($"{BasePath}/forum/{forward.TopicId}?post={forward.PostId}")">
+                        <MudIcon Icon="@Icons.Material.Outlined.Shortcut" Size="Size.Small" />
+                        <span>@ForwardLabel(forward)</span></a>
+                }
             }
             @if (!Post.IsDeleted && Post.ReplyTo is { } quote)
             {
@@ -62,9 +71,18 @@
                 @if (!string.IsNullOrWhiteSpace(Post.Body)) { <MarkdownView Text="@Post.Body" BasePath="@BasePath" Class="fc-msg-text" /> }
                 @foreach (var file in Post.Attachments.Where(a => !a.IsImage))
                 {
-                    <a class="fc-msg-file" href="@file.Url" download="@file.FileName">
-                        <span class="fc-msg-file-icon"><MudIcon Icon="@Icons.Material.Outlined.Description" Size="Size.Small" /></span>
-                        <span><strong>@file.FileName</strong><small>@CommunityText.Size(file.SizeBytes)</small></span></a>
+                    @if (OpenPdf.HasDelegate && IsPdf(file))
+                    {
+                        <button type="button" class="fc-msg-file fc-msg-file-btn" @onclick="() => OpenPdf.InvokeAsync(file)">
+                            <span class="fc-msg-file-icon fc-msg-file-pdf"><MudIcon Icon="@Icons.Material.Outlined.PictureAsPdf" Size="Size.Small" /></span>
+                            <span><strong>@file.FileName</strong><small>@CommunityText.Size(file.SizeBytes) · @CommunityText.T("Открыть PDF", "Open PDF")</small></span></button>
+                    }
+                    else
+                    {
+                        <a class="fc-msg-file" href="@file.Url" download="@file.FileName">
+                            <span class="fc-msg-file-icon"><MudIcon Icon="@Icons.Material.Outlined.Description" Size="Size.Small" /></span>
+                            <span><strong>@file.FileName</strong><small>@CommunityText.Size(file.SizeBytes)</small></span></a>
+                    }
                 }
             }
             <span class="fc-msg-meta">
@@ -176,6 +194,13 @@
     [Parameter] public EventCallback<long> JumpTo { get; set; }
     [Parameter] public EventCallback<Guid> WriteTo { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public bool Embedded { get; set; }
+    [Parameter] public EventCallback<AttachmentDto> OpenPdf { get; set; }
+    [Parameter] public EventCallback<(int TopicId, long PostId)> ForwardSelected { get; set; }
+
+    private static bool IsPdf(AttachmentDto file) =>
+        string.Equals(file.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+        || file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
     private bool _editing, _picker, _pickerDown, _reporting, _banning, _busy;
     private ElementReference _reactButton;
     private AttachmentDto? _lightbox;

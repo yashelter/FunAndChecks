@@ -1,5 +1,15 @@
 @inherits LayoutComponentBase
-<WorkspaceShell IsAdmin="true">
-    <Navigation><AdminNavMenu /></Navigation>
-    <ChildContent>@Body</ChildContent>
-</WorkspaceShell>
+@implements IAsyncDisposable
+@inject DashboardAppearanceService Appearance
+@inject IJSRuntime JS
+
+<CascadingValue Value="_mobileState" IsFixed="true">
+    <WorkspaceShell @ref="_shell" IsAdmin="true"
+                    MobileAltActive="@IsMobileAltActive"
+                    MobileTitleOverride="@MobileTitle"
+                    MobileSubtitleOverride="@MobileSubtitle"
+                    MobileContentWrapper="MobileWrapper">
+        <Navigation><AdminNavMenu /></Navigation>
+        <ChildContent>@Body</ChildContent>
+    </WorkspaceShell>
+</CascadingValue>

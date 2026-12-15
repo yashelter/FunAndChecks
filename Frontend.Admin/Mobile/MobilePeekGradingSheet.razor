@@ -1,0 +1,46 @@
+@implements IDisposable
+@inject IStringLocalizer<AppStrings> Loc
+
+<section class="fc-m-peek-sheet" data-no-swipe="1" aria-label="@Session.FullName">
+    <header class="fc-m-peek-head">
+        <div class="fc-m-peek-title">
+            <strong>⚡ @Session.ShortName</strong>
+            <small>Σ @Session.TotalPoints @Loc["Common_PointsAbbr"] (@Session.AcceptedCount/@Session.TotalTaskCount)</small>
+        </div>
+        <div class="fc-m-peek-actions">
+            <button type="button" class="fc-m-icon-btn sm" @onclick="() => State.SetMatrixMode(!State.MatrixMode)" title="@CommunityText.T("Строки / Плитка", "Rows / Grid")">
+                <MudIcon Icon="@(State.MatrixMode ? Icons.Material.Outlined.ViewList : Icons.Material.Outlined.GridView)" Size="Size.Small" />
+            </button>
+            @if (Session.EventId is not null && !Session.ReadOnly)
+            {
+                <button type="button" class="fc-m-pill-btn ok" @onclick="() => OnFinish.InvokeAsync(Session)">✓ @Loc["Dialog_StatusFinished"]</button>
+            }
+            <button type="button" class="fc-m-pill-btn" @onclick="() => State.SelectPane(MobilePaneKey.ForStudent(Session.StudentId))">@CommunityText.T("Полный", "Full")</button>
+            <button type="button" class="fc-m-icon-btn sm" @onclick="State.ClosePeek" aria-label="@Loc["Common_Close"]">
+                <MudIcon Icon="@Icons.Material.Outlined.Close" Size="Size.Small" />
+            </button>
+        </div>
+    </header>
+    <div class="fc-m-peek-body">
+        <MobileTaskGrader Session="Session" Compact="true" MatrixMode="State.MatrixMode"
+                          TileBrushMode="State.TileBrushMode" TileBrushModeChanged="State.SetTileBrushMode"
+                          TasksMarked="args => OnTasksMarked.InvokeAsync((Session, args.Status, args.TaskIds, args.Comment))" />
+    </div>
+</section>
+
+@code {
+    [CascadingParameter] public MobileWorkspaceState State { get; set; } = default!;
+    [Parameter, EditorRequired] public StudentGradingSession Session { get; set; } = default!;
+    [Parameter] public EventCallback<(StudentGradingSession Session, SubmissionStatus Status, int[] TaskIds, string? Comment)> OnTasksMarked { get; set; }
+    [Parameter] public EventCallback<StudentGradingSession> OnFinish { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += Refresh;
+        await Session.EnsureLoadedAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Session.Changed -= Refresh;
+}

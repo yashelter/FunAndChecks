@@ -1,0 +1,176 @@
+@implements IDisposable
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<AppStrings> Loc
+
+<div class="fc-m-student-pane">
+    <header class="fc-m-st-header">
+        <div class="fc-m-st-top">
+            <div class="fc-m-st-ident">
+                <UserChip UserId="Session.StudentId" Name="@Session.FullName" NameClass="fc-student-name" NameStyle="@QueueStyles.NameStyle(Session.StudentColor)" Compact="true" />
+                <small>@Session.GroupName · Σ @Session.TotalPoints @Loc["Common_PointsAbbr"] (@Session.AcceptedCount/@Session.TotalTaskCount)</small>
+            </div>
+            <div class="fc-m-st-tools" data-no-swipe="1">
+                <button type="button" class="fc-m-pill-btn" @onclick="() => OnOpenChat.InvokeAsync(Session.StudentId)" title="@CommunityText.T("Перейти в личный чат со студентом", "Open direct chat with student")">
+                    <MudIcon Icon="@Icons.Material.Outlined.Forum" Size="Size.Small" />
+                    <span>@CommunityText.T("Чат", "Chat")</span>
+                </button>
+                @if (Session.ActiveSubTab == 0)
+                {
+                    <div class="fc-m-view-toggle">
+                        <button type="button" class="@(!State.MatrixMode ? "active" : "")" @onclick="() => State.SetMatrixMode(false)" aria-label="@CommunityText.T("Компактные строки", "Compact rows")" title="@CommunityText.T("Компактные строки", "Compact rows")">
+                            <MudIcon Icon="@Icons.Material.Outlined.ViewList" Size="Size.Small" />
+                        </button>
+                        <button type="button" class="@(State.MatrixMode ? "active" : "")" @onclick="() => State.SetMatrixMode(true)" aria-label="@CommunityText.T("Плиточная матрица", "Tile grid")" title="@CommunityText.T("Плиточная матрица", "Tile grid")">
+                            <MudIcon Icon="@Icons.Material.Outlined.GridView" Size="Size.Small" />
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Session.ExternalQueueNotice))
+        {
+            <div class="fc-m-notice warn">@Session.ExternalQueueNotice</div>
+        }
+        else if (!string.IsNullOrWhiteSpace(Session.CheckingWarningName))
+        {
+            <div class="fc-m-notice warn">@Loc["QueueDetails_OtherTeacherWarning", Session.CheckingWarningName]</div>
+        }
+
+        <div class="fc-m-subtabs" data-no-swipe="1">
+            <button type="button" class="@(Session.ActiveSubTab == 0 ? "active" : "")" @onclick="() => SetSubTab(0)">@Loc["Dialog_TabTasks"] (@Session.AcceptedCount/@Session.TotalTaskCount)</button>
+            <button type="button" class="@(Session.ActiveSubTab == 1 ? "active" : "")" @onclick="() => SetSubTab(1)">@Loc["Dialog_TabGrades"]</button>
+            <button type="button" class="@(Session.ActiveSubTab == 2 ? "active" : "")" @onclick="() => SetSubTab(2)">@CommunityText.T("Прочее", "More")</button>
+        </div>
+    </header>
+
+    <div class="fc-m-scroll fc-m-st-body">
+        @if (Session.ActiveSubTab == 0)
+        {
+            <MobileTaskGrader Session="Session" MatrixMode="State.MatrixMode"
+                              TileBrushMode="State.TileBrushMode" TileBrushModeChanged="State.SetTileBrushMode"
+                              TasksMarked="args => OnTasksMarked.InvokeAsync((Session, args.Status, args.TaskIds, args.Comment))" />
+        }
+        else if (Session.ActiveSubTab == 1)
+        {
+            <div class="fc-m-grades-stack">
+                @if (Session.Components.Count == 0)
+                {
+                    <div class="fc-panel fc-core-empty"><MudText Class="fc-muted">@Loc["Dialog_NoGradeComponents"]</MudText></div>
+                }
+                else
+                {
+                    @foreach (var c in Session.Components)
+                    {
+                        var val = Session.GradeInputs.GetValueOrDefault(c.Id);
+                        <article class="fc-panel fc-m-grade-row" @key="c.Id">
+                            <div class="fc-m-grade-info">
+                                <strong>@c.Name</strong>
+                                <small>@c.MinPoints–@c.MaxPoints</small>
+                            </div>
+                            <div class="fc-m-grade-ctrl">
+                                <MudNumericField T="int?" Value="val" ValueChanged="v => Session.UpdateGradeInput(c.Id, v)"
+                                                 Min="@c.MinPoints" Max="@c.MaxPoints" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                 Disabled="@Session.ReadOnly" OnBlur="() => SaveGradeAsync(c.Id)" />
+                                @if (!Session.ReadOnly && Session.IsGradeDirty(c.Id))
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="() => SaveGradeAsync(c.Id)">@Loc["Common_Save"]</MudButton>
+                                }
+                            </div>
+                        </article>
+                    }
+                }
+                <div class="fc-panel fc-m-subpanel">
+                    <h3>@Loc["Dialog_TabVariants"]</h3>
+                    <Frontend.Admin.UI.StudentVariantsPanel SubjectId="Session.SubjectId" StudentId="Session.StudentId" ReadOnly="Session.ReadOnly" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="fc-m-grades-stack">
+                @if (!Session.ReadOnly)
+                {
+                    <div class="fc-panel fc-m-subpanel">
+                        <h3>@Loc["Dialog_TabColor"]</h3>
+                        <div class="fc-m-color-presets">
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="() => ApplyColorAsync(null)">@Loc["Dialog_RemoveFill"]</MudButton>
+                            <MudButton Variant="Variant.Filled" Size="Size.Small" Style="background-color:#43A047;color:#fff" OnClick="@(() => ApplyColorAsync("#43A047"))">@Loc["Dialog_Green"]</MudButton>
+                            <MudButton Variant="Variant.Filled" Size="Size.Small" Style="background-color:#8D6E63;color:#fff" OnClick="@(() => ApplyColorAsync("#8D6E63"))">@Loc["Dialog_Brown"]</MudButton>
+                        </div>
+                    </div>
+                }
+                <div class="fc-panel fc-m-subpanel">
+                    <h3>@Loc["Dialog_TabAchievements"]</h3>
+                    <Frontend.Shared.Profiles.StudentAchievementsPanel UserId="Session.StudentId" CanGrant="!Session.ReadOnly" />
+                </div>
+            </div>
+        }
+    </div>
+
+    <footer class="fc-m-st-footer" data-no-swipe="1">
+        @if (Session.EventId is not null && !Session.ReadOnly)
+        {
+            <button type="button" class="fc-m-fbtn primary" disabled="@_closing" @onclick="() => CloseWithAsync(QueueEntryStatus.Finished, true)">
+                <MudIcon Icon="@Icons.Material.Outlined.SkipNext" Size="Size.Small" /><span>@Loc["Dialog_FinishAndNextShort"]</span>
+            </button>
+            <button type="button" class="fc-m-fbtn ok" disabled="@_closing" @onclick="() => CloseWithAsync(QueueEntryStatus.Finished, false)">
+                <MudIcon Icon="@Icons.Material.Outlined.Check" Size="Size.Small" /><span>@Loc["Dialog_StatusFinished"]</span>
+            </button>
+            <button type="button" class="fc-m-fbtn err" disabled="@_closing" @onclick="() => CloseWithAsync(QueueEntryStatus.Skipped, false)">
+                <span>@Loc["Dialog_StatusSkipped"]</span>
+            </button>
+            <button type="button" class="fc-m-fbtn muted" disabled="@_closing" @onclick="() => CloseWithAsync(QueueEntryStatus.Waiting, false)">
+                <span>@Loc["Dialog_StatusWaiting"]</span>
+            </button>
+        }
+        else
+        {
+            <button type="button" class="fc-m-fbtn muted" @onclick="() => OnCloseOnly.InvokeAsync(Session.StudentId)">@Loc["Common_Close"]</button>
+        }
+    </footer>
+</div>
+
+@code {
+    [CascadingParameter] public MobileWorkspaceState State { get; set; } = default!;
+    [Parameter, EditorRequired] public StudentGradingSession Session { get; set; } = default!;
+    [Parameter] public EventCallback<(StudentGradingSession Session, SubmissionStatus Status, int[] TaskIds, string? Comment)> OnTasksMarked { get; set; }
+    [Parameter] public EventCallback<(StudentGradingSession Session, QueueEntryStatus Status, bool OpenNext)> OnCompleteStudent { get; set; }
+    [Parameter] public EventCallback<Guid> OnCloseOnly { get; set; }
+    [Parameter] public EventCallback<Guid> OnOpenChat { get; set; }
+
+    private bool _closing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += Refresh;
+        await Session.EnsureLoadedAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void SetSubTab(int tab) { Session.ActiveSubTab = tab; StateHasChanged(); }
+
+    private async Task SaveGradeAsync(int componentId)
+    {
+        var err = await Session.SaveGradeAsync(componentId);
+        if (err is not null) Snackbar.Add(err, Severity.Error);
+    }
+
+    private async Task ApplyColorAsync(string? color)
+    {
+        var err = await Session.ApplyColorAsync(color);
+        if (err is not null) Snackbar.Add(err, Severity.Error);
+        else Snackbar.Add(Loc["Dialog_ColorUpdated"], Severity.Success);
+    }
+
+    private async Task CloseWithAsync(QueueEntryStatus status, bool openNext)
+    {
+        if (_closing) return;
+        _closing = true;
+        try { await OnCompleteStudent.InvokeAsync((Session, status, openNext)); }
+        finally { _closing = false; }
+    }
+
+    public void Dispose() => Session.Changed -= Refresh;
+}

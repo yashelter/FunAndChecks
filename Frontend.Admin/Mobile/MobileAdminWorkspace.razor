@@ -1,0 +1,150 @@
+@implements IAsyncDisposable
+
+<div class="fc-m-workspace" @ref="_rootRef">
+    <div class="fc-m-swipe-viewport" @ref="_viewportRef">
+        <div class="fc-m-swipe-track" @ref="_trackRef" style="transform:translate3d(@(-State.GetActiveIndex() * 100)%,0,0)">
+            @foreach (var pane in State.GetOrderedPanes())
+            {
+                <section class="fc-m-pane" @key="pane.Id" data-pane-key="@pane.Id">
+                    @if (pane.Kind == MobilePaneKind.Hub)
+                    {
+                        @if (!_isInterceptedRoute)
+                        {
+                            <div class="fc-m-scroll fc-m-hub-scroll">@HubContent</div>
+                        }
+                    }
+                    else if (pane.Kind == MobilePaneKind.Queue)
+                    {
+                        @if (State.QueuePaneMounted)
+                        {
+                            <ErrorBoundary>
+                                <ChildContent>
+                                    <MobileQueuesPane @ref="_queuesPane" OnOpenParticipant="OpenParticipantAsync" />
+                                </ChildContent>
+                                <ErrorContent>
+                                    <div class="fc-panel fc-page-error"><p>@CommunityText.T("Не удалось отобразить очереди.", "Could not render queues.")</p></div>
+                                </ErrorContent>
+                            </ErrorBoundary>
+                        }
+                    }
+                    else if (pane.Kind == MobilePaneKind.Student && State.FindSession(pane.StudentId) is { } session)
+                    {
+                        <ErrorBoundary>
+                            <ChildContent>
+                                <MobileStudentPane Session="session"
+                                                   OnTasksMarked="HandleTasksMarkedAsync"
+                                                   OnCompleteStudent="HandleCompleteStudentAsync"
+                                                   OnCloseOnly="id => State.RemoveStudent(id)"
+                                                   OnOpenChat="HandleJumpToChatAsync" />
+                            </ChildContent>
+                            <ErrorContent>
+                                <div class="fc-panel fc-page-error"><p>@CommunityText.T("Ошибка в окне проверки студента.", "Student review pane error.")</p></div>
+                            </ErrorContent>
+                        </ErrorBoundary>
+                    }
+                    else if (pane.Kind == MobilePaneKind.Chats)
+                    {
+                        @if (State.ChatsPaneMounted)
+                        {
+                            <ErrorBoundary>
+                                <ChildContent>
+                                    <ChatsView @ref="_chatsView" IsAdmin="true" Embedded="true"
+                                               TopicId="State.ActiveChatTopicId" PostId="State.ActiveChatPostId"
+                                               TopicSelected="id => State.SetChatTopic(id)"
+                                               ForwardSelected="t => State.SetChatTopic(t.TopicId, t.PostId)"
+                                               PdfOpened="OpenPdfFromChat"
+                                               UnreadCountChanged="State.SetUnreadChatCount" />
+                                </ChildContent>
+                                <ErrorContent>
+                                    <div class="fc-panel fc-page-error"><p>@CommunityText.T("Не удалось отобразить чаты.", "Could not render chats.")</p></div>
+                                </ErrorContent>
+                            </ErrorBoundary>
+                        }
+                    }
+                </section>
+            }
+        </div>
+    </div>
+
+    @* Вне translate3d-трека: встроенный PDF-просмотрщик и выдвижная мини-шторка не обрезаются transform'ом на iOS/Android. *@
+    @if (State.ActivePane.Kind == MobilePaneKind.Chats && State.OpenPdfAttachment is { } pdf)
+    {
+        <ErrorBoundary>
+            <ChildContent>
+                <InlinePdfViewer Attachment="pdf" Closed="State.ClosePdf" RefreshUrlAsync="() => RefreshPdfUrlAsync(pdf.Id)">
+                    <ExtraActions>
+                        @if (State.OpenPdfStudentId is Guid pdfSid && State.FindSession(pdfSid) is not null)
+                        {
+                            <button type="button" class="fc-pdf-btn @(State.PeekStudentId == pdfSid ? "active" : "")"
+                                    @onclick="() => State.TogglePeek(pdfSid)">⚡ @CommunityText.T("Задачи", "Tasks")</button>
+                            <button type="button" class="fc-pdf-btn"
+                                    @onclick="() => State.SelectPane(MobilePaneKey.ForStudent(pdfSid))">@CommunityText.T("Проверка →", "Review →")</button>
+                        }
+                    </ExtraActions>
+                </InlinePdfViewer>
+            </ChildContent>
+            <ErrorContent>
+                <div class="fc-pdf-overlay"><div class="fc-pdf-state"><p>@CommunityText.T("Ошибка просмотрщика PDF.", "PDF viewer error.")</p><MudButton OnClick="State.ClosePdf">@Loc["Common_Close"]</MudButton></div></div>
+            </ErrorContent>
+        </ErrorBoundary>
+    }
+
+    @if (State.ActivePane.Kind == MobilePaneKind.Chats && State.PeekStudentId is Guid peekId && State.FindSession(peekId) is { } peekSession)
+    {
+        <ErrorBoundary>
+            <ChildContent>
+                <MobilePeekGradingSheet Session="peekSession"
+                                        OnTasksMarked="HandleTasksMarkedAsync"
+                                        OnFinish="s => HandleCompleteStudentAsync((s, QueueEntryStatus.Finished, false))" />
+            </ChildContent>
+            <ErrorContent>
+                <div class="fc-m-peek-sheet"><div class="fc-m-peek-head"><strong>@CommunityText.T("Ошибка мини-шторки", "Peek sheet error")</strong><button type="button" class="fc-m-icon-btn sm" @onclick="State.ClosePeek">✕</button></div></div>
+            </ErrorContent>
+        </ErrorBoundary>
+    }
+
+    @* Постоянный док открытых проверок над 3-кнопочным нижним баром *@
+    <div class="fc-m-review-dock" data-no-swipe="1" aria-label="@CommunityText.T("Активные проверки", "Active reviews")">
+        <button type="button" class="fc-m-dock-chip @(State.ActivePane.Kind == MobilePaneKind.Queue ? "active" : "")"
+                @onclick="() => State.SelectPane(MobilePaneKey.Queue)">
+            <MudIcon Icon="@Icons.Material.Outlined.FormatListNumbered" Size="Size.Small" />
+            <span>@CommunityText.T("Список", "List")</span>
+        </button>
+        @foreach (var s in State.OpenStudents)
+        {
+            var isSel = State.ActivePane == MobilePaneKey.ForStudent(s.StudentId)
+                        || (State.ActivePane.Kind == MobilePaneKind.Chats && State.PeekStudentId == s.StudentId);
+            <button type="button" class="fc-m-dock-chip @(isSel ? "active" : "")" @key="s.StudentId"
+                    @onclick="() => OnDockStudentClick(s.StudentId)">
+                <span class="fc-m-dot"></span>
+                <span>@ShortLastName(s.ShortName) · @s.AcceptedCount/@s.TotalTaskCount</span>
+                @if (State.ActivePane.Kind == MobilePaneKind.Chats) { <span class="fc-m-bolt" title="@CommunityText.T("Мини-шторка задач поверх чата/PDF", "Peek task sheet over chat/PDF")">⚡</span> }
+            </button>
+        }
+        @if (State.ActiveQueueEventId is not null)
+        {
+            <button type="button" class="fc-m-dock-chip" @onclick="TakeNextFromDockAsync" title="@Loc["QueueDetails_TakeNext"]">
+                <MudIcon Icon="@Icons.Material.Outlined.Add" Size="Size.Small" />
+                <span>@CommunityText.T("След.", "Next")</span>
+            </button>
+        }
+    </div>
+
+    @* Фиксированная 3-кнопочная нижняя навигация *@
+    <nav class="fc-m-bottom-nav" data-no-swipe="1" aria-label="@CommunityText.T("Основные разделы", "Main tabs")">
+        <button type="button" class="fc-m-bnav-btn @(State.ActivePane.Kind == MobilePaneKind.Hub ? "active" : "")" @onclick="OnBottomHubClick">
+            <MudIcon Icon="@Icons.Material.Outlined.Menu" Size="Size.Small" />
+            <span>@CommunityText.T("Кабинет", "Workspace")</span>
+        </button>
+        <button type="button" class="fc-m-bnav-btn @(State.ActivePane.Kind is MobilePaneKind.Queue or MobilePaneKind.Student ? "active" : "")" @onclick="OnBottomQueuesClick">
+            <MudIcon Icon="@Icons.Material.Outlined.FormatListNumbered" Size="Size.Small" />
+            <span>@Loc["AdminNav_Queues"]</span>
+            @if (State.OpenStudents.Count > 0) { <span class="fc-m-bnav-badge">@State.OpenStudents.Count</span> }
+        </button>
+        <button type="button" class="fc-m-bnav-btn @(State.ActivePane.Kind == MobilePaneKind.Chats ? "active" : "")" @onclick="() => State.SelectPane(MobilePaneKey.Chats)">
+            <MudIcon Icon="@Icons.Material.Outlined.Forum" Size="Size.Small" />
+            <span>@CommunityText.T("Чаты", "Chats")</span>
+            @if (State.UnreadChatCount > 0) { <span class="fc-m-bnav-badge">@(State.UnreadChatCount > 99 ? "99+" : State.UnreadChatCount)</span> }
+        </button>
+    </nav>
+</div>

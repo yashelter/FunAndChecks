@@ -1,7 +1,7 @@
 @* Чаты в духе мессенджера: слева список с папками и поиском, справа открытый чат.
    На телефоне видна одна колонка: список, а при открытом чате — сам чат с кнопкой «назад». *@
-<PageTitle>@CommunityText.T("Чаты", "Chats")</PageTitle>
-<div class="fc-chats @(TopicId is null ? "" : "has-chat")">
+@if (!Embedded) { <PageTitle>@CommunityText.T("Чаты", "Chats")</PageTitle> }
+<div class="fc-chats @(Embedded ? "fc-chats-embedded" : "") @(TopicId is null ? "" : "has-chat")">
     <aside class="fc-chats-list" aria-label="@CommunityText.T("Список чатов", "Chat list")">
         <div class="fc-chats-head">
             <h1>@CommunityText.T("Чаты", "Chats")</h1>
@@ -60,25 +60,50 @@
                 }
                 @foreach (var chat in _page.Items)
                 {
-                    <a class="fc-chats-row @(chat.Id == TopicId ? "selected" : "") @(chat.UnreadCount > 0 ? "unread" : "")" href="@($"{BasePath}/forum/{chat.Id}")"
-                       aria-current="@(chat.Id == TopicId ? "page" : null)">
-                        <ChatAvatar Topic="chat" />
-                        <span class="fc-chats-row-main">
-                            <span class="fc-chats-row-top">
-                                <strong>@ChatAvatar.TitleOf(chat)</strong>
-                                @if (chat.IsClosed) { <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" aria-label="@CommunityText.T("Закрыт", "Closed")" /> }
-                                <time>@ListTime(chat.LastPost?.CreatedAtUtc ?? chat.LastActivityAtUtc)</time>
-                            </span>
-                            <span class="fc-chats-row-bottom">
-                                <span class="fc-chats-preview">
-                                    @if (_folder == "all" && chat.Kind == ForumTopicKind.Section) { <span class="fc-chats-section">@(chat.SubjectName ?? CommunityText.T("Общее", "General"))</span> }
-                                    @Preview(chat)
+                    @if (Embedded)
+                    {
+                        <button type="button" class="fc-chats-row @(chat.Id == TopicId ? "selected" : "") @(chat.UnreadCount > 0 ? "unread" : "")"
+                                @onclick="() => SelectTopicAsync(chat.Id)" aria-current="@(chat.Id == TopicId ? "page" : null)">
+                            <ChatAvatar Topic="chat" />
+                            <span class="fc-chats-row-main">
+                                <span class="fc-chats-row-top">
+                                    <strong>@ChatAvatar.TitleOf(chat)</strong>
+                                    @if (chat.IsClosed) { <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" aria-label="@CommunityText.T("Закрыт", "Closed")" /> }
+                                    <time>@ListTime(chat.LastPost?.CreatedAtUtc ?? chat.LastActivityAtUtc)</time>
                                 </span>
-                                @if (chat.IsPinned || chat.Kind == ForumTopicKind.Saved) { <MudIcon Icon="@Icons.Material.Outlined.PushPin" Size="Size.Small" Class="fc-chats-pin" aria-label="@CommunityText.T("Закреплён", "Pinned")" /> }
-                                @if (chat.UnreadCount > 0) { <span class="fc-chats-unread" aria-label="@CommunityText.T($"непрочитанных: {chat.UnreadCount}", $"{chat.UnreadCount} unread")">@(chat.UnreadCount > 99 ? "99+" : chat.UnreadCount)</span> }
+                                <span class="fc-chats-row-bottom">
+                                    <span class="fc-chats-preview">
+                                        @if (_folder == "all" && chat.Kind == ForumTopicKind.Section) { <span class="fc-chats-section">@(chat.SubjectName ?? CommunityText.T("Общее", "General"))</span> }
+                                        @Preview(chat)
+                                    </span>
+                                    @if (chat.IsPinned || chat.Kind == ForumTopicKind.Saved) { <MudIcon Icon="@Icons.Material.Outlined.PushPin" Size="Size.Small" Class="fc-chats-pin" aria-label="@CommunityText.T("Закреплён", "Pinned")" /> }
+                                    @if (chat.UnreadCount > 0) { <span class="fc-chats-unread" aria-label="@CommunityText.T($"непрочитанных: {chat.UnreadCount}", $"{chat.UnreadCount} unread")">@(chat.UnreadCount > 99 ? "99+" : chat.UnreadCount)</span> }
+                                </span>
                             </span>
-                        </span>
-                    </a>
+                        </button>
+                    }
+                    else
+                    {
+                        <a class="fc-chats-row @(chat.Id == TopicId ? "selected" : "") @(chat.UnreadCount > 0 ? "unread" : "")" href="@($"{BasePath}/forum/{chat.Id}")"
+                           aria-current="@(chat.Id == TopicId ? "page" : null)">
+                            <ChatAvatar Topic="chat" />
+                            <span class="fc-chats-row-main">
+                                <span class="fc-chats-row-top">
+                                    <strong>@ChatAvatar.TitleOf(chat)</strong>
+                                    @if (chat.IsClosed) { <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" aria-label="@CommunityText.T("Закрыт", "Closed")" /> }
+                                    <time>@ListTime(chat.LastPost?.CreatedAtUtc ?? chat.LastActivityAtUtc)</time>
+                                </span>
+                                <span class="fc-chats-row-bottom">
+                                    <span class="fc-chats-preview">
+                                        @if (_folder == "all" && chat.Kind == ForumTopicKind.Section) { <span class="fc-chats-section">@(chat.SubjectName ?? CommunityText.T("Общее", "General"))</span> }
+                                        @Preview(chat)
+                                    </span>
+                                    @if (chat.IsPinned || chat.Kind == ForumTopicKind.Saved) { <MudIcon Icon="@Icons.Material.Outlined.PushPin" Size="Size.Small" Class="fc-chats-pin" aria-label="@CommunityText.T("Закреплён", "Pinned")" /> }
+                                    @if (chat.UnreadCount > 0) { <span class="fc-chats-unread" aria-label="@CommunityText.T($"непрочитанных: {chat.UnreadCount}", $"{chat.UnreadCount} unread")">@(chat.UnreadCount > 99 ? "99+" : chat.UnreadCount)</span> }
+                                </span>
+                            </span>
+                        </a>
+                    }
                 }
                 @if (_page.Items.Count == 0 && !ShowSavedShortcut)
                 {
@@ -98,7 +123,9 @@
     <div class="fc-chat-panel">
         @if (TopicId is int topicId)
         {
-            <ChatPane @key="topicId" @ref="_pane" TopicId="topicId" PostId="PostId" IsAdmin="IsAdmin" ViewerId="_viewerId" Live="_live" ListChanged="ScheduleReload" />
+            <ChatPane @key="topicId" @ref="_pane" TopicId="topicId" PostId="PostId" IsAdmin="IsAdmin" ViewerId="_viewerId" Live="_live"
+                      Embedded="Embedded" TopicSelected="SelectTopicAsync" ForwardSelected="OnForwardSelectedAsync" PdfOpened="PdfOpened"
+                      ListChanged="ScheduleReload" />
         }
         else
         {

@@ -1,8 +1,16 @@
 @* Открытый чат: шапка, закреплённое сообщение, лента пузырей с разделителями дат и непрочитанного, строка ввода. *@
 <section class="fc-chat" aria-label="@Title">
     <header class="fc-chat-header">
-        <a class="fc-chat-icon fc-chat-back" href="@($"{BasePath}/forum")" aria-label="@CommunityText.T("К списку чатов", "Back to chats")">
-            <MudIcon Icon="@Icons.Material.Outlined.ArrowBack" /></a>
+        @if (Embedded)
+        {
+            <button type="button" class="fc-chat-icon fc-chat-back" @onclick="() => SelectTopicOrNavigateAsync(null)" aria-label="@CommunityText.T("К списку чатов", "Back to chats")">
+                <MudIcon Icon="@Icons.Material.Outlined.ArrowBack" /></button>
+        }
+        else
+        {
+            <a class="fc-chat-icon fc-chat-back" href="@($"{BasePath}/forum")" aria-label="@CommunityText.T("К списку чатов", "Back to chats")">
+                <MudIcon Icon="@Icons.Material.Outlined.ArrowBack" /></a>
+        }
         @if (_topic is not null)
         {
             <ChatAvatar Topic="_topic.Topic" />
@@ -81,7 +89,16 @@
     <div class="fc-chat-feed" @ref="_feed">
         @if (_error is not null)
         {
-            <div class="fc-chat-empty"><MudIcon Icon="@Icons.Material.Outlined.SearchOff" /><p>@_error</p><a href="@($"{BasePath}/forum")">@CommunityText.T("К списку чатов", "Back to chats")</a></div>
+            <div class="fc-chat-empty"><MudIcon Icon="@Icons.Material.Outlined.SearchOff" /><p>@_error</p>
+                @if (Embedded)
+                {
+                    <button type="button" class="fc-text-button" @onclick="() => SelectTopicOrNavigateAsync(null)">@CommunityText.T("К списку чатов", "Back to chats")</button>
+                }
+                else
+                {
+                    <a href="@($"{BasePath}/forum")">@CommunityText.T("К списку чатов", "Back to chats")</a>
+                }
+            </div>
         }
         else if (_topic is null || _items is null)
         {
@@ -118,6 +135,7 @@
                              CanModerate="_topic.Permissions.CanModerate" CanReply="_topic.Permissions.CanReply" BasePath="@BasePath"
                              ShowAuthor="@(_topic.Topic.Kind is ForumTopicKind.Section or ForumTopicKind.Group && (newDay || unreadStart || !SameSeries(previous, post)))" ShowAvatar="@(!SameSeries(post, next) || NewDay(post, next))"
                              AvatarColumn="@(_topic.Topic.Kind is ForumTopicKind.Section or ForumTopicKind.Group)" Reactions="_reactions"
+                             Embedded="Embedded" OpenPdf="PdfOpened" ForwardSelected="ForwardSelected"
                              Reply="StartReply" JumpTo="JumpToAsync" WriteTo="WriteToAsync" Changed="RefreshAsync" />
             }
             @if (_lastPage < PageCount) { <div class="fc-chat-more"><button type="button" class="fc-text-button" @onclick="LoadNewerAsync">@CommunityText.T("Показать следующие", "Show later")</button></div> }

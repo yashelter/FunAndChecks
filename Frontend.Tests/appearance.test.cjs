@@ -81,3 +81,16 @@ test('effects follow the toggle on the document root', () => {
     app.setEffects(false);
     assert.equal(document.documentElement.attributes.has('data-fx-off'), false);
 });
+
+test('mobile admin workspace preference defaults to false and persists when toggled', () => {
+    const { app, storage } = appearance();
+    assert.equal(app.load().mobileAdminWorkspace, false);
+
+    app.apply(true, false, null, '#66e4c1', '#09251f', [], true, false, true);
+    assert.equal(storage.get('fc-mobile-admin'), 'on');
+    assert.equal(app.load().mobileAdminWorkspace, true);
+
+    app.apply(true, false, null, '#66e4c1', '#09251f', [], true, false, false);
+    assert.equal(storage.get('fc-mobile-admin'), 'off');
+    assert.equal(app.load().mobileAdminWorkspace, false);
+});

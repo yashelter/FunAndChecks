@@ -1,0 +1,194 @@
+@using System.Globalization
+@inject IDialogService Dialogs
+@inject IStringLocalizer<AppStrings> Loc
+
+<div class="fc-m-grader @(Compact ? "compact" : "")" data-brush-host="@Session.StudentId.ToString("N")" data-readonly="@(Session.ReadOnly ? "1" : null)">
+    @if (Session.Loading)
+    {
+        <div class="fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+    }
+    else if (Session.Tasks.Count == 0)
+    {
+        <div class="fc-core-empty"><MudText Class="fc-muted">@CommunityText.T("В предмете пока нет задач.", "No tasks in this subject yet.")</MudText></div>
+    }
+    else if (MatrixMode)
+    {
+        @if (!Compact && !Session.ReadOnly)
+        {
+            <div class="fc-m-brush-bar" data-no-swipe="1">
+                <span>@CommunityText.T("Тап / зажатие по плитке:", "Tap / hold-drag tile:")</span>
+                <div class="fc-m-brush-pills">
+                    <button type="button" class="fc-m-pill @(TileBrushMode == SubmissionStatus.Accepted ? "ok-on" : "")"
+                            @onclick="() => TileBrushModeChanged.InvokeAsync(SubmissionStatus.Accepted)">✓ @Loc["Dialog_Accepted"]</button>
+                    <button type="button" class="fc-m-pill @(TileBrushMode == SubmissionStatus.Rejected ? "rw-on" : "")"
+                            @onclick="() => TileBrushModeChanged.InvokeAsync(SubmissionStatus.Rejected)">↺ @CommunityText.T("Не сдано", "Rework")</button>
+                </div>
+            </div>
+        }
+        <div class="fc-m-tile-matrix">
+            @foreach (var task in Session.Tasks)
+            {
+                var stClass = StatusCss(task.Status);
+                var brushStr = TileBrushMode == SubmissionStatus.Rejected ? "rework" : "accepted";
+                <div class="fc-m-tile @stClass" @key="task.Id"
+                     data-task-item="1" data-tile-hold="1" data-tile-brush="@brushStr"
+                     data-sid="@Session.StudentId.ToString("N")" data-tid="@task.Id"
+                     @onclick="() => OnTileTapAsync(task)">
+                    <div class="fc-m-tile-top">
+                        <span class="fc-m-tile-code">@(task.Status == SubmissionStatus.Accepted ? "✓ " : task.Status == SubmissionStatus.Rejected ? "↺ " : "")@ShortCode(task.Name)</span>
+                        <span class="fc-m-tile-pts">@task.MaxPoints@CommunityText.T("б", "p")</span>
+                    </div>
+                    <div class="fc-m-tile-name">@task.Name</div>
+                    @if (!Session.ReadOnly)
+                    {
+                        <button type="button" class="fc-m-tile-act ok @(task.Status == SubmissionStatus.Accepted ? "is-on" : "")"
+                                data-brush-trigger="accepted" @onclick:stopPropagation="true"
+                                aria-label="@Loc["Dialog_Accepted"]" title="@CommunityText.T("Тап или зажать и вести — Зачтено", "Tap or press-drag — Accepted")">✓</button>
+                        <button type="button" class="fc-m-tile-act rw @(task.Status == SubmissionStatus.Rejected ? "is-on" : "")"
+                                data-brush-trigger="rework" @onclick:stopPropagation="true"
+                                aria-label="@Loc["Dialog_Rework"]" title="@CommunityText.T("Тап или зажать и вести — Не сдано (без причины)", "Tap or press-drag — Rework (empty reason)")">↺</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        @if (!Compact && !Session.ReadOnly)
+        {
+            <div class="fc-m-dense-hint">
+                <span>@CommunityText.T("Зажмите ✓ или ↺ и ведите палец по строкам", "Hold ✓ or ↺ and drag across rows")</span>
+                @if (Session.Tasks.Any(t => t.TaskGroupId is not null))
+                {
+                    <button type="button" class="fc-m-link-btn" @onclick="Session.ExpandAllGroups">@CommunityText.T("Раскрыть все", "Expand all")</button>
+                }
+            </div>
+        }
+        <div class="fc-m-dense-list">
+            @foreach (var task in Session.Tasks.Where(t => Compact || t.TaskGroupId is null))
+            {
+                @DenseTaskRow(task, solo: true)
+            }
+            @if (!Compact)
+            {
+                @foreach (var group in Session.Tasks.Where(t => t.TaskGroupId is not null).GroupBy(t => t.TaskGroupId!.Value))
+                {
+                    var open = Session.OpenGroups.Contains(group.Key);
+                    var accepted = group.Where(t => t.Status == SubmissionStatus.Accepted).ToList();
+                    var rework = group.Count(t => t.Status == SubmissionStatus.Rejected);
+                    <section class="fc-m-group" @key="@($"mg-{group.Key}")">
+                        <button type="button" class="fc-m-group-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => Session.ToggleGroup(group.Key)">
+                            <MudIcon Icon="@(open ? Icons.Material.Outlined.ExpandMore : Icons.Material.Outlined.ChevronRight)" Size="Size.Small" />
+                            <span class="fc-m-group-name">@group.First().TaskGroupName</span>
+                            @if (rework > 0) { <span class="fc-m-chip warn">↺ @rework</span> }
+                            <span class="fc-m-group-prog @(accepted.Count == group.Count() ? "done" : "")">@accepted.Count/@group.Count() · @accepted.Sum(t => t.MaxPoints)/@group.Sum(t => t.MaxPoints)</span>
+                        </button>
+                        @if (open)
+                        {
+                            <div class="fc-m-group-body">
+                                @foreach (var task in group) { @DenseTaskRow(task, solo: false) }
+                            </div>
+                        }
+                    </section>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StudentGradingSession Session { get; set; } = default!;
+    [Parameter] public bool MatrixMode { get; set; }
+    [Parameter] public SubmissionStatus TileBrushMode { get; set; } = SubmissionStatus.Accepted;
+    [Parameter] public EventCallback<SubmissionStatus> TileBrushModeChanged { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public EventCallback<(SubmissionStatus Status, int[] TaskIds, string? Comment)> TasksMarked { get; set; }
+
+    private RenderFragment DenseTaskRow(TaskWithStatusDto task, bool solo) => @<article class="fc-m-task @(solo ? "solo" : "") @StatusCss(task.Status)"
+            @key="task.Id" data-task-item="1" data-sid="@Session.StudentId.ToString("N")" data-tid="@task.Id">
+        <div class="fc-m-task-row">
+            <div class="fc-m-task-info">
+                <span class="fc-m-task-name">@task.Name</span>
+                <span class="fc-m-task-meta">
+                    <span>@task.MaxPoints @Loc["Common_PointsAbbr"]</span>
+                    @if (task.Status == SubmissionStatus.Accepted) { <span class="ok">· ✓ @Loc["Dialog_Accepted"]</span> }
+                    else if (task.Status == SubmissionStatus.Rejected) { <span class="rw">· ↺ @Loc["Dialog_Rework"]</span> }
+                </span>
+            </div>
+            <div class="fc-m-task-btns" data-no-swipe="1">
+                @if (!Compact)
+                {
+                    <button type="button" class="fc-m-tact hist @(Session.OpenHistory.Contains(task.Id) ? "is-on" : "")"
+                            @onclick="() => Session.ToggleHistoryAsync(task.Id)"
+                            aria-label="@Loc["Dialog_History"]" title="@CommunityText.T("История и комментарий", "History & comment")">
+                        <MudIcon Icon="@Icons.Material.Outlined.Comment" Size="Size.Small" />
+                    </button>
+                }
+                @if (!Session.ReadOnly)
+                {
+                    <button type="button" class="fc-m-tact rw @(task.Status == SubmissionStatus.Rejected ? "is-on" : "")"
+                            data-brush-trigger="rework" disabled="@Session.SavingTasks.Contains(task.Id)"
+                            aria-label="@Loc["Dialog_Rework"]" title="@CommunityText.T("Тап или зажать и вести — Не сдано (без причины)", "Tap or press-drag — Rework (empty reason)")">↺</button>
+                    <button type="button" class="fc-m-tact ok @(task.Status == SubmissionStatus.Accepted ? "is-on" : "")"
+                            data-brush-trigger="accepted" disabled="@Session.SavingTasks.Contains(task.Id)"
+                            aria-label="@Loc["Dialog_Accepted"]" title="@CommunityText.T("Тап или зажать и вести — Зачтено", "Tap or press-drag — Accepted")">✓</button>
+                }
+            </div>
+        </div>
+        @if (!Compact && Session.OpenHistory.Contains(task.Id))
+        {
+            <div class="fc-m-task-hist">
+                @if (Session.History.TryGetValue(task.Id, out var log) && log.Count > 0)
+                {
+                    @foreach (var entry in log)
+                    {
+                        <div class="fc-m-hist-line">
+                            <strong>@entry.Admin.FullName</strong>
+                            <span class="@StatusCss(entry.Status)">@(entry.Status == SubmissionStatus.Accepted ? Loc["Dialog_Accepted"] : Loc["Dialog_Rework"])</span>
+                            <time>@entry.SubmittedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</time>
+                            @if (!string.IsNullOrWhiteSpace(entry.Comment)) { <p>@entry.Comment</p> }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <span class="fc-muted">@Loc["Dialog_NoSubmissions"]</span>
+                }
+                @if (!Session.ReadOnly)
+                {
+                    <button type="button" class="fc-m-link-btn" @onclick="() => OpenCommentReworkAsync(task)">
+                        ↺ @CommunityText.T("Отправить на доработку с комментарием…", "Send to rework with comment…")
+                    </button>
+                }
+            </div>
+        }
+    </article>;
+
+    private Task OnTileTapAsync(TaskWithStatusDto task)
+    {
+        if (Session.ReadOnly) return Task.CompletedTask;
+        return TasksMarked.InvokeAsync((TileBrushMode, [task.Id], null));
+    }
+
+    private async Task OpenCommentReworkAsync(TaskWithStatusDto task)
+    {
+        var dialog = await Dialogs.ShowAsync<CommentDialog>(Loc["CommentDialog_Title"]);
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: string comment })
+            await TasksMarked.InvokeAsync((SubmissionStatus.Rejected, [task.Id], comment));
+    }
+
+    private static string StatusCss(SubmissionStatus status) => status switch
+    {
+        SubmissionStatus.Accepted => "st-accepted",
+        SubmissionStatus.Rejected => "st-rework",
+        _ => "st-none",
+    };
+
+    private static string ShortCode(string name)
+    {
+        var idx = name.IndexOf(' ');
+        if (idx > 0 && idx <= 8) return name[..idx];
+        return name.Length <= 8 ? name : name[..7] + "…";
+    }
+}

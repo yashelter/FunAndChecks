@@ -45,6 +45,15 @@
                 <p class="fc-settings-hint">@Text("Цвет кнопок, ссылок и навигации. Оттенок подстраивается под тему для читаемости.", "Buttons, links and navigation. The shade adapts to the theme for readability.")</p>
                 <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ResetAsync" StartIcon="@Icons.Material.Outlined.RestartAlt">@Text("Сбросить акцент", "Reset accent")</MudButton>
             </section>
+            @if (IsAdmin)
+            {
+                <section>
+                    <h3>@Text("Мобильный режим преподавателя", "Mobile teacher mode")</h3>
+                    <MudSwitch T="bool" Value="Appearance.MobileAdminWorkspace" ValueChanged="Appearance.SetMobileAdminWorkspaceAsync" Color="Color.Primary"
+                               Label="@Text("Жесты и под-окна проверки", "Gestures & review sub-windows")" />
+                    <p class="fc-settings-hint">@Text("Нижние вкладки (Кабинет, Очереди, Чаты), одновременная проверка нескольких студентов, кисть массового зачёта и встроенный PDF. Действует только на мобильных экранах (≤ 960 px).", "Bottom tabs (Workspace, Queues, Chats), multiple concurrent student review windows, drag-to-grade brush and inline PDF. Active on mobile screens (≤ 960 px) only.")</p>
+                </section>
+            }
             <section>
                 <h3>@Text("Плотность таблиц", "Table density")</h3>
                 <MudSwitch T="bool" Value="Appearance.IsCompact" ValueChanged="Appearance.SetCompactAsync" Color="Color.Primary" Label="@Text("Компактный вид", "Compact view")" />
@@ -83,6 +92,7 @@
 @code {
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public bool IsAdmin { get; set; }
     private string _hex = "#66e4c1";
     protected override void OnParametersSet() => _hex = Appearance.Accent.ToUpperInvariant();
     private Task CloseAsync() => OpenChanged.InvokeAsync(false);

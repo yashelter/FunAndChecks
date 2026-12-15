@@ -23,6 +23,18 @@ public partial class ChatsView : IAsyncDisposable
     [Parameter] public bool IsAdmin { get; set; }
     [Parameter] public int? TopicId { get; set; }
     [Parameter] public long? PostId { get; set; }
+    [Parameter] public bool Embedded { get; set; }
+    [Parameter] public EventCallback<int?> TopicSelected { get; set; }
+    [Parameter] public EventCallback<(int TopicId, long PostId)> ForwardSelected { get; set; }
+    [Parameter] public EventCallback<AttachmentDto> PdfOpened { get; set; }
+    [Parameter] public EventCallback<int> UnreadCountChanged { get; set; }
+
+    public async Task<string?> RefreshAttachmentUrlAsync(Guid attachmentId)
+    {
+        if (_pane is null) return null;
+        await _pane.RefreshAsync();
+        return _pane.FindAttachmentUrl(attachmentId);
+    }
 
     private string BasePath => IsAdmin ? "/admin" : "/student";
     private ForumFoldersDto? _folders;
@@ -86,7 +98,12 @@ public partial class ChatsView : IAsyncDisposable
 
     private async Task LoadFoldersAsync()
     {
-        try { _folders = await Api.FoldersAsync(_life.Token); }
+        try
+        {
+            _folders = await Api.FoldersAsync(_life.Token);
+            if (_folders is not null && UnreadCountChanged.HasDelegate)
+                await UnreadCountChanged.InvokeAsync(_folders.PersonalUnreadCount + _folders.Sections.Sum(s => s.UnreadTopicCount));
+        }
         catch (ApiException ex) { _error = CommunityText.Error(ex); }
         catch (OperationCanceledException) { }
     }
@@ -140,13 +157,31 @@ public partial class ChatsView : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    private async Task SelectTopicAsync(int? topicId)
+    {
+        if (Embedded && TopicSelected.HasDelegate)
+            await TopicSelected.InvokeAsync(topicId);
+        else
+            Nav.NavigateTo(topicId is int id ? $"{BasePath}/forum/{id}" : $"{BasePath}/forum");
+    }
+
+    private async Task OnForwardSelectedAsync((int TopicId, long PostId) target)
+    {
+        if (Embedded && ForwardSelected.HasDelegate)
+            await ForwardSelected.InvokeAsync(target);
+        else if (Embedded && TopicSelected.HasDelegate)
+            await TopicSelected.InvokeAsync(target.TopicId);
+        else
+            Nav.NavigateTo($"{BasePath}/forum/{target.TopicId}?post={target.PostId}");
+    }
+
     private async Task OpenSavedAsync()
     {
         try
         {
             var saved = await Api.OpenSavedAsync();
             await ScheduleReload();
-            Nav.NavigateTo($"{BasePath}/forum/{saved.Topic.Id}");
+            await SelectTopicAsync(saved.Topic.Id);
         }
         catch (ApiException ex) { Snackbar.Add(CommunityText.Error(ex), Severity.Error); }
     }
@@ -155,7 +190,7 @@ public partial class ChatsView : IAsyncDisposable
     {
         _creating = false;
         await ScheduleReload();
-        Nav.NavigateTo($"{BasePath}/forum/{topicId}");
+        await SelectTopicAsync(topicId);
     }
 
     private async Task ConnectAsync()

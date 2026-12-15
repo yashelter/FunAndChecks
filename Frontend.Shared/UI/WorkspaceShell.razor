@@ -18,7 +18,7 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 <a class="fc-skip-link" href="@ContentAnchor">@Text("Перейти к содержимому", "Skip to content")</a>
-<div class="fc-shell @(Public ? "fc-shell-public" : "")" data-season="@Seasons.PrimaryId" data-season-phase="@Seasons.PrimaryPhase">
+<div class="fc-shell @(Public ? "fc-shell-public" : "") @(MobileAltActive ? "fc-mobile-alt" : "")" data-season="@Seasons.PrimaryId" data-season-phase="@Seasons.PrimaryPhase">
     @if (!Public)
     {
         @if (_mobileOpen) { <button type="button" class="fc-nav-overlay" @onclick="CloseNav" aria-label="@Text("Закрыть навигацию", "Close navigation")"></button> }
@@ -49,6 +49,13 @@
                     <strong>FunAndChecks</strong>
                 </a>
             }
+            else if (MobileAltActive && !string.IsNullOrWhiteSpace(MobileTitleOverride))
+            {
+                <div class="fc-breadcrumb fc-mobile-alt-heading">
+                    <strong>@MobileTitleOverride</strong>
+                    @if (!string.IsNullOrWhiteSpace(MobileSubtitleOverride)) { <small>@MobileSubtitleOverride</small> }
+                </div>
+            }
             else
             {
                 <div class="fc-breadcrumb"><a href="@(IsAdmin ? "/admin" : "/student")">@(IsAdmin ? Text("Рабочее пространство", "Workspace") : Text("Кабинет студента", "Student workspace"))</a><MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" /><strong>@PageName</strong></div>
@@ -58,6 +65,26 @@
             </div>
         </header>
         <PwaUpdateBanner />
+        @if (MobileAltActive && MobileContentWrapper is not null)
+        {
+            @MobileContentWrapper(@<div class="fc-mobile-hub-content" @oninput="Dirty.MarkDirty" @onchange="Dirty.MarkDirty">
+                <ErrorBoundary @ref="_boundary">
+                    <ChildContent>@ChildContent</ChildContent>
+                    <ErrorContent>
+                        <section class="fc-panel fc-page-error" role="alert">
+                            <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Size="Size.Large" />
+                            <h2>@Text("Не удалось показать страницу", "This page could not be shown")</h2>
+                            <p class="fc-muted">@Text("Что-то пошло не так при отрисовке. Попробуйте ещё раз — остальной интерфейс работает.", "Something went wrong while rendering. Try again — the rest of the interface still works.")</p>
+                            <div><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RecoverPage">@Text("Повторить", "Try again")</MudButton>
+                                <MudButton OnClick="ReloadPage">@Text("Перезагрузить страницу", "Reload page")</MudButton></div>
+                        </section>
+                    </ErrorContent>
+                </ErrorBoundary>
+                <footer class="fc-footer"><span>FunAndChecks <span>/</span> @Text("пространство для учебного прогресса", "a workspace for learning progress")</span><a class="fc-footer-github" href="https://github.com/yashelter/FunAndChecks_V2" target="_blank" rel="noopener noreferrer"><MudIcon Icon="@Icons.Custom.Brands.GitHub" Size="Size.Small" />@Text("Исходный код на GitHub — поставьте звёздочку ⭐", "Source code on GitHub — leave a star ⭐")</a></footer>
+            </div>)
+        }
+        else
+        {
         <main id="workspace-content" class="fc-main" tabindex="-1"><div @oninput="Dirty.MarkDirty" @onchange="Dirty.MarkDirty">
             @* Ошибка в одной странице не должна останавливать всё приложение (иначе — только перезагрузка):
                показываем замену с «Повторить», меню и шапка продолжают работать. *@
@@ -76,15 +103,21 @@
         </div>
             <footer class="fc-footer"><span>FunAndChecks <span>/</span> @Text("пространство для учебного прогресса", "a workspace for learning progress")</span><a class="fc-footer-github" href="https://github.com/yashelter/FunAndChecks_V2" target="_blank" rel="noopener noreferrer"><MudIcon Icon="@Icons.Custom.Brands.GitHub" Size="Size.Small" />@Text("Исходный код на GitHub — поставьте звёздочку ⭐", "Source code on GitHub — leave a star ⭐")</a></footer>
         </main>
+        }
     </div>
 </div>
-<AppearanceSettings @bind-Open="_settingsOpen" />
+<AppearanceSettings @bind-Open="_settingsOpen" IsAdmin="IsAdmin" />
 
 @code {
     [Parameter] public bool IsAdmin { get; set; }
     [Parameter] public bool Public { get; set; }
+    [Parameter] public bool MobileAltActive { get; set; }
+    [Parameter] public string? MobileTitleOverride { get; set; }
+    [Parameter] public string? MobileSubtitleOverride { get; set; }
     [Parameter] public RenderFragment? Navigation { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment<RenderFragment>? MobileContentWrapper { get; set; }
+    public void OpenNavDrawer() { _mobileOpen = true; StateHasChanged(); }
     private bool _mobileOpen, _settingsOpen;
     private string _userName = "";
     private string? _group;
@@ -157,7 +190,8 @@
     private void RecoverPage() => _boundary?.Recover();
     private void ReloadPage() => Nav.NavigateTo(Nav.Uri, forceLoad: true);
     // Переход на другую страницу сбрасывает прошлую ошибку — новая страница рисуется заново.
-    private void LocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args) { Dirty.ClearAll(); _mobileOpen = false; InvokeAsync(() => { _boundary?.Recover(); StateHasChanged(); }); }
+    // MarkClean очищает только глобальную форму страницы, не трогая dirty-регистрации открытых под-окон проверки.
+    private void LocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args) { Dirty.MarkClean(); _mobileOpen = false; InvokeAsync(() => { _boundary?.Recover(); StateHasChanged(); }); }
     public void Dispose() { Appearance.Changed -= Refresh; Nav.LocationChanged -= LocationChanged; Profiles.ProfileChanged -= ProfileChanged; Dirty.ClearAll(); }
     private static string Text(string ru, string en) => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? ru : en;
 }

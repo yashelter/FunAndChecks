@@ -1,0 +1,299 @@
+@using System.Security.Claims
+@using Microsoft.AspNetCore.SignalR.Client
+@implements IAsyncDisposable
+@inject QueuesApi Queues
+@inject AuthService Auth
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<AppStrings> Loc
+
+<div class="fc-m-scroll">
+    @if (State.ActiveQueueEventId is null)
+    {
+        <div class="fc-m-queue-top">
+            <div class="fc-m-seg">
+                <button type="button" class="@(!_archiveTab ? "active" : "")" @onclick="() => _archiveTab = false">@Loc["Queues_TabCurrent"]</button>
+                <button type="button" class="@(_archiveTab ? "active" : "")" @onclick="() => _archiveTab = true">@Loc["Queues_TabArchive"]</button>
+            </div>
+            <button type="button" class="fc-m-icon-btn" @onclick="LoadEventsAsync" disabled="@_loadingEvents" aria-label="@Loc["Queues_Refresh"]">
+                <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />
+            </button>
+        </div>
+
+        @if (_loadingEvents)
+        {
+            <div class="fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+        }
+        else if (VisibleEvents.Count == 0)
+        {
+            <div class="fc-panel fc-core-empty"><MudText Class="fc-muted">@Loc["Queues_Empty"]</MudText></div>
+        }
+        else
+        {
+            <div class="fc-m-queue-cards">
+                @foreach (var ev in VisibleEvents)
+                {
+                    <button type="button" class="fc-panel fc-m-qcard" @onclick="() => OpenQueueAsync(ev)" @key="ev.Id">
+                        <div class="fc-m-qcard-head">
+                            <strong>@ev.Name</strong>
+                            @if (ev.WaitingCount is int wc && !ev.IsArchived)
+                            {
+                                <span class="fc-m-chip info">@wc @CommunityText.T("ждут", "waiting")</span>
+                            }
+                        </div>
+                        <small class="fc-muted">@ev.SubjectName · @ev.EventDateTime.ToLocalTime().ToString("g")</small>
+                    </button>
+                }
+            </div>
+        }
+    }
+    else if (_loadingDetails && _details is null)
+    {
+        <div class="fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
+    }
+    else if (_details is not null)
+    {
+        <div class="fc-panel fc-m-qheader">
+            <div class="fc-m-qheader-row">
+                <button type="button" class="fc-m-icon-btn" @onclick="BackToListAsync" aria-label="@Loc["AdminNav_Queues"]">
+                    <MudIcon Icon="@Icons.Material.Outlined.ArrowBack" Size="Size.Small" />
+                </button>
+                <div class="fc-m-qheader-title">
+                    <strong>@_details.EventName</strong>
+                    <small>@_details.SubjectName · @(_hub?.State == HubConnectionState.Connected ? Loc["QueueDetails_Live"] : Loc["QueueDetails_Offline"])</small>
+                </div>
+                <button type="button" class="fc-m-icon-btn" @onclick="LoadDetailsAsync" disabled="@_loadingDetails" aria-label="@Loc["Queues_Refresh"]">
+                    <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />
+                </button>
+            </div>
+
+            <div class="fc-m-qstats">
+                <div><span>@Loc["Queue_StatusWaiting"]</span><strong>@Count(QueueEntryStatus.Waiting)</strong></div>
+                <div><span>@Loc["Queue_StatusChecking"]</span><strong class="fc-semantic-info">@Count(QueueEntryStatus.Checking)</strong></div>
+                <div><span>@Loc["Queue_StatusSkipped"]</span><strong class="fc-semantic-error">@Count(QueueEntryStatus.Skipped)</strong></div>
+                <div><span>@Loc["Queue_StatusFinished"]</span><strong class="fc-semantic-success">@Count(QueueEntryStatus.Finished)</strong></div>
+            </div>
+
+            @if (!_details.IsArchived)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Outlined.SkipNext"
+                           Disabled="@(NextWaiting() is null)" OnClick="TakeNextAsync">@Loc["QueueDetails_TakeNext"]</MudButton>
+            }
+        </div>
+
+        @if (_participants.Count == 0)
+        {
+            <div class="fc-panel fc-core-empty"><MudText Class="fc-muted">@Loc["QueueDetails_NoParticipants"]</MudText></div>
+        }
+        else
+        {
+            <section class="fc-panel fc-m-qlist">
+                @foreach (var p in _participants)
+                {
+                    var past = IsPastRound(p);
+                    var isOpen = State.FindSession(p.StudentId) is not null;
+                    var readOnly = _details.IsArchived || past || !p.CanManage;
+                    <article class="fc-m-qperson @QueueRowClass(p.Status) @(past ? "past" : "")" @key="p.EntryId">
+                        <div class="fc-m-qperson-main">
+                            <div class="fc-m-qperson-name">
+                                <UserChip UserId="p.StudentId" Name="@($"{p.LastName} {p.FirstName}")" NameClass="fc-student-name" NameStyle="@QueueStyles.NameStyle(p.StudentColor)" Compact="true" />
+                                <Frontend.Shared.Profiles.ActiveAchievementBadge Achievement="p.ActiveAchievement" />
+                            </div>
+                            <div class="fc-m-qperson-sub">
+                                <span>@p.GroupName · @p.JoinedAt.ToLocalTime().ToString("t")</span>
+                                <span class="fc-m-chip @StatusChipClass(p.Status)">@QueueStyles.StatusText(p.Status, p.CheckingByAdminName, Loc)</span>
+                                @if (p.IsRejoin && !past) { <span class="fc-m-chip warn">@Loc["Queue_RejoinBadge"]</span> }
+                                @if (p.LateMinutes is int late && !past && !p.LateExcused) { <span class="fc-m-chip warn">+@late @CommunityText.T("мин", "m")</span> }
+                            </div>
+                        </div>
+                        <div class="fc-m-qperson-pts"><strong>@p.TotalPoints</strong><small>@Loc["Common_PointsAbbr"]</small></div>
+                        <button type="button" class="fc-m-qbtn @(isOpen ? "open" : readOnly ? "view" : "go")"
+                                disabled="@(!p.CanManage)" @onclick="() => SelectParticipantAsync(p)">
+                            @(isOpen ? CommunityText.T("Открыто →", "Open →") : readOnly ? Loc["QueueDetails_View"] : Loc["QueueDetails_Review"])
+                        </button>
+                    </article>
+                }
+            </section>
+        }
+    }
+</div>
+
+@code {
+    [CascadingParameter] public MobileWorkspaceState State { get; set; } = default!;
+    [Parameter] public Func<QueueParticipantDto, QueueDetailsDto, bool, Task>? OnOpenParticipant { get; set; }
+
+    private List<QueueEventDto> _events = [];
+    private QueueDetailsDto? _details;
+    private List<QueueParticipantDto> _participants = [];
+    private Dictionary<Guid, int> _latestRound = [];
+    private HubConnection? _hub;
+    private int? _connectedEventId;
+    private Guid _currentAdminId;
+    private bool _loadingEvents = true;
+    private bool _loadingDetails;
+    private bool _archiveTab;
+    private CancellationTokenSource? _reloadDebounce;
+    private readonly CancellationTokenSource _life = new();
+
+    private List<QueueEventDto> VisibleEvents =>
+        _events.Where(e => _archiveTab ? e.IsArchived : !e.IsArchived).OrderByDescending(e => e.EventDateTime).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        Guid.TryParse(auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out _currentAdminId);
+        await LoadEventsAsync();
+        if (State.ActiveQueueEventId is int id)
+            await AttachQueueAsync(id);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (State.ActiveQueueEventId is int id && id != _connectedEventId)
+            await AttachQueueAsync(id);
+    }
+
+    public async Task<bool> TakeNextAsync()
+    {
+        var next = NextWaiting();
+        if (next is null || _details is null) return false;
+        await SelectParticipantAsync(next);
+        return true;
+    }
+
+    public async Task RefreshDetailsAsync()
+    {
+        if (State.ActiveQueueEventId is not null)
+            await LoadDetailsAsync();
+    }
+
+    private async Task LoadEventsAsync()
+    {
+        _loadingEvents = true;
+        try { _events = await Queues.GetAllAsync(); }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loadingEvents = false; }
+    }
+
+    private async Task OpenQueueAsync(QueueEventDto ev)
+    {
+        State.SelectQueueEvent(ev.Id, ev.Name);
+        await AttachQueueAsync(ev.Id);
+    }
+
+    private async Task BackToListAsync()
+    {
+        await DisconnectHubAsync();
+        _details = null;
+        _participants = [];
+        _connectedEventId = null;
+        State.SelectQueueEvent(null, null);
+        await LoadEventsAsync();
+    }
+
+    private async Task AttachQueueAsync(int eventId)
+    {
+        await DisconnectHubAsync();
+        _connectedEventId = eventId;
+        await LoadDetailsAsync();
+        await ConnectHubAsync(eventId);
+    }
+
+    private async Task LoadDetailsAsync()
+    {
+        if (State.ActiveQueueEventId is not int eventId) return;
+        _loadingDetails = true;
+        try
+        {
+            _details = await Queues.GetDetailsAsync(eventId);
+            _participants = _details.Participants;
+            _latestRound = _participants.GroupBy(p => p.StudentId).ToDictionary(g => g.Key, g => g.Max(x => x.Round));
+            State.SelectQueueEvent(_details.EventId, _details.EventName);
+            State.SyncFromQueue(_details.EventId, _details.IsArchived, _participants, _currentAdminId);
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loadingDetails = false; StateHasChanged(); }
+    }
+
+    private async Task ConnectHubAsync(int eventId)
+    {
+        try
+        {
+            var hub = new HubConnectionBuilder()
+                .WithUrl(Nav.ToAbsoluteUri("/apiHub/queueHub"), o => o.AccessTokenProvider = () => Auth.GetTokenAsync())
+                .WithAutomaticReconnect().Build();
+            hub.On<object>("QueueEntryUpdated", _ => ScheduleReload());
+            hub.On<object>("QueueSettingsUpdated", _ => ScheduleReload());
+            hub.Reconnected += async _ =>
+            {
+                try { await hub.InvokeAsync("JoinEventGroup", eventId, _life.Token); } catch { }
+                ScheduleReload();
+            };
+            _hub = hub;
+            await hub.StartAsync(_life.Token);
+            await hub.InvokeAsync("JoinEventGroup", eventId, _life.Token);
+        }
+        catch { }
+    }
+
+    private void ScheduleReload()
+    {
+        _reloadDebounce?.Cancel();
+        var token = (_reloadDebounce = new CancellationTokenSource()).Token;
+        _ = InvokeAsync(async () =>
+        {
+            try { await Task.Delay(250, token); } catch (TaskCanceledException) { return; }
+            await LoadDetailsAsync();
+        });
+    }
+
+    private async Task DisconnectHubAsync()
+    {
+        _reloadDebounce?.Cancel();
+        if (_hub is not null)
+        {
+            try { await _hub.DisposeAsync(); } catch { }
+            _hub = null;
+        }
+    }
+
+    private QueueParticipantDto? NextWaiting() =>
+        _participants.FirstOrDefault(p => p.Status == QueueEntryStatus.Waiting && p.CanManage && !IsPastRound(p));
+
+    private bool IsPastRound(QueueParticipantDto p) =>
+        _latestRound.TryGetValue(p.StudentId, out var max) && p.Round < max;
+
+    private int Count(QueueEntryStatus status) =>
+        _participants.Count(p => p.Status == status && !IsPastRound(p));
+
+    private async Task SelectParticipantAsync(QueueParticipantDto p)
+    {
+        if (_details is null || !p.CanManage || OnOpenParticipant is null) return;
+        var readOnly = _details.IsArchived || IsPastRound(p) || !p.CanManage;
+        await OnOpenParticipant(p, _details, readOnly);
+    }
+
+    private static string QueueRowClass(QueueEntryStatus s) => s switch
+    {
+        QueueEntryStatus.Checking => "st-checking",
+        QueueEntryStatus.Finished => "st-finished",
+        QueueEntryStatus.Skipped => "st-skipped",
+        _ => "st-waiting",
+    };
+
+    private static string StatusChipClass(QueueEntryStatus s) => s switch
+    {
+        QueueEntryStatus.Checking => "info",
+        QueueEntryStatus.Finished => "ok",
+        QueueEntryStatus.Skipped => "err",
+        _ => "",
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        _life.Cancel();
+        await DisconnectHubAsync();
+        _life.Dispose();
+    }
+}
