@@ -229,6 +229,8 @@
 .fc-m-qstats > div { background: var(--fc-surface-2); border: 1px solid var(--fc-line-soft); border-radius: 8px; padding: 5px 6px; text-align: center; }
 .fc-m-qstats span { display: block; font-size: 9.5px; color: var(--fc-muted); }
 .fc-m-qstats strong { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fc-m-qfilters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fc-m-qfilters .mud-input-control { margin: 0; }
 
 .fc-m-qlist { overflow: hidden; }
 .fc-m-qperson { display: flex; align-items: center; gap: 8px; padding: 10px 11px; border-bottom: 1px solid var(--fc-line-soft); border-left: 3px solid transparent; }

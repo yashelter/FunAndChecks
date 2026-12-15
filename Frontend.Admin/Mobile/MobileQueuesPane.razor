@@ -1,4 +1,5 @@
 @using System.Security.Claims
+@using System.Text.Json
 @using Microsoft.AspNetCore.SignalR.Client
 @implements IAsyncDisposable
 @inject QueuesApi Queues
@@ -6,6 +7,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 @inject IStringLocalizer<AppStrings> Loc
 
 <div class="fc-m-scroll">
@@ -69,10 +71,22 @@
             </div>
 
             <div class="fc-m-qstats">
-                <div><span>@Loc["Queue_StatusWaiting"]</span><strong>@Count(QueueEntryStatus.Waiting)</strong></div>
-                <div><span>@Loc["Queue_StatusChecking"]</span><strong class="fc-semantic-info">@Count(QueueEntryStatus.Checking)</strong></div>
-                <div><span>@Loc["Queue_StatusSkipped"]</span><strong class="fc-semantic-error">@Count(QueueEntryStatus.Skipped)</strong></div>
-                <div><span>@Loc["Queue_StatusFinished"]</span><strong class="fc-semantic-success">@Count(QueueEntryStatus.Finished)</strong></div>
+                <div><span>@Loc["Queue_StatusWaiting"]</span><strong>@StatCount(QueueEntryStatus.Waiting)</strong></div>
+                <div><span>@Loc["Queue_StatusChecking"]</span><strong class="fc-semantic-info">@StatCount(QueueEntryStatus.Checking)</strong></div>
+                <div><span>@Loc["Queue_StatusSkipped"]</span><strong class="fc-semantic-error">@StatCount(QueueEntryStatus.Skipped)</strong></div>
+                <div><span>@Loc["Queue_StatusFinished"]</span><strong class="fc-semantic-success">@StatCount(QueueEntryStatus.Finished)</strong></div>
+            </div>
+
+            <div class="fc-m-qfilters" data-no-swipe="1">
+                <MudSelect T="string" MultiSelection="true" SelectedValues="_groups" SelectedValuesChanged="OnGroupsChangedAsync" MultiSelectionTextFunc="GroupsText"
+                           Label="@Loc["QueueDetails_Groups"]" Placeholder="@Loc["AttendanceJournal_AllGroups"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var (group, count) in Groups) { <MudSelectItem T="string" Value="@group">@group <span class="fc-muted">· @count</span></MudSelectItem> }
+                </MudSelect>
+                <MudSelect T="ParticipantSort" @bind-Value="_sort" Label="@Loc["QueueDetails_SortLabel"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="ParticipantSort" Value="ParticipantSort.Points">@Loc["QueueDetails_SortPoints"]</MudSelectItem>
+                    <MudSelectItem T="ParticipantSort" Value="ParticipantSort.Group">@Loc["QueueDetails_SortGroup"]</MudSelectItem>
+                    <MudSelectItem T="ParticipantSort" Value="ParticipantSort.JoinedAt">@Loc["QueueDetails_SortJoinedAt"]</MudSelectItem>
+                </MudSelect>
             </div>
 
             @if (_details.IsArchived)
@@ -87,14 +101,14 @@
             }
         </div>
 
-        @if (_participants.Count == 0)
+        @if (Visible.Count == 0)
         {
             <div class="fc-panel fc-core-empty"><MudText Class="fc-muted">@Loc["QueueDetails_NoParticipants"]</MudText></div>
         }
         else
         {
             <section class="fc-panel fc-m-qlist">
-                @foreach (var p in _participants)
+                @foreach (var p in Visible)
                 {
                     var past = IsPastRound(p);
                     var isOpen = State.FindSession(p.StudentId) is not null;
@@ -131,7 +145,9 @@
     private List<QueueEventDto> _events = [];
     private QueueDetailsDto? _details;
     private List<QueueParticipantDto> _participants = [];
-    private Dictionary<Guid, int> _latestRound = [];
+    private readonly QueueStyles.RoundIndex _rounds = new();
+    private ParticipantSort _sort = ParticipantSort.Points;
+    private HashSet<string> _groups = new(StringComparer.Ordinal);
     private HubConnection? _hub;
     private int? _connectedEventId;
     private Guid _currentAdminId;
@@ -142,7 +158,36 @@
     private CancellationTokenSource? _reloadDebounce;
     private readonly CancellationTokenSource _life = new();
 
+    public enum ParticipantSort { Group, Points, JoinedAt }
+
+    private string GroupsKey => $"fc-queue-groups-{State.ActiveQueueEventId}";
     private List<QueueEventDto> VisibleEvents => _events;
+
+    private List<(string Group, int Count)> Groups => _participants
+        .GroupBy(p => p.GroupName)
+        .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
+        .Select(g => (g.Key, g.Count()))
+        .ToList();
+
+    private IEnumerable<QueueParticipantDto> InVisibleGroups => _groups.Count == 0
+        ? _participants
+        : _participants.Where(p => _groups.Contains(p.GroupName));
+
+    private List<QueueParticipantDto> Visible
+    {
+        get
+        {
+            // Точное правило оригинала (QueueDetails): статус → первый круг/опоздание → выбранная сортировка → круг.
+            var ordered = QueueStyles.ByStatusThenRejoin(InVisibleGroups);
+            ordered = _sort switch
+            {
+                ParticipantSort.Group => ordered.ThenBy(p => p.GroupName).ThenBy(p => p.LastName),
+                ParticipantSort.JoinedAt => ordered.ThenBy(p => p.JoinedAt),
+                _ => ordered.ThenByDescending(p => p.TotalPoints).ThenBy(p => p.JoinedAt),
+            };
+            return ordered.ThenBy(p => p.Round).ToList();
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -222,7 +267,9 @@
     {
         await DisconnectHubAsync();
         _connectedEventId = eventId;
+        _groups = new(StringComparer.Ordinal);
         await LoadDetailsAsync();
+        await RestoreGroupsAsync();
         await ConnectHubAsync(eventId);
     }
 
@@ -234,7 +281,6 @@
         {
             _details = await Queues.GetDetailsAsync(eventId);
             _participants = _details.Participants;
-            _latestRound = _participants.GroupBy(p => p.StudentId).ToDictionary(g => g.Key, g => g.Max(x => x.Round));
             State.SelectQueueEvent(_details.EventId, _details.EventName);
             State.SyncFromQueue(_details.EventId, _details.IsArchived, _participants, _currentAdminId);
         }
@@ -284,14 +330,47 @@
         }
     }
 
-    private QueueParticipantDto? NextWaiting() =>
-        _participants.FirstOrDefault(p => p.Status == QueueEntryStatus.Waiting && p.CanManage && !IsPastRound(p));
+    private QueueParticipantDto? NextWaiting() => QueueStyles.ByStatusThenRejoin(InVisibleGroups
+            .Where(p => p.Status == QueueEntryStatus.Waiting && p.CanManage))
+        .ThenByDescending(p => p.TotalPoints).ThenBy(p => p.JoinedAt)
+        .FirstOrDefault();
 
-    private bool IsPastRound(QueueParticipantDto p) =>
-        _latestRound.TryGetValue(p.StudentId, out var max) && p.Round < max;
+    private bool IsPastRound(QueueParticipantDto p) => _rounds.IsPastRound(p, _participants);
 
-    private int Count(QueueEntryStatus status) =>
-        _participants.Count(p => p.Status == status && !IsPastRound(p));
+    private string StatCount(QueueEntryStatus status)
+    {
+        var total = _participants.Count(p => p.Status == status);
+        var visible = InVisibleGroups.Count(p => p.Status == status);
+        return visible == total ? total.ToString() : $"{visible}/{total}";
+    }
+
+    private string GroupsText(IReadOnlyList<string> _) =>
+        _groups.Count == 0 ? Loc["AttendanceJournal_AllGroups"] : string.Join(", ", _groups.Order());
+
+    private async Task OnGroupsChangedAsync(IEnumerable<string>? groups)
+    {
+        _groups = new HashSet<string>(groups ?? [], StringComparer.Ordinal);
+        try
+        {
+            if (_groups.Count == 0) await JS.InvokeVoidAsync("localStorage.removeItem", GroupsKey);
+            else await JS.InvokeVoidAsync("localStorage.setItem", GroupsKey, JsonSerializer.Serialize(_groups));
+        }
+        catch (JSException) { }
+    }
+
+    private async Task RestoreGroupsAsync()
+    {
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", GroupsKey);
+            if (!string.IsNullOrEmpty(json) && JsonSerializer.Deserialize<string[]>(json) is { } saved)
+            {
+                var existing = Groups.Select(g => g.Group).ToHashSet(StringComparer.Ordinal);
+                _groups = new HashSet<string>(saved.Where(existing.Contains), StringComparer.Ordinal);
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JsonException) { _groups = new(StringComparer.Ordinal); }
+    }
 
     private async Task SelectParticipantAsync(QueueParticipantDto p)
     {
