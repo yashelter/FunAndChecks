@@ -48,16 +48,19 @@ public class QueueService(
 
     public async Task<List<QueueEventDto>> GetEventsAsync(Guid? adminId, QueueListScope scope, CancellationToken cancellationToken = default)
     {
-        var events = (await VisibleEventsAsync(adminId, cancellationToken)).InScope(scope, DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        var events = (await VisibleEventsAsync(adminId, cancellationToken)).InScope(scope, now);
         // Архив читают от свежих к старым; текущие и полный список — по времени начала.
         events = scope == QueueListScope.Archive
             ? events.OrderByDescending(qe => qe.EventDateTime)
             : events.OrderBy(qe => qe.EventDateTime);
-        return await events
+        var rows = await events
             .AsNoTracking()
-            .Select(qe => new QueueEventDto(qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin,
-                qe.Subject.Name, null, null, null, qe.ArchivedAt))
+            .Select(qe => new { qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin, SubjectName = qe.Subject.Name, qe.ArchivedAt, qe.ReopenedUntilUtc })
             .ToListAsync(cancellationToken);
+        return rows.Select(qe => new QueueEventDto(qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin,
+            qe.SubjectName, null, null, null,
+            QueueVisibility.EffectiveArchivedAt(qe.ArchivedAt, qe.EventDateTime, qe.ReopenedUntilUtc, now))).ToList();
     }
 
     public async Task EnsureEventAllowedAsync(Guid adminId, int eventId, CancellationToken cancellationToken = default)
@@ -95,6 +98,7 @@ public class QueueService(
                 qe.AllowSelfJoin,
                 qe.LateAfterMinutes,
                 qe.ArchivedAt,
+                qe.ReopenedUntilUtc,
             })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Queue event with ID {eventId} not found.");
@@ -193,7 +197,7 @@ public class QueueService(
             queueEvent.AllowSelfJoin,
             participants,
             queueEvent.LateAfterMinutes,
-            queueEvent.ArchivedAt);
+            QueueVisibility.EffectiveArchivedAt(queueEvent.ArchivedAt, queueEvent.EventDateTime, queueEvent.ReopenedUntilUtc, DateTime.UtcNow));
     }
 
     public async Task<QueueEventDto> CreateEventAsync(Guid adminId, CreateQueueEventRequest request, CancellationToken cancellationToken = default)
@@ -390,6 +394,7 @@ public class QueueService(
             if (await db.QueueEntries.AnyAsync(e => e.QueueEventId == eventId && e.Status == QueueEntryStatus.Checking, ct))
                 throw new ConflictException("Finish the review in progress before archiving the queue.", "queue.archive_checking");
             queueEvent.ArchivedAt = DateTime.UtcNow;
+            queueEvent.ReopenedUntilUtc = null;
             await db.SaveChangesAsync(ct);
             archivedNow = true;
         }, cancellationToken);
@@ -407,7 +412,39 @@ public class QueueService(
         }
 
         return new QueueEventDto(queueEvent.Id, queueEvent.Name, queueEvent.EventDateTime, queueEvent.AllowSelfJoin,
-            ArchivedAt: queueEvent.ArchivedAt);
+            ArchivedAt: QueueVisibility.EffectiveArchivedAt(queueEvent.ArchivedAt, queueEvent.EventDateTime, queueEvent.ReopenedUntilUtc, DateTime.UtcNow));
+    }
+
+    public async Task<QueueEventDto> UnarchiveEventAsync(Guid adminId, int eventId, CancellationToken cancellationToken = default)
+    {
+        var subjectId = await db.QueueEvents
+            .Where(qe => qe.Id == eventId)
+            .Select(qe => (int?)qe.SubjectId)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException($"Queue event with ID {eventId} not found.");
+        await accessService.EnsureSubjectAllowedAsync(adminId, subjectId, cancellationToken);
+
+        QueueEvent queueEvent = null!;
+        await db.ExecuteSerializableAsync(async ct =>
+        {
+            queueEvent = await db.QueueEvents.FindAsync([eventId], ct)
+                         ?? throw new NotFoundException($"Queue event with ID {eventId} not found.");
+            await accessService.EnsureSubjectAllowedAsync(adminId, queueEvent.SubjectId, ct);
+            queueEvent.ArchivedAt = null;
+            queueEvent.ReopenedUntilUtc = DateTime.UtcNow + QueueVisibility.CurrentWindow;
+            await db.SaveChangesAsync(ct);
+        }, cancellationToken);
+
+        detailsCache?.Invalidate(eventId);
+        try
+        {
+            await queueNotifier.QueueChangedAsync(eventId, cancellationToken);
+            await queueNotifier.QueueListChangedAsync(cancellationToken);
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Queue {EventId} unarchived, but notification failed.", eventId); }
+
+        return new QueueEventDto(queueEvent.Id, queueEvent.Name, queueEvent.EventDateTime, queueEvent.AllowSelfJoin,
+            ArchivedAt: null);
     }
 
     public async Task DeleteEventAsync(Guid adminId, int eventId, CancellationToken cancellationToken = default)
@@ -518,8 +555,9 @@ public class QueueService(
         var mine = db.QueueEvents.AsNoTracking()
             .InScope(scope, DateTime.UtcNow)
             .Where(qe => qe.Participants.Any(p => p.StudentId == studentId));
+        var now = DateTime.UtcNow;
         var events = await (scope == QueueListScope.Archive ? mine.OrderByDescending(qe => qe.EventDateTime) : mine.OrderBy(qe => qe.EventDateTime))
-            .Select(qe => new { qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin, qe.SubjectId, SubjectName = qe.Subject.Name, qe.LateAfterMinutes, qe.ArchivedAt })
+            .Select(qe => new { qe.Id, qe.Name, qe.EventDateTime, qe.AllowSelfJoin, qe.SubjectId, SubjectName = qe.Subject.Name, qe.LateAfterMinutes, qe.ArchivedAt, qe.ReopenedUntilUtc })
             .ToListAsync(cancellationToken);
         if (events.Count == 0) return [];
 
@@ -547,7 +585,8 @@ public class QueueService(
             var me = participants.Where(p => p.StudentId == studentId).MaxBy(p => p.Round);
             var position = waiting.FindIndex(p => p.StudentId == studentId);
             result.Add(new QueueEventDto(queueEvent.Id, queueEvent.Name, queueEvent.EventDateTime, queueEvent.AllowSelfJoin,
-                queueEvent.SubjectName, me?.Status, position >= 0 ? position + 1 : null, waiting.Count, queueEvent.ArchivedAt));
+                queueEvent.SubjectName, me?.Status, position >= 0 ? position + 1 : null, waiting.Count,
+                QueueVisibility.EffectiveArchivedAt(queueEvent.ArchivedAt, queueEvent.EventDateTime, queueEvent.ReopenedUntilUtc, now)));
         }
         return result;
     }
@@ -722,7 +761,7 @@ public class QueueService(
 
     private static void EnsureNotArchived(QueueEvent queueEvent)
     {
-        if (queueEvent.ArchivedAt is not null)
+        if (QueueVisibility.IsArchived(queueEvent, DateTime.UtcNow))
             throw Archived();
     }
 

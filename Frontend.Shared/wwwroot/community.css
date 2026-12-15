@@ -284,6 +284,7 @@ html[data-theme=light] .fc-bell-panel{background:#ffffff;box-shadow:0 24px 60px 
 .fc-msg-file-btn{border:0;background:transparent;padding:0;cursor:pointer;text-align:left;width:100%}
 .fc-msg-file-pdf{background:rgba(var(--mud-palette-error-rgb),.18);color:var(--mud-palette-error)}
 .fc-pdf-overlay{position:fixed;top:0;left:0;right:0;bottom:var(--fc-mobile-bottom-offset,0px);z-index:1150;display:flex;flex-direction:column;background:var(--fc-bg);color:var(--fc-text)}
+.fc-pdf-overlay.fc-pdf-hidden{display:none}
 .fc-pdf-toolbar{display:flex;align-items:center;gap:6px;min-height:48px;padding:4px 8px;background:var(--fc-surface);border-bottom:1px solid var(--fc-line);flex-shrink:0}
 .fc-pdf-title{flex:1;min-width:0;display:flex;flex-direction:column}
 .fc-pdf-title strong{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

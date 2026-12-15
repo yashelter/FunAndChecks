@@ -1,7 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<section class="fc-pdf-overlay" role="dialog" aria-label="@Attachment.FileName" data-no-swipe="1">
+<section class="fc-pdf-overlay @(Hidden ? "fc-pdf-hidden" : "")" role="dialog" aria-label="@Attachment.FileName" aria-hidden="@(Hidden ? "true" : null)" data-no-swipe="1">
     <header class="fc-pdf-toolbar">
         <button type="button" class="fc-pdf-btn" @onclick="() => Closed.InvokeAsync()" aria-label="@CommunityText.T("Назад в чат", "Back to chat")">
             <MudIcon Icon="@Icons.Material.Outlined.ArrowBack" Size="Size.Small" />
@@ -51,6 +51,7 @@
 
 @code {
     [Parameter, EditorRequired] public AttachmentDto Attachment { get; set; } = default!;
+    [Parameter] public bool Hidden { get; set; }
     [Parameter] public EventCallback Closed { get; set; }
     [Parameter] public Func<Task<string?>>? RefreshUrlAsync { get; set; }
     [Parameter] public RenderFragment? ExtraActions { get; set; }

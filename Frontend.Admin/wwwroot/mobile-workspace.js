@@ -5,6 +5,7 @@
 
 const swipeStates = new WeakMap();
 const brushStates = new WeakMap();
+const backStates = new WeakMap();
 let brushActive = false;
 
 function hasHorizontalScroller(target, stopAt, dx) {
@@ -23,14 +24,15 @@ function hasHorizontalScroller(target, stopAt, dx) {
     return false;
 }
 
-export function init(rootEl, viewportEl, trackEl, dotNetRef, activeIndex, paneCount) {
+export function init(rootEl, viewportEl, trackEl, dotNetRef, activeIndex, paneCount, hasBackHistory) {
     dispose(rootEl, viewportEl);
     attachVisualViewport(rootEl);
     attachSwipe(viewportEl, trackEl, dotNetRef, activeIndex, paneCount);
     attachBrush(rootEl, dotNetRef);
+    attachHardwareBack(rootEl, dotNetRef, !!hasBackHistory);
 }
 
-export function sync(viewportEl, trackEl, activeIndex, paneCount) {
+export function sync(viewportEl, trackEl, activeIndex, paneCount, hasBackHistory) {
     const st = swipeStates.get(viewportEl);
     if (st) {
         st.index = activeIndex;
@@ -40,6 +42,49 @@ export function sync(viewportEl, trackEl, activeIndex, paneCount) {
             trackEl.style.transform = `translate3d(${-activeIndex * 100}%, 0, 0)`;
         }
     }
+    const rootEl = viewportEl && viewportEl.closest ? viewportEl.closest('.fc-m-workspace') : null;
+    const bs = rootEl && backStates.get(rootEl);
+    if (bs) {
+        bs.hasBack = !!hasBackHistory;
+        if (bs.hasBack) bs.exitArmedUntil = 0;
+    }
+}
+
+function attachHardwareBack(rootEl, dotNetRef, initialHasBack) {
+    if (!rootEl || typeof window === 'undefined' || !window.history) return;
+    const state = { hasBack: initialHasBack, exitArmedUntil: 0, exiting: false };
+
+    const pushSentinel = () => {
+        try { window.history.pushState({ fcMobileGuard: true }, '', window.location.href); } catch { }
+    };
+
+    if (!window.history.state || !window.history.state.fcMobileGuard) {
+        pushSentinel();
+    }
+
+    const onPopState = () => {
+        if (state.exiting) return;
+        if (state.hasBack) {
+            state.exitArmedUntil = 0;
+            pushSentinel();
+            try { dotNetRef.invokeMethodAsync('OnHardwareBack'); } catch { }
+            return;
+        }
+        const now = Date.now();
+        if (now < state.exitArmedUntil) {
+            // Второе нажатие «Назад» подряд при пустом стеке — отпускаем браузер/PWA на сворачивание.
+            state.exiting = true;
+            try { window.history.back(); } catch { }
+            return;
+        }
+        state.exitArmedUntil = now + 2000;
+        pushSentinel();
+        try { dotNetRef.invokeMethodAsync('OnHardwareBackExitHint'); } catch { }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    state.cleanup = () => window.removeEventListener('popstate', onPopState);
+    backStates.set(rootEl, state);
 }
 
 function attachVisualViewport(rootEl) {
@@ -367,4 +412,6 @@ export function dispose(rootEl, viewportEl) {
     if (sw) { sw.cleanup(); swipeStates.delete(viewportEl); }
     const br = rootEl && brushStates.get(rootEl);
     if (br) { br.cleanup(); brushStates.delete(rootEl); }
+    const bk = rootEl && backStates.get(rootEl);
+    if (bk) { bk.cleanup(); backStates.delete(rootEl); }
 }

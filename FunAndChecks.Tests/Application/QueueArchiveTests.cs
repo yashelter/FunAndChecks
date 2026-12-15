@@ -69,7 +69,7 @@ public class QueueArchiveTests : IDisposable
     }
 
     [Fact]
-    public async Task PastQueue_WithoutManualMark_IsInArchiveByTheDayRule_AndStaysWritable()
+    public async Task PastQueue_After24Hours_IsAutoArchived_AndReadOnly()
     {
         await using var ctx = _db.NewContext();
         var c = await SeedAsync(ctx, DateTime.UtcNow.AddHours(-25));
@@ -77,10 +77,38 @@ public class QueueArchiveTests : IDisposable
 
         (await sut.GetActiveEventsAsync(c.Admin.Id)).Should().BeEmpty();
         var archive = await sut.GetEventsAsync(c.Admin.Id, QueueListScope.Archive);
-        archive.Should().ContainSingle(e => e.Id == c.QueueId && e.ArchivedAt == null, "a past queue is not a manual archive");
-        // Режим только для просмотра — у ручного архива; прошедшая очередь пишется как раньше.
+        archive.Should().ContainSingle(e => e.Id == c.QueueId && e.ArchivedAt != null);
+        (await sut.GetDetailsAsync(c.QueueId, c.Admin.Id)).ArchivedAt.Should().NotBeNull();
+
+        var act = () => sut.JoinAsync(c.QueueId, c.Alpha.Id);
+        (await act.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("queue.archived");
+    }
+
+    [Fact]
+    public async Task Unarchive_RestoresAutoAndManualArchivedQueues_For24Hours()
+    {
+        await using var ctx = _db.NewContext();
+        var c = await SeedAsync(ctx, DateTime.UtcNow.AddHours(-30));
+        var sut = Queues(ctx);
+
+        // Прошедшая очередь сначала в архиве и не принимает запись.
+        (await sut.GetActiveEventsAsync(c.Admin.Id)).Should().BeEmpty();
+
+        // Разархивация возвращает её в «Текущие» на 24 часа и открывает запись.
+        var restored = await sut.UnarchiveEventAsync(c.Admin.Id, c.QueueId);
+        restored.ArchivedAt.Should().BeNull();
+        (await sut.GetActiveEventsAsync(c.Admin.Id)).Should().ContainSingle(e => e.Id == c.QueueId && e.ArchivedAt == null);
         await sut.JoinAsync(c.QueueId, c.Alpha.Id);
-        (await sut.GetDetailsAsync(c.QueueId, c.Admin.Id)).ArchivedAt.Should().BeNull();
+
+        // По истечении 24 часов после восстановления очередь снова автоматически уходит в архив.
+        var entity = await ctx.QueueEvents.FindAsync(c.QueueId);
+        entity!.ReopenedUntilUtc = DateTime.UtcNow.AddMinutes(-1);
+        await ctx.SaveChangesAsync();
+
+        (await sut.GetActiveEventsAsync(c.Admin.Id)).Should().BeEmpty();
+        (await sut.GetDetailsAsync(c.QueueId, c.Admin.Id)).ArchivedAt.Should().NotBeNull();
+        var afterExpire = () => sut.JoinAsync(c.QueueId, c.Bravo.Id);
+        (await afterExpire.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("queue.archived");
     }
 
     [Fact]

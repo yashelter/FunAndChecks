@@ -35,7 +35,16 @@ public sealed record MobileRouteMatch(MobilePaneKind Kind, int? EventId = null, 
 /// </summary>
 public sealed partial class MobileWorkspaceState : IDisposable
 {
+    private const int MaxBackStack = 50;
     private readonly List<StudentGradingSession> _openStudents = [];
+    private readonly List<MobileNavSnapshot> _backStack = [];
+
+    public readonly record struct MobileNavSnapshot(MobilePaneKey Pane, int? QueueEventId, int? ChatTopicId, bool PdfOpen);
+
+    public bool HasBackHistory =>
+        PeekStudentId is not null
+        || (ActivePane.Kind == MobilePaneKind.Chats && OpenPdfAttachment is not null)
+        || _backStack.Count > 0;
 
     public MobilePaneKey ActivePane { get; private set; } = MobilePaneKey.Hub;
     public MobilePaneKey LastQueueAreaPane { get; private set; } = MobilePaneKey.Queue;
@@ -77,21 +86,22 @@ public sealed partial class MobileWorkspaceState : IDisposable
     public StudentGradingSession? FindSession(Guid studentId) =>
         _openStudents.FirstOrDefault(s => s.StudentId == studentId);
 
-    public void SelectPane(MobilePaneKey pane)
+    public void SelectPane(MobilePaneKey pane, bool recordHistory = true)
     {
         if (pane.Kind == MobilePaneKind.Student && FindSession(pane.StudentId) is null)
             pane = MobilePaneKey.Queue;
+
+        if (recordHistory && pane != ActivePane)
+            PushCurrentSnapshot();
 
         ActivePane = pane;
         if (pane.Kind is MobilePaneKind.Queue or MobilePaneKind.Student)
             LastQueueAreaPane = pane;
         if (pane.Kind == MobilePaneKind.Queue) QueuePaneMounted = true;
         if (pane.Kind == MobilePaneKind.Chats) ChatsPaneMounted = true;
+        // PDF остаётся открытым во вкладке «Чаты» при переходе на другие вкладки, чтобы удобно сверять отчёт.
         if (pane.Kind != MobilePaneKind.Chats)
-        {
             PeekStudentId = null;
-            OpenPdfAttachment = null;
-        }
         Notify();
     }
 
@@ -102,16 +112,20 @@ public sealed partial class MobileWorkspaceState : IDisposable
         SelectPane(panes[Math.Clamp(index, 0, panes.Count - 1)]);
     }
 
-    public void SelectQueueEvent(int? eventId, string? eventName = null)
+    public void SelectQueueEvent(int? eventId, string? eventName = null, bool recordHistory = false)
     {
+        if (recordHistory && ActiveQueueEventId != eventId)
+            PushCurrentSnapshot();
         ActiveQueueEventId = eventId;
         ActiveQueueName = eventName;
         QueuePaneMounted = true;
         Notify();
     }
 
-    public void SetChatTopic(int? topicId, long? postId = null)
+    public void SetChatTopic(int? topicId, long? postId = null, bool recordHistory = true)
     {
+        if (recordHistory && (ActiveChatTopicId != topicId || OpenPdfAttachment is not null))
+            PushCurrentSnapshot();
         ActiveChatTopicId = topicId;
         ActiveChatPostId = postId;
         OpenPdfAttachment = null;
@@ -282,15 +296,82 @@ public sealed partial class MobileWorkspaceState : IDisposable
     public async Task<bool> JumpToStudentChatAsync(Guid studentId, ForumApi forumApi, CancellationToken ct = default)
     {
         var chat = await forumApi.OpenDirectAsync(studentId, ct);
+        PushCurrentSnapshot();
         ActiveChatTopicId = chat.Topic.Id;
         ActiveChatPostId = null;
-        OpenPdfAttachment = null;
+        if (OpenPdfStudentId != studentId) OpenPdfAttachment = null;
         OpenPdfStudentId = studentId;
         PeekStudentId = null;
         ChatsPaneMounted = true;
         ActivePane = MobilePaneKey.Chats;
         Notify();
         return true;
+    }
+
+    /// <summary>
+    /// Возврат на предыдущий экран по системной кнопке «Назад» на телефоне.
+    /// Возвращает false только когда стек переходов пуст (пора предложить двойное нажатие для выхода).
+    /// </summary>
+    public bool TryGoBack()
+    {
+        if (PeekStudentId is not null)
+        {
+            PeekStudentId = null;
+            Notify();
+            return true;
+        }
+
+        if (ActivePane.Kind == MobilePaneKind.Chats && OpenPdfAttachment is not null)
+        {
+            OpenPdfAttachment = null;
+            Notify();
+            return true;
+        }
+
+        var current = CurrentSnapshot();
+        while (_backStack.Count > 0)
+        {
+            var prev = _backStack[^1];
+            _backStack.RemoveAt(_backStack.Count - 1);
+
+            if (prev.Pane.Kind == MobilePaneKind.Student && FindSession(prev.Pane.StudentId) is null)
+                continue;
+            if (prev == current)
+                continue;
+
+            ActivePane = prev.Pane;
+            if (prev.Pane.Kind is MobilePaneKind.Queue or MobilePaneKind.Student)
+                LastQueueAreaPane = prev.Pane;
+            if (prev.Pane.Kind == MobilePaneKind.Queue)
+            {
+                ActiveQueueEventId = prev.QueueEventId;
+                QueuePaneMounted = true;
+            }
+            else if (prev.Pane.Kind == MobilePaneKind.Chats)
+            {
+                ActiveChatTopicId = prev.ChatTopicId;
+                ChatsPaneMounted = true;
+                if (!prev.PdfOpen) OpenPdfAttachment = null;
+            }
+
+            PeekStudentId = null;
+            Notify();
+            return true;
+        }
+
+        return false;
+    }
+
+    private MobileNavSnapshot CurrentSnapshot() =>
+        new(ActivePane, ActiveQueueEventId, ActiveChatTopicId, ActivePane.Kind == MobilePaneKind.Chats && OpenPdfAttachment is not null);
+
+    private void PushCurrentSnapshot()
+    {
+        var snap = CurrentSnapshot();
+        if (_backStack.Count > 0 && _backStack[^1] == snap) return;
+        _backStack.Add(snap);
+        if (_backStack.Count > MaxBackStack)
+            _backStack.RemoveAt(0);
     }
 
     public async Task FlushAllDirtyGradesAsync()
@@ -341,27 +422,26 @@ public sealed partial class MobileWorkspaceState : IDisposable
         return new MobileRouteMatch(MobilePaneKind.Hub);
     }
 
-    public bool ApplyRoute(string uri)
+    public bool ApplyRoute(string uri, bool recordHistory = false)
     {
         var match = ClassifyUri(uri);
         switch (match.Kind)
         {
             case MobilePaneKind.Queue:
                 if (match.EventId is int ev) ActiveQueueEventId = ev;
-                SelectPane(MobilePaneKey.Queue);
+                SelectPane(MobilePaneKey.Queue, recordHistory);
                 return true;
             case MobilePaneKind.Chats:
                 if (match.TopicId is int tid)
                 {
                     ActiveChatTopicId = tid;
                     ActiveChatPostId = match.PostId;
-                    OpenPdfAttachment = null;
                 }
-                SelectPane(MobilePaneKey.Chats);
+                SelectPane(MobilePaneKey.Chats, recordHistory);
                 return true;
             default:
                 LastHubUrl = uri;
-                SelectPane(MobilePaneKey.Hub);
+                SelectPane(MobilePaneKey.Hub, recordHistory);
                 return false;
         }
     }

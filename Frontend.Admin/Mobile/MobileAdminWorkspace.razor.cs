@@ -19,6 +19,8 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
     [CascadingParameter] public MobileWorkspaceState State { get; set; } = default!;
     [Parameter] public RenderFragment? HubContent { get; set; }
     [Parameter] public EventCallback RequestNavDrawer { get; set; }
+    [Parameter] public Func<bool>? TryCloseNavDrawer { get; set; }
+    [Parameter] public Func<bool>? IsNavDrawerOpen { get; set; }
 
     [Inject] private NavigationManager Nav { get; set; } = default!;
     [Inject] private AuthenticationStateProvider AuthState { get; set; } = default!;
@@ -44,6 +46,9 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
     private Guid _currentAdminId;
     private bool _isInterceptedRoute;
     private bool _jsAttached;
+    private string _lastLocation = "";
+
+    private bool HasAnyBackHistory => (IsNavDrawerOpen?.Invoke() == true) || State.HasBackHistory;
 
     protected override async Task OnInitializedAsync()
     {
@@ -51,7 +56,8 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
         Guid.TryParse(auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out _currentAdminId);
         State.Changed += OnStateChanged;
         Nav.LocationChanged += OnLocationChanged;
-        _isInterceptedRoute = State.ApplyRoute(Nav.Uri);
+        _lastLocation = Nav.Uri;
+        _isInterceptedRoute = State.ApplyRoute(Nav.Uri, recordHistory: false);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -61,15 +67,15 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
             _jsAttached = true;
             try
             {
-                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Frontend.Admin/mobile-workspace.js?v=1");
+                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Frontend.Admin/mobile-workspace.js?v=2");
                 _dotNetRef = DotNetObjectReference.Create(this);
-                await _jsModule.InvokeVoidAsync("init", _rootRef, _viewportRef, _trackRef, _dotNetRef, State.GetActiveIndex(), State.GetOrderedPanes().Count);
+                await _jsModule.InvokeVoidAsync("init", _rootRef, _viewportRef, _trackRef, _dotNetRef, State.GetActiveIndex(), State.GetOrderedPanes().Count, HasAnyBackHistory);
             }
             catch (JSException) { }
         }
         else if (_jsModule is not null)
         {
-            try { await _jsModule.InvokeVoidAsync("sync", _viewportRef, _trackRef, State.GetActiveIndex(), State.GetOrderedPanes().Count); }
+            try { await _jsModule.InvokeVoidAsync("sync", _viewportRef, _trackRef, State.GetActiveIndex(), State.GetOrderedPanes().Count, HasAnyBackHistory); }
             catch (JSException) { }
         }
     }
@@ -78,8 +84,35 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
-        _isInterceptedRoute = State.ApplyRoute(args.Location);
+        // Одинаковый URL при системном popstate-перехвате кнопки «Назад» не должен сбрасывать активную вкладку.
+        if (string.Equals(args.Location, _lastLocation, StringComparison.Ordinal)) return;
+        _lastLocation = args.Location;
+        _isInterceptedRoute = State.ApplyRoute(args.Location, recordHistory: true);
         InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public void OnHardwareBack()
+    {
+        if (TryCloseNavDrawer?.Invoke() == true)
+        {
+            InvokeAsync(StateHasChanged);
+            return;
+        }
+        if (State.TryGoBack())
+        {
+            EnsureHubRouteIfNeeded();
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    [JSInvokable]
+    public void OnHardwareBackExitHint()
+    {
+        Snackbar.Add(CommunityText.T("Нажмите «Назад» ещё раз, чтобы свернуть приложение", "Press Back again to exit"), Severity.Info, cfg =>
+        {
+            cfg.VisibleStateDuration = 2000;
+        });
     }
 
     [JSInvokable]

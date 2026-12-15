@@ -44,6 +44,8 @@ public partial class AdminLayout : IAsyncDisposable
         builder.OpenComponent<MobileAdminWorkspace>(0);
         builder.AddAttribute(1, nameof(MobileAdminWorkspace.HubContent), hubContent);
         builder.AddAttribute(2, nameof(MobileAdminWorkspace.RequestNavDrawer), EventCallback.Factory.Create(this, () => _shell?.OpenNavDrawer()));
+        builder.AddAttribute(3, nameof(MobileAdminWorkspace.TryCloseNavDrawer), (Func<bool>)(() => _shell?.CloseNavDrawerIfOpen() ?? false));
+        builder.AddAttribute(4, nameof(MobileAdminWorkspace.IsNavDrawerOpen), (Func<bool>)(() => _shell?.IsNavDrawerOpen ?? false));
         builder.CloseComponent();
     };
 

@@ -154,6 +154,48 @@ public class FrontendMobileWorkspaceTests
         session.Tasks.Single(t => t.Id == 3).Status.Should().Be(SubmissionStatus.NotSubmitted);
     }
 
+    [Fact]
+    public void PdfStaysOpenAcrossTabSwitches_AndBackStackUnwindsCleanly()
+    {
+        using var state = new MobileWorkspaceState();
+        var (studentsApi, subjectsApi, submissionsApi, gradesApi, dirty) = CreateApis();
+        var s1 = MakeParticipant(Guid.NewGuid(), "Мария", "Петрова", canManage: true);
+        var pdf = new Frontend.Shared.Community.AttachmentDto(Guid.NewGuid(), "report.pdf", "application/pdf", 1234, false, "/api/attachments/1/content");
+
+        // Hub -> Queue -> Student -> Chats -> OpenPdf -> back to Student -> back to Chats
+        state.SelectPane(MobilePaneKey.Queue);
+        state.OpenOrFocusStudent(s1, 10, 1, false, null, studentsApi, subjectsApi, submissionsApi, gradesApi, dirty);
+        state.SelectPane(MobilePaneKey.Chats);
+        state.OpenPdf(pdf, s1.StudentId);
+
+        // Переключение на студента НЕ закрывает PDF
+        state.SelectPane(MobilePaneKey.ForStudent(s1.StudentId));
+        state.OpenPdfAttachment.Should().Be(pdf);
+
+        // Возврат в Чаты — PDF всё ещё открыт; включаем мини-шторку
+        state.SelectPane(MobilePaneKey.Chats);
+        state.OpenPdfAttachment.Should().Be(pdf);
+        state.TogglePeek(s1.StudentId);
+
+        // Назад #1: закрывает мини-шторку
+        state.TryGoBack().Should().BeTrue();
+        state.PeekStudentId.Should().BeNull();
+        state.OpenPdfAttachment.Should().Be(pdf);
+
+        // Назад #2: закрывает PDF
+        state.TryGoBack().Should().BeTrue();
+        state.OpenPdfAttachment.Should().BeNull();
+
+        // Назад #3: возвращает на предыдущую вкладку (Student)
+        state.TryGoBack().Should().BeTrue();
+        state.ActivePane.Should().Be(MobilePaneKey.ForStudent(s1.StudentId));
+
+        // Откатываем весь стек до пустого
+        while (state.TryGoBack()) { }
+        state.HasBackHistory.Should().BeFalse();
+        state.TryGoBack().Should().BeFalse();
+    }
+
     private static QueueParticipantDto MakeParticipant(Guid id, string first, string last, bool canManage) =>
         new(id, first, last, "М3201", 10, QueueEntryStatus.Waiting, null, DateTime.UtcNow, null, CanManage: canManage, EntryId: 1);
 

@@ -18,6 +18,11 @@ public interface IQueueService
     /// </summary>
     Task<QueueEventDto> ArchiveEventAsync(Guid adminId, int eventId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Разархивировать (восстановить) любую архивную очередь ещё на сутки (<see cref="QueueVisibility.CurrentWindow"/>).
+    /// </summary>
+    Task<QueueEventDto> UnarchiveEventAsync(Guid adminId, int eventId, CancellationToken cancellationToken = default);
+
     Task<QueueDetailsDto> GetDetailsAsync(int eventId, Guid? adminId = null, CancellationToken cancellationToken = default);
 
     Task EnsureEventAllowedAsync(Guid adminId, int eventId, CancellationToken cancellationToken = default);

@@ -117,7 +117,9 @@
     [Parameter] public RenderFragment? Navigation { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public RenderFragment<RenderFragment>? MobileContentWrapper { get; set; }
+    public bool IsNavDrawerOpen => _mobileOpen;
     public void OpenNavDrawer() { _mobileOpen = true; StateHasChanged(); }
+    public bool CloseNavDrawerIfOpen() { if (!_mobileOpen) return false; _mobileOpen = false; StateHasChanged(); return true; }
     private bool _mobileOpen, _settingsOpen;
     private string _userName = "";
     private string? _group;

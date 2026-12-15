@@ -21,6 +21,10 @@ public class QueuesApi(HttpClient http, IStringLocalizer<AppStrings> loc) : ApiC
     public Task<QueueEventDto> ArchiveAsync(int eventId, CancellationToken ct = default) =>
         PostAsync<QueueEventDto>($"api/queues/{eventId}/archive", new { }, ct);
 
+    /// <summary>Разархивировать (восстановить) очередь ещё на сутки.</summary>
+    public Task<QueueEventDto> UnarchiveAsync(int eventId, CancellationToken ct = default) =>
+        PostAsync<QueueEventDto>($"api/queues/{eventId}/unarchive", new { }, ct);
+
     public Task<QueueDetailsDto> GetDetailsAsync(int eventId, CancellationToken ct = default) =>
         GetAsync<QueueDetailsDto>($"api/queues/{eventId}", ct);
 

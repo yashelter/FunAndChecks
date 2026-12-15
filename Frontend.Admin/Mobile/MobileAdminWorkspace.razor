@@ -66,12 +66,14 @@
         </div>
     </div>
 
-    @* Вне translate3d-трека: встроенный PDF-просмотрщик и выдвижная мини-шторка не обрезаются transform'ом на iOS/Android. *@
-    @if (State.ActivePane.Kind == MobilePaneKind.Chats && State.OpenPdfAttachment is { } pdf)
+    @* Вне translate3d-трека: PDF остаётся смонтированным при переходе на другие вкладки (просто скрывается),
+       чтобы при возврате в Чаты не терялись страница, масштаб и прокрутка. *@
+    @if (State.OpenPdfAttachment is { } pdf)
     {
         <ErrorBoundary>
             <ChildContent>
-                <InlinePdfViewer Attachment="pdf" Closed="State.ClosePdf" RefreshUrlAsync="() => RefreshPdfUrlAsync(pdf.Id)">
+                <InlinePdfViewer @key="pdf.Id" Attachment="pdf" Hidden="@(State.ActivePane.Kind != MobilePaneKind.Chats)"
+                                 Closed="State.ClosePdf" RefreshUrlAsync="() => RefreshPdfUrlAsync(pdf.Id)">
                     <ExtraActions>
                         @if (State.OpenPdfStudentId is Guid pdfSid && State.FindSession(pdfSid) is not null)
                         {

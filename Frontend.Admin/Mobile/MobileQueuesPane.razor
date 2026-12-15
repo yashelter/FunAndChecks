@@ -13,8 +13,8 @@
     {
         <div class="fc-m-queue-top">
             <div class="fc-m-seg">
-                <button type="button" class="@(!_archiveTab ? "active" : "")" @onclick="() => _archiveTab = false">@Loc["Queues_TabCurrent"]</button>
-                <button type="button" class="@(_archiveTab ? "active" : "")" @onclick="() => _archiveTab = true">@Loc["Queues_TabArchive"]</button>
+                <button type="button" class="@(!_archiveTab ? "active" : "")" @onclick="() => SwitchScopeAsync(false)">@Loc["Queues_TabCurrent"]</button>
+                <button type="button" class="@(_archiveTab ? "active" : "")" @onclick="() => SwitchScopeAsync(true)">@Loc["Queues_TabArchive"]</button>
             </div>
             <button type="button" class="fc-m-icon-btn" @onclick="LoadEventsAsync" disabled="@_loadingEvents" aria-label="@Loc["Queues_Refresh"]">
                 <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />
@@ -75,7 +75,12 @@
                 <div><span>@Loc["Queue_StatusFinished"]</span><strong class="fc-semantic-success">@Count(QueueEntryStatus.Finished)</strong></div>
             </div>
 
-            @if (!_details.IsArchived)
+            @if (_details.IsArchived)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Outlined.Unarchive"
+                           Disabled="_unarchiving" OnClick="UnarchiveDetailsAsync">@CommunityText.T("Разархивировать на 24 ч", "Unarchive for 24h")</MudButton>
+            }
+            else
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Outlined.SkipNext"
                            Disabled="@(NextWaiting() is null)" OnClick="TakeNextAsync">@Loc["QueueDetails_TakeNext"]</MudButton>
@@ -133,11 +138,11 @@
     private bool _loadingEvents = true;
     private bool _loadingDetails;
     private bool _archiveTab;
+    private bool _unarchiving;
     private CancellationTokenSource? _reloadDebounce;
     private readonly CancellationTokenSource _life = new();
 
-    private List<QueueEventDto> VisibleEvents =>
-        _events.Where(e => _archiveTab ? e.IsArchived : !e.IsArchived).OrderByDescending(e => e.EventDateTime).ToList();
+    private List<QueueEventDto> VisibleEvents => _events;
 
     protected override async Task OnInitializedAsync()
     {
@@ -168,17 +173,38 @@
             await LoadDetailsAsync();
     }
 
+    private async Task SwitchScopeAsync(bool archive)
+    {
+        if (_archiveTab == archive) return;
+        _archiveTab = archive;
+        await LoadEventsAsync();
+    }
+
     private async Task LoadEventsAsync()
     {
         _loadingEvents = true;
-        try { _events = await Queues.GetAllAsync(); }
+        try { _events = _archiveTab ? await Queues.GetArchiveAsync() : await Queues.GetActiveAsync(); }
         catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { _loadingEvents = false; }
     }
 
+    private async Task UnarchiveDetailsAsync()
+    {
+        if (_details is null || !_details.IsArchived || _unarchiving) return;
+        _unarchiving = true;
+        try
+        {
+            await Queues.UnarchiveAsync(_details.EventId);
+            Snackbar.Add(CommunityText.T("Очередь восстановлена на 24 часа.", "Queue restored for 24 hours."), Severity.Success);
+            await LoadDetailsAsync();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _unarchiving = false; }
+    }
+
     private async Task OpenQueueAsync(QueueEventDto ev)
     {
-        State.SelectQueueEvent(ev.Id, ev.Name);
+        State.SelectQueueEvent(ev.Id, ev.Name, recordHistory: true);
         await AttachQueueAsync(ev.Id);
     }
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Frontend.Admin.Dialogs;
 using Frontend.Shared.Api;
+using Frontend.Shared.Community;
 using Frontend.Shared.Models;
 using Frontend.Shared.Resources;
 using Frontend.Shared.Services;
@@ -183,6 +184,23 @@ public partial class QueueDetails : IAsyncDisposable
         {
             _archiving = false;
             // И при успехе, и при отказе (кто-то успел начать проверку) — показать актуальное состояние.
+            await LoadAsync();
+        }
+    }
+
+    private async Task UnarchiveAsync()
+    {
+        if (_details is null || !_details.IsArchived || _archiving) return;
+        _archiving = true;
+        try
+        {
+            await Queues.UnarchiveAsync(EventId);
+            Snackbar.Add(CommunityText.T("Очередь восстановлена на 24 часа.", "Queue restored for 24 hours."), Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally
+        {
+            _archiving = false;
             await LoadAsync();
         }
     }

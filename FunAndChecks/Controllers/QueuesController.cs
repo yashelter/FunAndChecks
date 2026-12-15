@@ -57,6 +57,13 @@ public class QueuesController(IQueueService queueService) : ControllerBase
     public async Task<ActionResult<QueueEventDto>> Archive(int eventId, CancellationToken cancellationToken) =>
         Ok(await queueService.ArchiveEventAsync(User.GetUserId(), eventId, cancellationToken));
 
+    /// <summary>Разархивировать (восстановить) любую архивную очередь на 24 часа.</summary>
+    [HttpPost("{eventId:int}/unarchive")]
+    [Authorize(Roles = Roles.Admin)]
+    [ProducesResponseType(typeof(QueueEventDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<QueueEventDto>> Unarchive(int eventId, CancellationToken cancellationToken) =>
+        Ok(await queueService.UnarchiveEventAsync(User.GetUserId(), eventId, cancellationToken));
+
     /// <summary>Удалить событие очереди вместе с записями участников.</summary>
     [HttpDelete("{eventId:int}")]
     [Authorize(Roles = Roles.Admin)]
