@@ -46,7 +46,7 @@ else
 
     <MudTabs Elevation="0" Rounded="true" MinimumTabWidth="0px" @bind-ActivePanelIndex="_tab" Class="fc-queue-tabs">
         <MudTabPanel Text="@($"{SlotText.T("Допущенные студенты", "Admitted students")} ({_members.Count})")">
-            <section class="fc-panel">
+            <section class="fc-panel fc-panel-body">
                 <div class="fc-slots-toolbar">
                     <MudTextField @bind-Value="_memberSearch" Immediate="true" Clearable="true"
                                   Placeholder="@SlotText.T("Поиск среди участников пула...", "Search pool members...")"
@@ -126,7 +126,7 @@ else
         </MudTabPanel>
 
         <MudTabPanel Text="@($"{SlotText.T("Физические события", "Sessions")} ({_pool.Sessions.Count})")">
-            <section class="fc-panel">
+            <section class="fc-panel fc-panel-body">
                 <div class="fc-slots-toolbar">
                     <MudText Typo="Typo.body2" Class="fc-muted">@SlotText.T("Каждое событие автоматически завершается через 24 часа после времени начала.", "Each session automatically ends 24 hours after its start time.")</MudText>
                     @if (!_pool.IsArchived)
@@ -199,7 +199,7 @@ else
         </MudTabPanel>
 
         <MudTabPanel Text="@SlotText.T("Свойства и правила пула", "Pool settings & rules")">
-            <section class="fc-panel">
+            <section class="fc-panel fc-panel-body">
                 <div class="fc-slots-toolbar">
                     <MudText Typo="Typo.body2" Class="fc-muted">@(_pool.IsArchived
                         ? SlotText.T("Пул в архиве. Только просмотр.", "Archived pool. Read only.")
@@ -219,7 +219,7 @@ else
                             <MudNumericField Disabled="@_pool.IsArchived" T="int?" @bind-Value="_editCooldownMinutes" Min="0" Max="525600"
                                              Label="@SlotText.T("Охлаждение (в минутах; 10080 = 7 дн.)", "Cooldown (minutes; 10080 = 7d)")" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
                         </div>
-                        <div class="fc-row">
+                        <div class="fc-slots-inline-list">
                             <MudButton Disabled="@_pool.IsArchived" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => _editCooldownMinutes = null)">@SlotText.T("Без охл.", "No cooldown")</MudButton>
                             <MudButton Disabled="@_pool.IsArchived" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => _editCooldownMinutes = 60 * 24)">@SlotText.T("1 день", "1 day")</MudButton>
                             <MudButton Disabled="@_pool.IsArchived" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => _editCooldownMinutes = 60 * 24 * 7)">@SlotText.T("7 дней", "7 days")</MudButton>

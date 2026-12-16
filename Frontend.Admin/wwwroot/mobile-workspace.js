@@ -39,7 +39,7 @@ export function sync(viewportEl, trackEl, activeIndex, paneCount, backDepth) {
         st.count = paneCount;
         if (!st.lockedH && trackEl) {
             trackEl.classList.remove('dragging');
-            trackEl.style.transform = `translate3d(${-activeIndex * 100}%, 0, 0)`;
+            trackEl.style.transform = activeIndex === 0 ? 'none' : `translate3d(${-activeIndex * 100}%, 0, 0)`;
         }
     }
     const rootEl = viewportEl && viewportEl.closest ? viewportEl.closest('.fc-m-workspace') : null;
@@ -151,10 +151,12 @@ function attachSwipe(viewportEl, trackEl, dotNetRef, activeIndex, paneCount) {
         count: paneCount,
         startX: 0,
         startY: 0,
+        startTime: 0,
         dx: 0,
         tracking: false,
         lockedH: false,
         rejected: false,
+        touchId: null,
         pointerId: null,
         startTarget: null,
     };
@@ -164,51 +166,50 @@ function attachSwipe(viewportEl, trackEl, dotNetRef, activeIndex, paneCount) {
             'input, textarea, select, [data-no-swipe], [data-brush-trigger], .mud-snackbar, .mud-dialog, .mud-drawer, .mud-popover'
         );
 
-    const onDown = e => {
-        if (brushActive) return;
-        if (e.button !== undefined && e.button !== 0) return;
-        // 24px у краёв экрана оставляем системному жесту «Назад» в iOS Safari / Android.
-        if (e.clientX < 24 || e.clientX > window.innerWidth - 24) return;
-        if (ignoreTarget(e.target)) return;
-        st.startX = e.clientX;
-        st.startY = e.clientY;
+    const begin = (x, y, target) => {
+        if (brushActive) return false;
+        // 14px у краёв экрана оставляем системному жесту «Назад».
+        if (x < 14 || x > window.innerWidth - 14) return false;
+        if (ignoreTarget(target)) return false;
+        st.startX = x;
+        st.startY = y;
+        st.startTime = Date.now();
         st.dx = 0;
         st.tracking = true;
         st.lockedH = false;
         st.rejected = false;
-        st.pointerId = e.pointerId;
-        st.startTarget = e.target;
+        st.startTarget = target;
+        return true;
     };
 
-    const onMove = e => {
+    const move = (x, y, e) => {
         if (brushActive) {
             st.tracking = false;
             st.lockedH = false;
             trackEl.classList.remove('dragging');
             return;
         }
-        if (!st.tracking || st.rejected || e.pointerId !== st.pointerId) return;
-        st.dx = e.clientX - st.startX;
-        const dy = e.clientY - st.startY;
+        if (!st.tracking || st.rejected) return;
+        st.dx = x - st.startX;
+        const dy = y - st.startY;
 
         if (!st.lockedH) {
-            if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(st.dx)) {
+            if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(st.dx)) {
                 st.rejected = true;
                 return;
             }
-            if (Math.abs(st.dx) > 12 && Math.abs(st.dx) > Math.abs(dy) * 1.15) {
+            if (Math.abs(st.dx) > 8 && Math.abs(st.dx) > Math.abs(dy) * 1.1) {
                 if (hasHorizontalScroller(st.startTarget, viewportEl, st.dx)) {
                     st.rejected = true;
                     return;
                 }
                 st.lockedH = true;
                 trackEl.classList.add('dragging');
-                try { viewportEl.setPointerCapture(e.pointerId); } catch { }
             }
         }
 
         if (st.lockedH) {
-            e.preventDefault();
+            if (e && e.cancelable) e.preventDefault();
             let effDx = st.dx;
             if ((st.index === 0 && st.dx > 0) || (st.index >= st.count - 1 && st.dx < 0)) {
                 effDx = st.dx * 0.28;
@@ -219,18 +220,21 @@ function attachSwipe(viewportEl, trackEl, dotNetRef, activeIndex, paneCount) {
         }
     };
 
-    const onUp = () => {
+    const finish = () => {
         if (!st.tracking) return;
         st.tracking = false;
+        st.touchId = null;
         if (st.lockedH) {
             st.lockedH = false;
             trackEl.classList.remove('dragging');
-            try { viewportEl.releasePointerCapture(st.pointerId); } catch { }
             const w = viewportEl.clientWidth || 390;
+            const elapsed = Date.now() - st.startTime;
+            const isFastFlick = elapsed < 260 && Math.abs(st.dx) > 32;
+            const threshold = isFastFlick ? 32 : w * 0.17;
             let next = st.index;
-            if (st.dx < -w * 0.17 && st.index < st.count - 1) next = st.index + 1;
-            else if (st.dx > w * 0.17 && st.index > 0) next = st.index - 1;
-            trackEl.style.transform = `translate3d(${-next * 100}%, 0, 0)`;
+            if (st.dx < -threshold && st.index < st.count - 1) next = st.index + 1;
+            else if (st.dx > threshold && st.index > 0) next = st.index - 1;
+            trackEl.style.transform = next === 0 ? 'none' : `translate3d(${-next * 100}%, 0, 0)`;
             if (next !== st.index) {
                 st.index = next;
                 try { dotNetRef.invokeMethodAsync('OnSwipeToIndex', next); } catch { }
@@ -238,18 +242,58 @@ function attachSwipe(viewportEl, trackEl, dotNetRef, activeIndex, paneCount) {
         }
     };
 
-    viewportEl.addEventListener('pointerdown', onDown);
-    viewportEl.addEventListener('pointermove', onMove, { passive: false });
-    viewportEl.addEventListener('pointerup', onUp);
-    viewportEl.addEventListener('pointercancel', onUp);
-    viewportEl.addEventListener('lostpointercapture', onUp);
+    // Нативные Touch Events для Android Chrome / iOS Safari (touchmove с passive:false реально блокирует скролл).
+    const onTouchStart = e => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (begin(t.clientX, t.clientY, e.target)) st.touchId = t.identifier;
+    };
+    const onTouchMove = e => {
+        if (!st.tracking || st.touchId === null) return;
+        for (let i = 0; i < e.touches.length; i++) {
+            if (e.touches[i].identifier === st.touchId) {
+                move(e.touches[i].clientX, e.touches[i].clientY, e);
+                break;
+            }
+        }
+    };
+    const onTouchEnd = () => finish();
+
+    // Pointer Events только для мыши (тестирование на десктопе / DevTools).
+    const onMouseDown = e => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        if (begin(e.clientX, e.clientY, e.target)) {
+            st.pointerId = e.pointerId;
+        }
+    };
+    const onMouseMove = e => {
+        if (e.pointerType !== 'mouse' || e.pointerId !== st.pointerId) return;
+        move(e.clientX, e.clientY, e);
+    };
+    const onMouseUp = e => {
+        if (e.pointerType !== 'mouse' || e.pointerId !== st.pointerId) return;
+        st.pointerId = null;
+        finish();
+    };
+
+    viewportEl.addEventListener('touchstart', onTouchStart, { passive: true });
+    viewportEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    viewportEl.addEventListener('touchend', onTouchEnd, { passive: true });
+    viewportEl.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    viewportEl.addEventListener('pointerdown', onMouseDown);
+    viewportEl.addEventListener('pointermove', onMouseMove);
+    viewportEl.addEventListener('pointerup', onMouseUp);
+    viewportEl.addEventListener('pointercancel', onMouseUp);
 
     st.cleanup = () => {
-        viewportEl.removeEventListener('pointerdown', onDown);
-        viewportEl.removeEventListener('pointermove', onMove);
-        viewportEl.removeEventListener('pointerup', onUp);
-        viewportEl.removeEventListener('pointercancel', onUp);
-        viewportEl.removeEventListener('lostpointercapture', onUp);
+        viewportEl.removeEventListener('touchstart', onTouchStart);
+        viewportEl.removeEventListener('touchmove', onTouchMove);
+        viewportEl.removeEventListener('touchend', onTouchEnd);
+        viewportEl.removeEventListener('touchcancel', onTouchEnd);
+        viewportEl.removeEventListener('pointerdown', onMouseDown);
+        viewportEl.removeEventListener('pointermove', onMouseMove);
+        viewportEl.removeEventListener('pointerup', onMouseUp);
+        viewportEl.removeEventListener('pointercancel', onMouseUp);
     };
     swipeStates.set(viewportEl, st);
 }

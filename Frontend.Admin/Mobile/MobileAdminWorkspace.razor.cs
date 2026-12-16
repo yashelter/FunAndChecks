@@ -67,7 +67,7 @@ public partial class MobileAdminWorkspace : IAsyncDisposable
             _jsAttached = true;
             try
             {
-                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Frontend.Admin/mobile-workspace.js?v=3");
+                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Frontend.Admin/mobile-workspace.js?v=5");
                 _dotNetRef = DotNetObjectReference.Create(this);
                 await _jsModule.InvokeVoidAsync("init", _rootRef, _viewportRef, _trackRef, _dotNetRef, State.GetActiveIndex(), State.GetOrderedPanes().Count, TotalBackDepth);
             }

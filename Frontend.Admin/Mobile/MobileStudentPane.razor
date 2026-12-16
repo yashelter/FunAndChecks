@@ -1,4 +1,5 @@
 @implements IDisposable
+@using MudBlazor.Utilities
 @inject ISnackbar Snackbar
 @inject IStringLocalizer<AppStrings> Loc
 
@@ -40,7 +41,12 @@
         <div class="fc-m-subtabs" data-no-swipe="1">
             <button type="button" class="@(Session.ActiveSubTab == 0 ? "active" : "")" @onclick="() => SetSubTab(0)">@Loc["Dialog_TabTasks"] (@Session.AcceptedCount/@Session.TotalTaskCount)</button>
             <button type="button" class="@(Session.ActiveSubTab == 1 ? "active" : "")" @onclick="() => SetSubTab(1)">@Loc["Dialog_TabGrades"]</button>
-            <button type="button" class="@(Session.ActiveSubTab == 2 ? "active" : "")" @onclick="() => SetSubTab(2)">@CommunityText.T("Прочее", "More")</button>
+            <button type="button" class="@(Session.ActiveSubTab == 2 ? "active" : "")" @onclick="() => SetSubTab(2)">@Loc["Dialog_TabAchievements"]</button>
+            @if (!Session.ReadOnly)
+            {
+                <button type="button" class="@(Session.ActiveSubTab == 3 ? "active" : "")" @onclick="() => SetSubTab(3)">@Loc["Dialog_TabColor"]</button>
+            }
+            <button type="button" class="@(Session.ActiveSubTab == 4 ? "active" : "")" @onclick="() => SetSubTab(4)">@Loc["Dialog_TabVariants"]</button>
         </div>
     </header>
 
@@ -80,30 +86,39 @@
                         </article>
                     }
                 }
-                <div class="fc-panel fc-m-subpanel">
-                    <h3>@Loc["Dialog_TabVariants"]</h3>
-                    <Frontend.Admin.UI.StudentVariantsPanel SubjectId="Session.SubjectId" StudentId="Session.StudentId" ReadOnly="Session.ReadOnly" />
-                </div>
+            </div>
+        }
+        else if (Session.ActiveSubTab == 2)
+        {
+            <div class="fc-panel fc-m-subpanel">
+                <Frontend.Shared.Profiles.StudentAchievementsPanel UserId="Session.StudentId" CanGrant="!Session.ReadOnly" />
+            </div>
+        }
+        else if (Session.ActiveSubTab == 3 && !Session.ReadOnly)
+        {
+            <div class="fc-panel fc-m-subpanel" data-no-swipe="1">
+                <MudStack Spacing="3" Class="fc-student-color-editor">
+                    <MudText Typo="Typo.body2" Class="fc-muted">@Loc["Dialog_ColorSubtitle"]</MudText>
+                    <div class="fc-m-color-presets">
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="() => SetPickerColor(null)">@Loc["Dialog_RemoveFill"]</MudButton>
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Style="background-color:#43A047;color:#fff" OnClick="@(() => SetPickerColor("#43A047"))">@Loc["Dialog_Green"]</MudButton>
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Style="background-color:#8D6E63;color:#fff" OnClick="@(() => SetPickerColor("#8D6E63"))">@Loc["Dialog_Brown"]</MudButton>
+                    </div>
+                    <div class="fc-color-student-preview">
+                        <MudText Typo="Typo.caption" Class="fc-muted">@Loc["Dialog_ColorPreview"]</MudText>
+                        <span class="fc-student-name" style="@QueueStyles.NameStyle(_pickerColor)">@Session.FullName</span>
+                    </div>
+                    <Frontend.Admin.UI.StudentColorPicker Value="_pickerMudColor" ValueChanged="OnColorPickerChanged" Disabled="_applyingColor"
+                                                          HueLabel="@Loc["Dialog_ColorHue"]" SpectrumLabel="@Loc["Dialog_ColorSaturationBrightness"]" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Disabled="@(!_pickerTouched || _applyingColor)"
+                               OnClick="() => ApplyColorAsync(_pickerColor)">@Loc["Dialog_ApplyColor"]</MudButton>
+                </MudStack>
             </div>
         }
         else
         {
-            <div class="fc-m-grades-stack">
-                @if (!Session.ReadOnly)
-                {
-                    <div class="fc-panel fc-m-subpanel">
-                        <h3>@Loc["Dialog_TabColor"]</h3>
-                        <div class="fc-m-color-presets">
-                            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="() => ApplyColorAsync(null)">@Loc["Dialog_RemoveFill"]</MudButton>
-                            <MudButton Variant="Variant.Filled" Size="Size.Small" Style="background-color:#43A047;color:#fff" OnClick="@(() => ApplyColorAsync("#43A047"))">@Loc["Dialog_Green"]</MudButton>
-                            <MudButton Variant="Variant.Filled" Size="Size.Small" Style="background-color:#8D6E63;color:#fff" OnClick="@(() => ApplyColorAsync("#8D6E63"))">@Loc["Dialog_Brown"]</MudButton>
-                        </div>
-                    </div>
-                }
-                <div class="fc-panel fc-m-subpanel">
-                    <h3>@Loc["Dialog_TabAchievements"]</h3>
-                    <Frontend.Shared.Profiles.StudentAchievementsPanel UserId="Session.StudentId" CanGrant="!Session.ReadOnly" />
-                </div>
+            <div class="fc-panel fc-m-subpanel">
+                <Frontend.Admin.UI.StudentVariantsPanel SubjectId="Session.SubjectId" StudentId="Session.StudentId" ReadOnly="Session.ReadOnly" />
             </div>
         }
     </div>
@@ -139,17 +154,41 @@
     [Parameter] public EventCallback<Guid> OnCloseOnly { get; set; }
     [Parameter] public EventCallback<Guid> OnOpenChat { get; set; }
 
-    private bool _closing;
+    private bool _closing, _applyingColor, _pickerTouched;
+    private string? _pickerColor;
+    private MudColor _pickerMudColor = new("#43A047");
 
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += Refresh;
+        _pickerColor = Session.StudentColor;
+        if (!string.IsNullOrWhiteSpace(_pickerColor))
+        {
+            try { _pickerMudColor = new MudColor(_pickerColor); } catch { }
+        }
         await Session.EnsureLoadedAsync();
     }
 
     private void Refresh() => InvokeAsync(StateHasChanged);
 
     private void SetSubTab(int tab) { Session.ActiveSubTab = tab; StateHasChanged(); }
+
+    private void SetPickerColor(string? hex)
+    {
+        _pickerColor = hex;
+        _pickerTouched = true;
+        if (!string.IsNullOrWhiteSpace(hex))
+        {
+            try { _pickerMudColor = new MudColor(hex); } catch { }
+        }
+    }
+
+    private void OnColorPickerChanged(MudColor color)
+    {
+        _pickerMudColor = color;
+        _pickerColor = color.ToString(MudColorOutputFormats.Hex);
+        _pickerTouched = true;
+    }
 
     private async Task SaveGradeAsync(int componentId)
     {
@@ -159,9 +198,14 @@
 
     private async Task ApplyColorAsync(string? color)
     {
-        var err = await Session.ApplyColorAsync(color);
-        if (err is not null) Snackbar.Add(err, Severity.Error);
-        else Snackbar.Add(Loc["Dialog_ColorUpdated"], Severity.Success);
+        _applyingColor = true;
+        try
+        {
+            var err = await Session.ApplyColorAsync(color);
+            if (err is not null) Snackbar.Add(err, Severity.Error);
+            else { _pickerTouched = false; Snackbar.Add(Loc["Dialog_ColorUpdated"], Severity.Success); }
+        }
+        finally { _applyingColor = false; }
     }
 
     private async Task CloseWithAsync(QueueEntryStatus status, bool openNext)

@@ -17,7 +17,7 @@ button:disabled { cursor:not-allowed; }
 label.mud-switch { min-height:40px; gap:8px; padding:2px 0; }
 .mud-switch .mud-switch-span { width:44px; height:28px; padding:4px; }
 .mud-switch .mud-switch-track { opacity:1!important; border:1px solid var(--fc-line); border-radius:7px; background:var(--fc-surface-2); }
-.mud-switch .mud-switch-base { top:6px; left:6px; width:16px; height:16px; padding:0; color:var(--fc-muted); }
+.mud-switch .mud-switch-base { top:6px; left:6px; width:16px; height:16px; min-width:0; min-height:0; padding:0; color:var(--fc-muted); }
 .mud-switch .mud-switch-base.mud-checked { transform:translateX(16px); color:var(--fc-accent-text)!important; }
 .mud-switch .mud-switch-base.mud-checked+.mud-switch-track { background:var(--fc-accent); border-color:var(--fc-accent); }
 .mud-switch .mud-switch-button [class*=mud-switch-thumb] { width:16px; height:16px; border-radius:4px; box-shadow:none; }

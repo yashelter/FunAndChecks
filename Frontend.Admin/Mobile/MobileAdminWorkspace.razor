@@ -2,7 +2,8 @@
 
 <div class="fc-m-workspace" @ref="_rootRef">
     <div class="fc-m-swipe-viewport" @ref="_viewportRef">
-        <div class="fc-m-swipe-track" @ref="_trackRef" style="transform:translate3d(@(-State.GetActiveIndex() * 100)%,0,0)">
+        @{ var activeIdx = State.GetActiveIndex(); }
+        <div class="fc-m-swipe-track" @ref="_trackRef" style="transform:@(activeIdx == 0 ? "none" : $"translate3d({-activeIdx * 100}%,0,0)")">
             @foreach (var pane in State.GetOrderedPanes())
             {
                 <section class="fc-m-pane" @key="pane.Id" data-pane-key="@pane.Id">

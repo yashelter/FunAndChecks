@@ -1518,8 +1518,8 @@ html[data-fx-off] .fc-fx-site { display:none; }
 
 /* --- Запись по слотам (пулы, таблицы слотов, живая очередь, табло студента) --- */
 .fc-slots-form { display:flex; flex-direction:column; gap:12px; }
-.fc-slots-form-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
-.fc-slots-rules-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:20px; }
+.fc-slots-form-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap:12px; }
+.fc-slots-rules-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:20px; }
 .fc-slots-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
 .fc-slots-queue-bar { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-bottom:14px; }
 .fc-slots-sort-hint { margin-left:auto; font-size:12px; }

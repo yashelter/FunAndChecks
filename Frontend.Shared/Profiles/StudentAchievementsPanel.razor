@@ -61,10 +61,23 @@
     private string? _error;
     private bool _busy;
     private int _page = 1, _total, _version;
+    private bool _catalogLoaded;
     private readonly CancellationTokenSource _life = new();
 
-    protected override async Task OnInitializedAsync() =>
+    protected override async Task OnInitializedAsync()
+    {
+        if (CanGrant) _catalogLoaded = true;
         await Task.WhenAll(LoadAwardsAsync(), CanGrant ? LoadCatalogAsync() : Task.CompletedTask);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (CanGrant && !_catalogLoaded)
+        {
+            _catalogLoaded = true;
+            await LoadCatalogAsync();
+        }
+    }
 
     private bool Owned(int achievementId) => _awards?.Any(a => a.AchievementId == achievementId) == true;
 
