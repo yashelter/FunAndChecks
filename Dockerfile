@@ -35,8 +35,9 @@ RUN dotnet publish "FunAndChecks/FunAndChecks.csproj" -c Release -o /app/publish
 # Этап 2: Создание финального образа
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
-COPY --from=build /app/publish .
 
+# Системные пакеты ставим ДО COPY /app/publish, чтобы Docker кэшировал этот слой
+# и не переустанавливал curl / postgresql-client-17 / ffmpeg при каждом изменении кода.
 # curl — для healthcheck; postgresql-client-17 (pg_dump) — для ручки резервного копирования.
 # Ставим клиент из официального репозитория PGDG, чтобы версия pg_dump совпадала с сервером PG 17.
 USER root
@@ -50,6 +51,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app/backups /app/media-temp /app/attachments /app/logs/import /home/app/.aspnet/DataProtection-Keys \
     && chown -R app:app /app/backups /app/media-temp /app/attachments /app/logs /home/app/.aspnet
+
+COPY --from=build /app/publish .
 USER app
 
 ENTRYPOINT ["dotnet", "FunAndChecks.dll"]
