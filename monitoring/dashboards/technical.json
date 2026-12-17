@@ -36,7 +36,8 @@
     {
       "title": "Экспорт CSV",
       "type": "link",
-      "url": "/metrics/d/fc-technical/tehnicheskie-logi?from=${__from}&to=${__to}&inspect=1&inspectTab=data",
+      "url": "/technical-export.html?from=${__from}&to=${__to}",
+      "targetBlank": true,
       "keepTime": false,
       "includeVars": true
     }
@@ -139,7 +140,7 @@
     {
       "id": 1,
       "title": "События Serilog",
-      "description": "До 1000 последних событий по фильтрам за выбранный период. Полный текст доступен через просмотр ячейки. Для выгрузки выберите «Экспорт CSV», затем «Скачать CSV». Для экспорта используйте фильтры над таблицей.",
+      "description": "До 1000 последних событий за выбранный период. Полный текст доступен через просмотр ячейки. «Экспорт CSV» учитывает фильтры над таблицей.",
       "type": "table",
       "datasource": {
         "type": "loki",
