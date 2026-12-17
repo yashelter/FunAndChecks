@@ -32,6 +32,13 @@
       "url": "/metrics/d/fc-audit/audit",
       "type": "link",
       "keepTime": true
+    },
+    {
+      "title": "Экспорт CSV",
+      "type": "link",
+      "url": "/metrics/d/fc-technical/tehnicheskie-logi?from=${__from}&to=${__to}&inspect=1&inspectTab=data",
+      "keepTime": false,
+      "includeVars": true
     }
   ],
   "templating": {
@@ -132,8 +139,8 @@
     {
       "id": 1,
       "title": "События Serilog",
-      "description": "Существующие текстовые файлы и новые записи за последние 14 дней. Исключения объединены, время берётся из записи. RequestId отсутствует у старых записей. Не более 1000 записей на запрос; сузьте период или фильтры.",
-      "type": "logs",
+      "description": "До 1000 последних событий по фильтрам за выбранный период. Полный текст доступен через просмотр ячейки. Для выгрузки выберите «Экспорт CSV», затем «Скачать CSV». Для экспорта используйте фильтры над таблицей.",
+      "type": "table",
       "datasource": {
         "type": "loki",
         "uid": "funandchecks-loki"
@@ -153,23 +160,106 @@
             "uid": "funandchecks-loki"
           },
           "queryType": "range",
-          "maxLines": 1000
+          "maxLines": 1000,
+          "direction": "backward"
         }
       ],
       "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "prettifyLogMessage": false,
-        "enableLogDetails": true,
-        "sortOrder": "Descending",
-        "dedupStrategy": "none"
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Время",
+            "desc": true
+          }
+        ]
       },
       "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "inspect": true,
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {"matcher":{"id":"byName","options":"Время"},"properties":[{"id":"custom.width","value":197},{"id":"unit","value":"time:YYYY-MM-DD HH:mm:ss.SSS"}]},
+          {
+            "matcher": { "id": "byName", "options": "Уровень" },
+            "properties": [
+              { "id": "custom.width", "value": 102 },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              {
+                "id": "mappings",
+                "value": [{
+                  "type": "value",
+                  "options": {
+                    "INF": { "color": "blue" },
+                    "WRN": { "color": "orange" },
+                    "ERR": { "color": "red" },
+                    "FTL": { "color": "red" }
+                  }
+                }]
+              }
+            ]
+          },
+          {"matcher":{"id":"byName","options":"Метод"},"properties":[{"id":"custom.width","value":90}]},
+          {"matcher":{"id":"byName","options":"Код"},"properties":[{"id":"custom.width","value":78}]},
+          {"matcher":{"id":"byName","options":"Путь"},"properties":[{"id":"custom.width","value":300}]},
+          {"matcher":{"id":"byName","options":"Время, мс"},"properties":[{"id":"custom.width","value":120}]},
+          {"matcher":{"id":"byName","options":"Сообщение"},"properties":[{"id":"custom.width","value":350}]},
+          {"matcher":{"id":"byName","options":"ID пользователя"},"properties":[{"id":"custom.width","value":318}]},
+          {"matcher":{"id":"byName","options":"IP"},"properties":[{"id":"custom.width","value":150}]},
+          {"matcher":{"id":"byName","options":"Компонент"},"properties":[{"id":"custom.width","value":260}]},
+          {"matcher":{"id":"byName","options":"RequestId"},"properties":[{"id":"custom.width","value":235}]}
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "regexp",
+            "regExp": "/^(?:\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} [+-]\\d\\d:\\d\\d \\[(?<severity>[A-Z]{3})\\] \\[(?<component>[^\\]]*)\\] (?:\\[RequestId:(?<request>[^\\]]*)\\] )?)?(?:HTTP (?<method>[A-Z]+) (?<path>.*?) responded (?<status>\\d{3}) in (?<elapsed>[\\d.,]+) ms(?: \\| UserId=(?<user>[^|\\r\\n]*?) \\| IP=(?<ip>\\S+))?(?=\\r?\\n|$)\\s*)?(?<message>[\\s\\S]*)$/",
+            "replace": true,
+            "keepTime": true
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Time": 0,
+              "severity": 1,
+              "method": 2,
+              "status": 3,
+              "path": 4,
+              "elapsed": 5,
+              "message": 6,
+              "user": 7,
+              "ip": 8,
+              "component": 9,
+              "request": 10
+            },
+            "renameByName": {
+              "Time": "Время",
+              "severity": "Уровень",
+              "method": "Метод",
+              "status": "Код",
+              "path": "Путь",
+              "elapsed": "Время, мс",
+              "message": "Сообщение",
+              "user": "ID пользователя",
+              "ip": "IP",
+              "component": "Компонент",
+              "request": "RequestId"
+            }
+          }
+        }
+      ]
     }
   ]
 }
