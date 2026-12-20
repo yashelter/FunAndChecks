@@ -10,9 +10,9 @@ using Microsoft.EntityFrameworkCore;
 namespace FunAndChecks.Application.Profiles;
 
 public class ProfileService(IApplicationDbContext db, IIdentityService identity, IProfileMediaProcessor processor,
-    IValidator<UpdateProfileRequest> validator, IAdminPermissionService permissions, IAdminAccessService? adminAccess = null,
-    IResultsCacheService? resultsCache = null) : IProfileService
+    IValidator<UpdateProfileRequest> validator, IAdminPermissionService permissions, IAdminAccessService? adminAccess = null) : IProfileService
 {
+    private const int BADGE_LIMIT = 3;
     internal const int MaxAvatarBatch = 100;
 
     public async Task<IReadOnlyDictionary<Guid, UserLookDto>> GetLooksAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
@@ -27,39 +27,42 @@ public class ProfileService(IApplicationDbContext db, IIdentityService identity,
             .Select(a => new { UserId = a.UserProfileId!.Value, Media = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height,
                 a.DurationSeconds, a.IsAnimated, a.PosterData.Length > 0) })
             .ToDictionaryAsync(a => a.UserId, a => a.Media, ct);
-        var active = await GetActiveAchievementsAsync(allowed, ct);
+        IReadOnlyDictionary<Guid, IReadOnlyList<ActiveAchievementDto>> active = await GetActiveAchievementsAsync(allowed, ct);
         return allowed.Where(id => avatars.ContainsKey(id) || active.ContainsKey(id))
-            .ToDictionary(id => id, id => new UserLookDto(avatars.GetValueOrDefault(id), active.GetValueOrDefault(id)?.AchievementId));
+            .ToDictionary(id => id, id => new UserLookDto(avatars.GetValueOrDefault(id), active.GetValueOrDefault(id)?[0].AchievementId));
     }
 
-    public async Task<IReadOnlyDictionary<Guid, ActiveAchievementDto>> GetActiveAchievementsAsync(
+    internal static IOrderedQueryable<AchievementAward> RankedAwards(IApplicationDbContext db) =>
+        db.AchievementAwards.AsNoTracking()
+            .Where(a => a.RevokedAtUtc == null)
+            .OrderByDescending(a => a.Achievement.Priority)
+            .ThenBy(a => a.GrantedAtUtc)
+            .ThenBy(a => a.Id);
+
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ActiveAchievementDto>>> GetActiveAchievementsAsync(
         IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
     {
-        var ids = userIds.Distinct().ToList();
-        if (ids.Count == 0) return new Dictionary<Guid, ActiveAchievementDto>();
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<Guid, IReadOnlyList<ActiveAchievementDto>>();
+        }
 
-        // Only awards that can be active are loaded: the owner's choice and the ones marked "active by default".
-        var candidates = await db.AchievementAwards.AsNoTracking()
-            .Where(a => ids.Contains(a.UserId) && a.RevokedAtUtc == null &&
-                (a.Achievement.ActiveByDefault || db.UserProfiles.Any(p => p.UserId == a.UserId && p.ActiveAwardId == a.Id)))
-            .OrderByDescending(a => a.GrantedAtUtc).ThenByDescending(a => a.Id)
-            .Select(a => new { a.UserId, AwardId = a.Id, a.AchievementId, a.Achievement.Name, a.Achievement.ActiveByDefault })
+        List<BadgeCandidate> candidates = await RankedAwards(db)
+            .Where(a => userIds.Contains(a.UserId))
+            .Select(a => new BadgeCandidate(a.UserId, a.Id, a.AchievementId, a.Achievement.Name))
             .ToListAsync(ct);
-        var choices = await db.UserProfiles.AsNoTracking()
-            .Where(p => ids.Contains(p.UserId) && p.ActiveAwardId != null)
-            .ToDictionaryAsync(p => p.UserId, p => p.ActiveAwardId, ct);
-        var selected = candidates.GroupBy(a => a.UserId)
-            .Select(group => group.FirstOrDefault(a => a.AwardId == choices.GetValueOrDefault(group.Key))
-                ?? group.FirstOrDefault(a => a.ActiveByDefault))
-            .Where(a => a is not null).Select(a => a!).ToList();
-
-        var achievementIds = selected.Select(x => x.AchievementId).Distinct().ToArray();
-        var images = achievementIds.Length == 0
-            ? new Dictionary<int, MediaAssetDto>()
+        List<BadgeCandidate> selected = candidates.GroupBy(a => a.UserId)
+            .SelectMany(group => group.Take(BADGE_LIMIT)).ToList();
+        int[] achievementIds = selected.Select(x => x.AchievementId).Distinct().ToArray();
+        Dictionary<int, MediaAssetDto> images = achievementIds.Length == 0
+            ? []
             : await BadgeImagesAsync(db, achievementIds, ct);
-        return selected.ToDictionary(x => x.UserId,
-            x => new ActiveAchievementDto(x.AwardId, x.AchievementId, x.Name, images.GetValueOrDefault(x.AchievementId)));
+        return selected.GroupBy(a => a.UserId).ToDictionary(group => group.Key,
+            group => (IReadOnlyList<ActiveAchievementDto>)group.Select(x =>
+                new ActiveAchievementDto(x.AwardId, x.AchievementId, x.Name, images.GetValueOrDefault(x.AchievementId))).ToList());
     }
+
+    private sealed record BadgeCandidate(Guid UserId, int AwardId, int AchievementId, string Name);
 
     internal static async Task<Dictionary<int, MediaAssetDto>> BadgeImagesAsync(IApplicationDbContext db,
         IReadOnlyCollection<int> achievementIds, CancellationToken ct) =>
@@ -117,12 +120,13 @@ public class ProfileService(IApplicationDbContext db, IIdentityService identity,
         var account = await RequireAccountAsync(userId, ct);
         var profile = await db.UserProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.UserId == userId, ct);
         var avatar = await MediaMetadata(db.ProfileMediaAssets.Where(a => a.UserProfileId == userId)).SingleOrDefaultAsync(ct);
-        var awards = await db.AchievementAwards.AsNoTracking().Include(a => a.Achievement)
-            .Where(a => a.UserId == userId && a.RevokedAtUtc == null)
-            .OrderByDescending(a => a.GrantedAtUtc).ThenByDescending(a => a.Id).ToListAsync(ct);
+        List<AchievementAward> awards = await RankedAwards(db).Include(a => a.Achievement)
+            .Where(a => a.UserId == userId).ToListAsync(ct);
         var achievementIds = awards.Select(a => a.AchievementId).Distinct().ToArray();
         var images = await BadgeImagesAsync(db, achievementIds, ct);
-        var active = (await GetActiveAchievementsAsync([userId], ct)).GetValueOrDefault(userId);
+        ActiveAchievementDto? active = awards.FirstOrDefault() is { } first
+            ? new ActiveAchievementDto(first.Id, first.AchievementId, first.Achievement.Name, images.GetValueOrDefault(first.AchievementId))
+            : null;
         var issuers = await identity.GetProfileAccountsAsync(awards.Where(a => a.IssuedByUserId.HasValue)
             .Select(a => a.IssuedByUserId!.Value), ct);
         var roles = await identity.GetCurrentRolesAsync(viewerId, ct);
@@ -130,7 +134,8 @@ public class ProfileService(IApplicationDbContext db, IIdentityService identity,
         bool canRevokeOthers = canManage && await permissions.HasAsync(viewerId, AdminPermissions.REVOKE_OTHERS, ct);
         return new(userId, account.FullName, account.GroupName, account.IsAdmin,
             profile?.AboutMe ?? "", profile?.GitHubUrl, profile?.PortfolioUrl, avatar,
-            awards.Select(a => new AchievementAwardDto(a.Id, a.AchievementId, a.Achievement.Name,
+            awards.OrderByDescending(a => a.GrantedAtUtc).ThenByDescending(a => a.Id)
+                .Select(a => new AchievementAwardDto(a.Id, a.AchievementId, a.Achievement.Name,
                 a.Achievement.Description, images.GetValueOrDefault(a.AchievementId), a.GrantedAtUtc,
                 a.IssuedByUserId, a.IssuedByUserId.HasValue && issuers.TryGetValue(a.IssuedByUserId.Value, out var issuer)
                     ? issuer.FullName : a.IssuedByName, active?.AwardId == a.Id,
@@ -150,25 +155,6 @@ public class ProfileService(IApplicationDbContext db, IIdentityService identity,
             profile.UpdatedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync(token);
         }, ct);
-        return await GetAsync(userId, userId, ct);
-    }
-
-    public async Task<UserProfileDto> SetActiveAwardAsync(Guid userId, int? awardId, CancellationToken ct = default)
-    {
-        await db.ExecuteSerializableAsync(async token =>
-        {
-            await RequireAccountAsync(userId, token);
-            if (awardId.HasValue && !await db.AchievementAwards.AnyAsync(
-                a => a.Id == awardId && a.UserId == userId && a.RevokedAtUtc == null, token))
-            {
-                throw new ConflictException("Choose one of your current awards.", "profile.active_award_invalid");
-            }
-            UserProfile profile = await EnsureProfileAsync(userId, token);
-            profile.ActiveAwardId = awardId;
-            profile.UpdatedAtUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync(token);
-        }, ct);
-        await InvalidateResultsAsync(db, resultsCache, userId, ct);
         return await GetAsync(userId, userId, ct);
     }
 

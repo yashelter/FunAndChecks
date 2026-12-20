@@ -20,8 +20,7 @@ public record StudentResultRowDto(
     string? StudentColor,
     string LastName = "",
     string FirstName = "",
-    ActiveAchievementDto? ActiveAchievement = null,
-    // Место по Σ в полном снимке предмета; фильтры и сортировка таблицы его не меняют.
+    List<ActiveAchievementDto>? Badges = null,
     int Rank = 0);
 
 public record SubjectResultsDto(

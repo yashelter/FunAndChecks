@@ -15,7 +15,7 @@ else
     <div class="fc-page-heading"><div>
         <MudText Typo="Typo.h4">@Title</MudText>
         <MudText Class="fc-muted">@(_canManageCatalog
-            ? ProfileText.T("Значок и оформление, которое получает тот, кто сделал достижение активным.", "The badge and the look given to whoever makes this achievement active.")
+            ? ProfileText.T("Значок, приоритет и оформление достижения.", "Achievement badge, priority and appearance.")
             : ProfileText.T("Только просмотр: изменять достижения может супер-администратор.", "View only: achievements are edited by a super administrator."))</MudText>
     </div><div class="fc-profile-heading-actions">
         @if (_dirty) { <span class="fc-fx-unsaved">@ProfileText.T("Есть несохранённые изменения", "Unsaved changes")</span> }
@@ -36,8 +36,8 @@ else
                              Media="@Slot("badge")" PreviewUrl="@DraftUrl("badge")" IsDraft="@(Id is null)" Expired="@_expiredSlots.Contains("badge")" CanEdit="_canManageCatalog" Busy="_busy"
                              Opacity="_effects.Badge.Opacity" OpacityChanged="@(v => Set(() => _effects.Badge.Opacity = v))"
                              Upload="@(() => _slotEditing = "badge")" Remove="@(() => RemoveSlotAsync("badge"))" />
-                <MudSwitch T="bool" Value="_activeByDefault" ValueChanged="@(v => Set(() => _activeByDefault = v))" Disabled="!_canManageCatalog" Color="Color.Primary" Label="@ProfileText.T("Активно по умолчанию", "Active by default")" />
-                <p class="fc-profile-hint">@ProfileText.T("Если владелец сам не выбрал активное достижение, активным считается это. Он может заменить его любым другим своим.", "If the owner has not chosen an active achievement, this one is active. They can replace it with any other of theirs.")</p>
+                <MudNumericField T="int" Value="_priority" ValueChanged="@(v => Set(() => _priority = v))" Disabled="!_canManageCatalog" Label="@ProfileText.T("Приоритет", "Priority")" />
+                <p class="fc-profile-hint">@ProfileText.T("В таблице и очереди видны три награды с наибольшим приоритетом. Первая задаёт оформление. При равном приоритете выше награда, выданная раньше.", "Results and queues show the three highest priority awards. The first sets the look. Earlier grants win ties.")</p>
             </section>
 
             <section class="fc-panel fc-fx-section">

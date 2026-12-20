@@ -45,7 +45,6 @@
                         <tr class="mud-table-row">
                             @if (ShowRank)
                             {
-                                @* Место считается на сервере по полному снимку: фильтр и сортировка таблицы его не меняют. Первая колонка, закреплена. *@
                                 <th scope="col" class="mud-table-cell fc-results-rank-column" aria-sort="@AriaSort(ResultsViewState.SortRank)">
                                     <button type="button" class="@SortClass(ResultsViewState.SortRank)" title="@_rankTitle" aria-label="@_rankTitle" @onclick="() => ToggleSort(ResultsViewState.SortRank)">#</button>
                                 </th>

@@ -23,7 +23,7 @@
 else if (_items.Count == 0) { <div class="fc-panel fc-profile-empty">@ProfileText.T("Достижения не найдены", "No achievements found")</div> }
 else
 {
-    <div class="fc-profile-catalog-grid">@foreach (var item in _items) { <article class="fc-profile-catalog-item" @key="item.Id"><AchievementCard Name="@item.Name" Description="@item.Description" Image="item.Image" Meta="@(item.IsArchived ? ProfileText.T("В архиве", "Archived") : item.RecipientCount + " " + ProfileText.T("получателей", "recipients"))" Click="() => _detail = item" />
+    <div class="fc-profile-catalog-grid">@foreach (var item in _items) { <article class="fc-profile-catalog-item" @key="item.Id"><AchievementCard Name="@item.Name" Description="@item.Description" Image="item.Image" Meta="@((item.IsArchived ? ProfileText.T("В архиве", "Archived") : item.RecipientCount + " " + ProfileText.T("получателей", "recipients")) + " · " + ProfileText.T("Приоритет", "Priority") + " " + item.Priority)" Click="() => _detail = item" />
         @if (IsAdminLayout)
         {
             <div class="fc-profile-catalog-item-actions">

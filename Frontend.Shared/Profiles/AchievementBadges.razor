@@ -1,0 +1,15 @@
+@namespace Frontend.Shared.Profiles
+
+@if (Badges is { Count: > 0 })
+{
+    <span class="fc-achievement-badges">
+        @foreach (ActiveAchievementDto badge in Badges)
+        {
+            <ActiveAchievementBadge @key="badge.AwardId" Achievement="badge" />
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ActiveAchievementDto>? Badges { get; set; }
+}

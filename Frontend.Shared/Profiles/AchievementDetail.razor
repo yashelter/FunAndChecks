@@ -31,7 +31,6 @@
             }
         }
     </ChildContent><Actions>
-        @if (Award is not null && Mine) { <MudButton OnClick="() => ToggleActive.InvokeAsync(Award)" Disabled="@_busy" Variant="Variant.Outlined">@(Award.IsActive ? ProfileText.T("Снять активное", "Stop wearing") : ProfileText.T("Сделать активным", "Make active"))</MudButton> }
         @if (CanRevoke) { <MudButton OnClick="() => _confirmRevoke = true" Color="Color.Error" Disabled="@_busy">@ProfileText.T("Отозвать", "Revoke")</MudButton> }
         @if (IsAdmin && _achievement?.IsArchived == false) { <MudButton OnClick="() => _grant = true" Color="Color.Primary" Variant="Variant.Filled">@ProfileText.T("Выдать", "Grant")</MudButton> }
         <MudButton OnClick="() => Close.InvokeAsync()" Disabled="@_busy">@ProfileText.T("Закрыть", "Close")</MudButton>
@@ -41,11 +40,9 @@
 @code {
     [Parameter] public int AchievementId { get; set; }
     [Parameter] public AchievementAwardDto? Award { get; set; }
-    [Parameter] public bool Mine { get; set; }
     [Parameter] public bool IsAdmin { get; set; }
     [Parameter] public string BasePath { get; set; } = "/student";
     [Parameter] public bool ShowRecipients { get; set; } = true;
-    [Parameter] public EventCallback<AchievementAwardDto> ToggleActive { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
     [Parameter] public EventCallback Close { get; set; }
     private bool CanRevoke => IsAdmin && Award?.CanRevoke == true;

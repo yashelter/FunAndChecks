@@ -30,10 +30,6 @@ public class ProfilesController(IProfileService profiles) : ControllerBase
     public async Task<ActionResult<IReadOnlyDictionary<Guid, UserLookDto>>> Looks([FromQuery] Guid[] ids, CancellationToken ct) =>
         Ok(await profiles.GetLooksAsync(ids, ct));
 
-    [HttpPut("api/me/profile/active-award")]
-    public async Task<ActionResult<UserProfileDto>> SetActiveAward(SetActiveAwardRequest request, CancellationToken ct) =>
-        Ok(await profiles.SetActiveAwardAsync(User.GetUserId(), request.AwardId, ct));
-
     [HttpPut("api/me/profile")]
     public async Task<ActionResult<UserProfileDto>> Update(UpdateProfileRequest request, CancellationToken ct) =>
         Ok(await profiles.UpdateAsync(User.GetUserId(), request, ct));

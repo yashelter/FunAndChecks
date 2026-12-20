@@ -46,36 +46,50 @@ public static class ResultsRowLocator
         Func<string, Func<StudentResultRowDto, IComparable>?>? extraSort = null)
     {
         IEnumerable<StudentResultRowDto> view = rows;
-        var changed = false;
-        var search = state.Search.Trim();
+        string search = state.Search.Trim();
         if (search.Length > 0)
         {
             view = view.Where(r => r.FullName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
-            changed = true;
         }
         if (!string.IsNullOrEmpty(state.Group))
         {
             view = view.Where(r => r.GroupName == state.Group);
-            changed = true;
+        }
+
+        List<StudentResultRowDto> visible = rows;
+        if (state.HasFilter)
+        {
+            visible = view.ToList();
+            Dictionary<int, int> ranks = [];
+            int nextRank = 1;
+            foreach ((int points, int count) in visible.CountBy(row => row.TotalPoints).OrderByDescending(pair => pair.Key))
+            {
+                ranks[points] = nextRank;
+                nextRank += count;
+            }
+
+            for (int i = 0; i < visible.Count; i++)
+            {
+                StudentResultRowDto row = visible[i];
+                visible[i] = row with { Rank = ranks[row.TotalPoints] };
+            }
         }
 
         // OrderBy устойчив: при равных ключах остаётся порядок сервера.
         IOrderedEnumerable<StudentResultRowDto>? sorted = state.SortKey switch
         {
             null => null,
-            ResultsViewState.SortRank => Order(view, r => r.Rank, state.Descending),
-            ResultsViewState.SortTotal => Order(view, r => r.TotalPoints, state.Descending),
+            ResultsViewState.SortRank => Order(visible, r => r.Rank, state.Descending),
+            ResultsViewState.SortTotal => Order(visible, r => r.TotalPoints, state.Descending),
             ResultsViewState.SortName => state.Descending
-                ? view.OrderByDescending(r => r.FullName, StringComparer.CurrentCultureIgnoreCase)
-                : view.OrderBy(r => r.FullName, StringComparer.CurrentCultureIgnoreCase),
+                ? visible.OrderByDescending(r => r.FullName, StringComparer.CurrentCultureIgnoreCase)
+                : visible.OrderBy(r => r.FullName, StringComparer.CurrentCultureIgnoreCase),
             ResultsViewState.SortGroup => state.Descending
-                ? view.OrderByDescending(r => r.GroupName, StringComparer.CurrentCultureIgnoreCase)
-                : view.OrderBy(r => r.GroupName, StringComparer.CurrentCultureIgnoreCase),
-            var key => extraSort?.Invoke(key) is { } selector ? Order(view, selector, state.Descending) : null,
+                ? visible.OrderByDescending(r => r.GroupName, StringComparer.CurrentCultureIgnoreCase)
+                : visible.OrderBy(r => r.GroupName, StringComparer.CurrentCultureIgnoreCase),
+            var key => extraSort?.Invoke(key) is { } selector ? Order(visible, selector, state.Descending) : null,
         };
-        if (sorted is not null)
-            return sorted.ToList();
-        return changed ? view.ToList() : rows;
+        return sorted?.ToList() ?? visible;
     }
 
     private static IOrderedEnumerable<StudentResultRowDto> Order<TKey>(IEnumerable<StudentResultRowDto> rows,

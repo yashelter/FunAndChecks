@@ -134,7 +134,7 @@ public class QueueService(
         // (0 запросов к Submissions при 50–100 одновременных студентах в очереди), при промахе — плоский запрос.
         var studentIds = entries.Select(e => e.StudentId).Distinct().ToList();
         var activeAchievements = studentIds.Count == 0 || profiles is null
-            ? new Dictionary<Guid, ActiveAchievementDto>()
+            ? new Dictionary<Guid, IReadOnlyList<ActiveAchievementDto>>()
             : await profiles.GetActiveAchievementsAsync(studentIds, cancellationToken);
 
         Dictionary<Guid, int>? pointsByStudent = null;

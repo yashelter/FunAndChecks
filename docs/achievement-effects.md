@@ -19,8 +19,8 @@
 
 ## Как это работает
 
-- У каждого пользователя одно **активное** достижение: его выбирает владелец в профиле. Если он ничего не выбрал,
-  активным считается последнее полученное достижение с пометкой «активно по умолчанию» (`activeByDefault`).
+- В таблице и очереди показываются три награды с наибольшим приоритетом (`priority`, целое число, по умолчанию 0).
+  Первая задаёт оформление. При равенстве выше награда, выданная раньше. Владелец не меняет порядок.
 - Оформление активного достижения видно:
 
 | Где | Кто видит | Раздел |
@@ -41,7 +41,7 @@
 {
   "name": "Название, до 100 символов",
   "description": "Описание, до 2000 символов",
-  "activeByDefault": false,
+  "priority": 0,
   "effects": {
     "avatar": { "frame": false, "frameOpacity": 100, "ringColor": "#f5b301", "ringWidth": 2, "glowColor": "#ff9d00", "animation": "none" },
     "name": { "color": "#f5b301", "color2": "#ffe08a", "bold": true, "italic": false, "glowColor": "#ff9d00", "animation": "none" },
@@ -161,6 +161,7 @@
 - **Анимации** (есть во всех группах): `animation`, `animation-*`, `transition`, `transition-*`.
 - **Строка**: `color`, `background-image`, `background-size`, `background-position`, `background-repeat`,
   `background-blend-mode`, `box-shadow`, `text-shadow`, `opacity`, `font-weight`, `font-style`.
+  В таблицах `box-shadow` действует только на первую ячейку, в том числе при анимации.
   Размеры строки менять нельзя: таблица держит фиксированную высоту строки. Сплошной фон — через
   `background-image: linear-gradient(…)`, а не `background`.
 - **Покраска** (`name`): `color`, `background`, `background-color`, `background-image`, `background-size`,
@@ -245,7 +246,7 @@
 {
   "name": "Зимняя сессия",
   "description": "Закрыл все работы до Нового года.",
-  "activeByDefault": false,
+  "priority": 0,
   "effects": {
     "avatar": { "frame": true, "glowColor": "#bfe3ff" },
     "name": { "color": "#7cc4ff", "color2": "#e0f2ff", "bold": true },

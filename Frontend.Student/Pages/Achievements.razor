@@ -78,7 +78,7 @@ else
                             <strong class="fc-ach-name">@item.Name</strong>
                             @if (item.IsActiveForMe)
                             {
-                                <span class="fc-ach-tag fc-ach-tag-active">@ProfileText.T("Надето", "Active")</span>
+                                <span class="fc-ach-tag fc-ach-tag-active">@ProfileText.T("Активно", "Active")</span>
                             }
                             else if (item.MyAwardId.HasValue)
                             {
@@ -132,19 +132,7 @@ else
                             {
                                 <p class="fc-ach-full-desc">@item.Description</p>
                             }
-                            @if (item.MyAwardId.HasValue)
-                            {
-                                <MudButton Size="Size.Small"
-                                           Variant="@(item.IsActiveForMe ? Variant.Outlined : Variant.Filled)"
-                                           Color="Color.Primary"
-                                           Disabled="@(_togglingId == item.Id)"
-                                           OnClick="() => ToggleActiveAsync(item)"
-                                           Class="fc-ach-active-btn">
-                                    @(item.IsActiveForMe
-                                        ? ProfileText.T("Снять активное", "Stop wearing")
-                                        : ProfileText.T("Сделать активным", "Make active"))
-                                </MudButton>
-                            }
+                            <span class="fc-profile-hint">@ProfileText.T("Приоритет", "Priority") @item.Priority</span>
                         </div>
 
                         <div class="fc-ach-recipients">

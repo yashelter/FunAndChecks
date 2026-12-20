@@ -9,9 +9,6 @@ public record UserProfileDto(Guid UserId, string FullName, string? GroupName, bo
 
 public record UpdateProfileRequest(string? AboutMe, string? GitHubUrl, string? PortfolioUrl);
 
-/// <param name="AwardId">Null clears the choice: an award marked "active by default" takes over, if there is one.</param>
-public record SetActiveAwardRequest(int? AwardId);
-
 public record UpdateAvatarRequest(Guid MediaSessionId, MediaRenderRequest Media);
 
 public record AchievementAwardDto(int Id, int AchievementId, string Name, string Description,
@@ -19,7 +16,7 @@ public record AchievementAwardDto(int Id, int AchievementId, string Name, string
     bool IsActive, bool CanRevoke);
 
 /// <summary>
-/// The one achievement a user wears. <see cref="AchievementId"/> is also the <c>data-fx</c> value
+/// A ranked achievement badge. <see cref="AchievementId"/> is also the <c>data-fx</c> value
 /// that the effects stylesheet (<c>api/achievements/effects.css</c>) is keyed by.
 /// </summary>
 public record ActiveAchievementDto(int AwardId, int AchievementId, string Name, MediaAssetDto? Image);
@@ -40,7 +37,7 @@ public record SetAchievementMediaRequest(Guid MediaSessionId, MediaRenderRequest
 public record AchievementRecipientPreviewDto(Guid UserId, string FullName, string? GroupName, bool IsAdmin);
 
 public record AchievementDto(int Id, string Name, string Description, MediaAssetDto? Image,
-    bool IsArchived, int RecipientCount, DateTime CreatedAtUtc, bool ActiveByDefault = false,
+    bool IsArchived, int RecipientCount, DateTime CreatedAtUtc, int Priority = 0,
     AchievementEffects? Effects = null, string? CustomCss = null,
     bool HasEffects = false, int? MyAwardId = null, bool IsActiveForMe = false,
     IReadOnlyList<AchievementRecipientPreviewDto>? PreviewRecipients = null);
@@ -59,7 +56,7 @@ public record AchievementRecipientAccountPageDto(IReadOnlyList<AchievementRecipi
     int TotalCount, int Page, int PageSize);
 
 public record UpsertAchievementRequest(string? Name, string? Description, Guid? MediaSessionId = null,
-    MediaRenderRequest? Media = null, bool RemoveImage = false, bool ActiveByDefault = false,
+    MediaRenderRequest? Media = null, bool RemoveImage = false, int Priority = 0,
     AchievementEffects? Effects = null, string? CustomCss = null, Guid? DraftId = null,
     Dictionary<string, Guid>? DraftSlots = null);
 

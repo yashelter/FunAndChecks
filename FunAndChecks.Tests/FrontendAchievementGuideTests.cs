@@ -72,13 +72,13 @@ public class FrontendAchievementGuideTests
     [Fact]
     public void Draft_RoundTrips_AndKeepsCyrillicReadable()
     {
-        var draft = new AchievementDraft("Зимняя сессия", "Описание", true,
+        var draft = new AchievementDraft("Зимняя сессия", "Описание", 5,
             new AchievementEffects { Site = new SiteEffect { Particles = 5 } }, "name { color: #7cc4ff; }");
         var json = draft.ToJson();
         json.Should().Contain("Зимняя сессия").And.Contain("\"particles\": 5").And.NotContain("\"ringColor\"");
         var back = AchievementDraft.Parse(json);
         back.Name.Should().Be(draft.Name);
-        back.ActiveByDefault.Should().BeTrue();
+        back.Priority.Should().Be(5);
         back.Effects!.Site.Particles.Should().Be(5);
         back.CustomCss.Should().Be(draft.CustomCss);
     }

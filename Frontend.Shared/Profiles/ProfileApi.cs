@@ -21,12 +21,6 @@ public class ProfileApi(HttpClient http, IStringLocalizer<AppStrings> loc) : Api
     public Task ConsumeDraftAchievementMediaAsync(Guid draftId, string slot, Guid uploadId, bool poster, Func<Stream, Task> consume,
         CancellationToken ct = default) => ConsumeAsync($"{DraftMediaPath(draftId, slot)}?poster={poster}&uploadId={uploadId}", consume, ct);
     public event Action? ProfileChanged;
-    public async Task<UserProfileDto> SetActiveAwardAsync(int? awardId, CancellationToken ct = default)
-    {
-        UserProfileDto profile = await PutAsync<UserProfileDto>("api/me/profile/active-award", new { awardId }, ct);
-        ProfileChanged?.Invoke();
-        return profile;
-    }
     public Task<UserProfileDto> MineAsync(CancellationToken ct = default) => GetAsync<UserProfileDto>("api/me/profile", ct);
     public Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken ct = default) => GetAsync<UserProfileDto>($"api/profiles/{userId}", ct);
     public Task<ProfileStatsDto> StatsAsync(Guid? userId, CancellationToken ct = default) =>
@@ -56,10 +50,25 @@ public class ProfileApi(HttpClient http, IStringLocalizer<AppStrings> loc) : Api
         GetAsync<ProfilePageDto<AchievementRecipientDto>>($"api/achievements/{id}/recipients?page={page}&pageSize={pageSize}", ct);
     public Task<ProfilePageDto<AchievementUserDto>> SearchRecipientsAsync(string query, int page = 1, CancellationToken ct = default) => GetAsync<ProfilePageDto<AchievementUserDto>>($"api/admin/achievement-recipients?query={Uri.EscapeDataString(query)}&page={page}&pageSize=20", ct);
     public Task<AchievementDefinitionDto> CreateAchievementAsync(SaveAchievementRequest request, CancellationToken ct = default) => PostAsync<AchievementDefinitionDto>("api/admin/achievements", request, ct);
-    public Task<AchievementDefinitionDto> UpdateAchievementAsync(int id, SaveAchievementRequest request, CancellationToken ct = default) => PutAsync<AchievementDefinitionDto>($"api/admin/achievements/{id}", request, ct);
+    public async Task<AchievementDefinitionDto> UpdateAchievementAsync(int id, SaveAchievementRequest request, CancellationToken ct = default)
+    {
+        AchievementDefinitionDto updated = await PutAsync<AchievementDefinitionDto>($"api/admin/achievements/{id}", request, ct);
+        ProfileChanged?.Invoke();
+        return updated;
+    }
     public Task ArchiveAsync(int id, bool archived, CancellationToken ct = default) => PutAsync($"api/admin/achievements/{id}/archive", new { archived }, ct);
-    public Task GrantAsync(int id, Guid userId, CancellationToken ct = default) => PostAsync($"api/admin/achievements/{id}/awards", new { userId }, ct);
-    public Task RevokeAsync(int awardId, CancellationToken ct = default) => PostAsync($"api/admin/achievement-awards/{awardId}/revoke", null, ct);
+    public async Task GrantAsync(int id, Guid userId, CancellationToken ct = default)
+    {
+        await PostAsync($"api/admin/achievements/{id}/awards", new { userId }, ct);
+        ProfileChanged?.Invoke();
+    }
+
+    public async Task RevokeAsync(int awardId, CancellationToken ct = default)
+    {
+        await PostAsync($"api/admin/achievement-awards/{awardId}/revoke", null, ct);
+        ProfileChanged?.Invoke();
+    }
+
     public Task<MediaSessionDto> UploadAsync(Stream stream, string name, string contentType, CancellationToken ct = default) => GuardAsync(async () =>
     {
         using var form = new MultipartFormDataContent();

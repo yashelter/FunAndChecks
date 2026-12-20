@@ -77,7 +77,7 @@ public class ResultsService(
 
         var studentIds = studentsData.Select(s => s.Id).ToList();
         var activeAchievements = profiles is null
-            ? new Dictionary<Guid, ActiveAchievementDto>()
+            ? new Dictionary<Guid, IReadOnlyList<ActiveAchievementDto>>()
             : await profiles.GetActiveAchievementsAsync(studentIds, cancellationToken);
 
         List<LatestSubmission> allSubmissions = await db.Submissions.AsNoTracking()

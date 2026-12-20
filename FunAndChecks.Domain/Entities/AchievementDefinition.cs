@@ -6,8 +6,7 @@ public class AchievementDefinition
     public required string Name { get; set; }
     public string Description { get; set; } = "";
     public bool IsArchived { get; set; }
-    /// <summary>Active for an owner who has not chosen an active achievement.</summary>
-    public bool ActiveByDefault { get; set; }
+    public int Priority { get; set; }
     /// <summary>Constructor settings as JSON (<c>AchievementEffects</c>).</summary>
     public string? EffectsJson { get; set; }
     /// <summary>Author's CSS in the restricted effect dialect, as typed.</summary>

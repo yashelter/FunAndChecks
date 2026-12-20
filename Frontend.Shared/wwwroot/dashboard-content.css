@@ -228,13 +228,14 @@
 .fc-results-grid .mud-table-root .mud-table-row.fc-results-podium > .mud-table-cell.fc-results-rank-column { box-shadow:inset 3px 0 0 var(--fc-podium); }
 .fc-results-name { display:flex; align-items:center; gap:4px; width:100%; min-width:0; overflow:hidden; white-space:nowrap; }
 .fc-results-name .fc-result-name, .fc-results-name .fc-student-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.fc-results-name .fc-active-achievement-badge { margin-left:auto; flex-shrink:0; }
+.fc-achievement-badges { display:inline-flex; align-items:center; flex:none; margin-left:auto; gap:2px; }
+.fc-achievement-badges .fc-active-achievement-badge { margin-left:0; }
 /* Обёртка внутри <td>: сам td с display:flex перестал бы быть ячейкой таблицы. */
 .fc-queue-name-cell { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; }
 .fc-queue-table .fc-queue-name-cell { min-width:220px; }
 .fc-queue-name-cell .fc-user-chip { min-width:0; overflow:hidden; }
 .fc-queue-name-cell .fc-student-name, .fc-queue-name-cell .fc-result-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.fc-queue-name-cell .fc-active-achievement-badge { margin-left:auto; flex-shrink:0; }
+.fc-queue-name-cell > .fc-active-achievement-badge { margin-left:auto; flex-shrink:0; }
 .fc-results-name .fc-student-name, .fc-results-name .fc-result-name { display:inline; }
 .fc-active-achievement-badge { flex:none; margin-left:8px; vertical-align:middle; width:24px; height:24px; padding:2px; border:1px solid var(--mud-palette-lines-default); border-radius:50%; background:var(--mud-palette-surface); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
 .fc-active-achievement-badge:hover { border-color:var(--mud-palette-primary); transform:translateY(-1px); }
@@ -273,14 +274,19 @@
    Σ переезжает в ячейку имени, группа — в фильтр над таблицей, ячейки задач уже. Блок стоит после всех правил
    таблицы (в том числе «ведомости»), иначе они его перебьют. */
 @media (max-width:600px) {
-    .fc-results-grid { --fc-results-name:122px; --fc-results-height:max(360px, calc(100dvh - 150px)); }
+    .fc-results-grid { --fc-results-name:130px; --fc-results-height:max(360px, calc(100dvh - 150px)); }
     .fc-results-grid.fc-results-ranked { --fc-results-rank:30px; }
     .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-total-column,
     .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-group-column { display:none; }
     .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-name-column { padding-inline:6px; border-right:1px solid var(--mud-palette-lines-default); }
     .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-rank-column { padding-inline:2px; }
     .fc-results-grid .fc-rank { min-width:22px; height:22px; padding:0 3px; font-size:11px; }
-    .fc-results-grid .fc-name-full, .fc-results-grid .fc-results-you, .fc-results-grid .fc-active-achievement-badge { display:none; }
+    .fc-results-grid .fc-name-full, .fc-results-grid .fc-results-you { display:none; }
+    .fc-results-grid .fc-results-name:has(.fc-achievement-badges) { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:16px 20px; gap:0; }
+    .fc-results-grid .fc-results-name:has(.fc-achievement-badges) > :first-child { grid-column:1 / -1; line-height:16px; padding-block:0; }
+    .fc-results-grid .fc-achievement-badges { grid-area:2 / 1; gap:2px; margin-left:0; }
+    .fc-results-grid .fc-results-name:has(.fc-achievement-badges) .fc-results-sum { grid-area:2 / 2; }
+    .fc-results-grid .fc-active-achievement-badge { width:20px; height:20px; padding:0; }
     .fc-results-grid .fc-name-short { display:inline; }
     .fc-results-grid .fc-results-name .fc-result-name { padding-inline:3px; }
     .fc-results-grid .fc-results-sum { display:inline; margin-left:auto; flex-shrink:0; font-weight:700; font-variant-numeric:tabular-nums; }
@@ -1249,6 +1255,8 @@
 .fc-fx-name[data-fx] { position:relative; }
 .fc-fx-row[data-fx]:not(tr) { position:relative; isolation:isolate; }
 tr.fc-fx-row[data-fx] > td { isolation:isolate; }
+/* Row effects target each cell for sticky backgrounds. Override even animated shadows after the leading cell. */
+tr.fc-fx-row[data-fx] > td:not(:first-child) { box-shadow:none !important; }
 tr.fc-fx-row[data-fx] > td:not(.fc-results-rank-column):not(.fc-results-name-column):not(.fc-results-total-column) { position:relative; }
 .fc-fx-profile[data-fx] { position:relative; overflow:clip; }
 .fc-fx-profile[data-fx] .fc-profile-hero { position:relative; isolation:isolate; }

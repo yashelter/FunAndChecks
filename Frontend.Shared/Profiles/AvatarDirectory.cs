@@ -58,7 +58,16 @@ public sealed class AvatarDirectory : IDisposable
         }
     }
 
-    private void Clear() => _known.Clear();
+    internal void Clear()
+    {
+        _known.Clear();
+        List<TaskCompletionSource<UserLookDto?>> pending = _waiting.Values.ToList();
+        _waiting.Clear();
+        foreach (TaskCompletionSource<UserLookDto?> waiter in pending)
+        {
+            waiter.TrySetResult(null);
+        }
+    }
 
     public void Dispose() => _api.ProfileChanged -= Clear;
 }

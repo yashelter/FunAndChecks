@@ -219,6 +219,21 @@ test('scrolling either bar moves the other, without ping-pong', () => {
     assert.equal(bar.scrollLeft, 900);
 });
 
+test('delayed mirror events cannot rewind a newer horizontal movement', () => {
+    const { api, host, bar, table } = setup();
+    api.attach(host);
+    for (const [source, mirror] of [[table, bar], [bar, table]]) {
+        source.scrollLeft += 80;
+        source.fire('scroll');
+        const next = source.scrollLeft + 35;
+        source.scrollLeft = next;
+        mirror.fire('scroll');
+        assert.equal(source.scrollLeft, next);
+        source.fire('scroll');
+        assert.equal(mirror.scrollLeft, next);
+    }
+});
+
 test('the top scrollbar hides when the table fits and follows width changes', () => {
     const { api, host, bar, table, observers } = setup({ tableWidth: 900, viewWidth: 1000, scrollbar: 0 });
     api.attach(host);

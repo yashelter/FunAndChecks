@@ -36,10 +36,10 @@ internal static class AdminAuditCapture
             [typeof(Admin)] = ("admin", ["Id", "FirstName", "LastName", "Color", "Letter"]),
             [typeof(AdminSubjectAccess)] = ("subject_permission", ["AdminId", "SubjectId", "IsRestricted", "IsHidden"]),
             [typeof(AdminGroupAccess)] = ("group_permission", ["AdminId", "GroupId", "IsRestricted", "IsHidden"]),
-            [typeof(AchievementDefinition)] = ("achievement", ["Id", "Name", "Description", "IsArchived", "ActiveByDefault", "CreatedByUserId", "CreatedByName", "CreatedAtUtc", "UpdatedAtUtc"]),
+            [typeof(AchievementDefinition)] = ("achievement", ["Id", "Name", "Description", "IsArchived", "Priority", "CreatedByUserId", "CreatedByName", "CreatedAtUtc", "UpdatedAtUtc"]),
             [typeof(AchievementAward)] = ("achievement_award", ["Id", "AchievementId", "UserId", "IssuedByUserId", "IssuedByName", "GrantedAtUtc", "RevokedAtUtc", "RevokedByUserId", "RevokedByName"]),
             [typeof(ProfileMediaAsset)] = ("media", ["Id", "UserProfileId", "AchievementDefinitionId", "Slot", "ContentType", "Width", "Height", "DurationSeconds", "IsAnimated"]),
-            [typeof(UserProfile)] = ("profile", ["UserId", "AboutMe", "GitHubUrl", "PortfolioUrl", "ActiveAwardId"]),
+            [typeof(UserProfile)] = ("profile", ["UserId", "AboutMe", "GitHubUrl", "PortfolioUrl"]),
             [typeof(ApplicationUser)] = ("account", ["Id", "Email", "EmailConfirmed", "LockoutEnd", "PreferredCulture"]),
             [typeof(IdentityUserRole<Guid>)] = ("account_role", ["UserId", "RoleId"]),
             // Форум и опросы: модерация и настройки, без текстов сообщений и ответов.

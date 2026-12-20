@@ -39,16 +39,29 @@ window.resultsScroll = (() => {
         if (!bar || !table) return null;
         const inner = bar.firstElementChild;
 
+        // A mirrored scroll event can arrive after the user has already moved the other scroller again.
+        const positions = new Map([[bar, bar.scrollLeft], [table, table.scrollLeft]]);
+        function mirror(source, target) {
+            const left = source.scrollLeft;
+            if (positions.get(source) === left) return;
+            positions.set(source, left);
+            if (Math.abs(target.scrollLeft - left) > 1) {
+                target.scrollLeft = left;
+                positions.set(target, target.scrollLeft);
+            }
+        }
+        const fromBar = () => mirror(bar, table);
+        const fromTable = () => mirror(table, bar);
+
         // Ширина полосы и таблицы равны, но у таблицы может быть вертикальный скроллбар: диапазоны выравниваем.
         const update = () => {
             const overflow = table.scrollWidth - table.clientWidth;
             bar.hidden = overflow <= 1;
             inner.style.width = `${bar.clientWidth + Math.max(overflow, 0)}px`;
+            positions.set(table, table.scrollLeft);
             if (Math.abs(bar.scrollLeft - table.scrollLeft) > 1) bar.scrollLeft = table.scrollLeft;
+            positions.set(bar, bar.scrollLeft);
         };
-        // Без флагов: значение переносится, только если отличается, поэтому встречное событие ничего не меняет.
-        const fromBar = () => { if (Math.abs(table.scrollLeft - bar.scrollLeft) > 1) table.scrollLeft = bar.scrollLeft; };
-        const fromTable = () => { if (Math.abs(bar.scrollLeft - table.scrollLeft) > 1) bar.scrollLeft = table.scrollLeft; };
 
         // Тексты меняются при каждом показе, а не кешируются в ячейке: после живого обновления статус мог смениться.
         const state = { options: options ?? {} };

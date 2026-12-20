@@ -90,24 +90,6 @@ public partial class ResultsTable : IAsyncDisposable
             _view = _view with { Group = null };
         _rankTitle = Loc["Results_ColRank"];
         _totalTitle = Loc["Dashboard_TotalPoints"];
-        _layout = new ResultsTableLayout
-        {
-            Tasks = Results.TaskHeaders,
-            Grades = Results.GradeColumns,
-            Leading = LeadingColumns ?? [],
-            Trailing = TrailingColumns ?? [],
-            ShowRank = ShowRank,
-            Interactive = Interactive,
-            Preview = Preview,
-            HighlightStudentId = Preview is null ? HighlightStudentId : null,
-            ProfileBase = _profileBase,
-            ReturnUrl = Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri)),
-            YouLabel = Loc["Results_You"],
-            TotalStudents = rows.Count,
-            RankCounts = ResultsColumns.RankCounts(rows),
-            RankTitleFormat = (rank, total, shared) => Loc[shared ? "Results_RankShared" : "Results_MyRank", rank, total],
-            OpenProfile = OpenProfileAsync,
-        };
         Recompute();
         _attachPending = true;
     }
@@ -185,6 +167,24 @@ public partial class ResultsTable : IAsyncDisposable
     private void Recompute()
     {
         _visible = ResultsRowLocator.Apply(_rows, _view, ExtraSortKey);
+        _layout = new ResultsTableLayout
+        {
+            Tasks = Results.TaskHeaders,
+            Grades = Results.GradeColumns,
+            Leading = LeadingColumns ?? [],
+            Trailing = TrailingColumns ?? [],
+            ShowRank = ShowRank,
+            Interactive = Interactive,
+            Preview = Preview,
+            HighlightStudentId = Preview is null ? HighlightStudentId : null,
+            ProfileBase = _profileBase,
+            ReturnUrl = Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri)),
+            YouLabel = Loc["Results_You"],
+            TotalStudents = _visible.Count,
+            RankCounts = ResultsColumns.RankCounts(_visible),
+            RankTitleFormat = (rank, total, shared) => Loc[shared ? "Results_RankShared" : "Results_MyRank", rank, total],
+            OpenProfile = OpenProfileAsync,
+        };
         _dirty = true;
     }
 

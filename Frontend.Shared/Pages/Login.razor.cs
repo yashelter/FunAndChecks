@@ -1,6 +1,7 @@
 using Frontend.Shared.Api;
 using Frontend.Shared.Auth;
 using Frontend.Shared.Models;
+using Frontend.Shared.Profiles;
 using Frontend.Shared.Resources;
 using Frontend.Shared.Services;
 using Frontend.Shared.UI;
@@ -14,6 +15,8 @@ namespace Frontend.Shared.Pages;
 
 public partial class Login
 {
+    [Inject] private AvatarDirectory Avatars { get; set; } = null!;
+    [Inject] private DashboardAppearanceService Appearance { get; set; } = null!;
     [Inject] private AuthService Auth { get; set; } = null!;
     [Inject] private JwtAuthenticationStateProvider AuthState { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
@@ -50,6 +53,8 @@ public partial class Login
                 return;
             }
 
+            Avatars.Clear();
+            await Appearance.ReloadEffectsAsync();
             AuthState.NotifyAuthenticationStateChanged();
 
             // Согласие с правовыми документами спрашивает кабинет (LegalConsentGate в WorkspaceShell):

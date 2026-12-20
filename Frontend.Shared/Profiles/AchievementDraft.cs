@@ -9,7 +9,7 @@ namespace Frontend.Shared.Profiles;
 /// а редактор вставляет («Вставить JSON») и выгружает («Скопировать JSON»). Картинок здесь нет: их загружают вручную.
 /// Любое поле может отсутствовать: при вставке такие поля в редакторе не меняются.
 /// </summary>
-public sealed record AchievementDraft(string? Name = null, string? Description = null, bool? ActiveByDefault = null,
+public sealed record AchievementDraft(string? Name = null, string? Description = null, int? Priority = null,
     AchievementEffects? Effects = null, string? CustomCss = null)
 {
     private static readonly JsonSerializerOptions ReadOptions = new(JsonSerializerDefaults.Web)

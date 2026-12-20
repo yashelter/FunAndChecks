@@ -298,7 +298,7 @@ public class SlotPoolService(
         var studentIds = members.Select(m => m.Member.StudentId).ToList();
         var progressByStudent = await SlotEligibilityEvaluator.LoadProgressAsync(db, pool.SubjectId, studentIds, ct);
         var activeAchievements = studentIds.Count == 0 || profiles is null
-            ? new Dictionary<Guid, ActiveAchievementDto>()
+            ? new Dictionary<Guid, IReadOnlyList<ActiveAchievementDto>>()
             : await profiles.GetActiveAchievementsAsync(studentIds, ct);
 
         var bookings = studentIds.Count == 0
@@ -346,7 +346,7 @@ public class SlotPoolService(
                     m.GroupName,
                     m.GroupId,
                     m.Color,
-                    activeAchievements.GetValueOrDefault(m.Member.StudentId),
+                    activeAchievements.GetValueOrDefault(m.Member.StudentId)?[0],
                     m.Member.AddedAtUtc,
                     m.Member.CustomUnlockAtUtc,
                     m.Member.BypassConditions,

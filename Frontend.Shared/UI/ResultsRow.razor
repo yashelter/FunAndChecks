@@ -44,9 +44,9 @@
                     </span>
                 }
             }
-            else if (Row.ActiveAchievement is { } active)
+            else if (Row.Badges is { Count: > 0 })
             {
-                <Frontend.Shared.Profiles.ActiveAchievementBadge Achievement="active" />
+                <Frontend.Shared.Profiles.AchievementBadges Badges="Row.Badges" />
             }
         </span>
     </td>
@@ -124,7 +124,7 @@
     // Это чистый CSS: на высоту строки и на рендер он не влияет.
     private string? EffectScope() => Layout.Preview is { } preview
         ? (preview.EffectStudentIds.Contains(Row.StudentId) ? preview.EffectScope : null)
-        : Row.ActiveAchievement?.AchievementId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        : Row.Badges?.FirstOrDefault()?.AchievementId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private string RowClass(string? fx)
     {

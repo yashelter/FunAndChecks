@@ -674,7 +674,7 @@ public class SlotSessionService(
 
         var studentIds = rawBookings.Select(b => b.StudentId).Distinct().ToList();
         var activeAchievements = studentIds.Count == 0 || profiles is null
-            ? new Dictionary<Guid, ActiveAchievementDto>()
+            ? new Dictionary<Guid, IReadOnlyList<ActiveAchievementDto>>()
             : await profiles.GetActiveAchievementsAsync(studentIds, ct);
 
         var bookingsBySlot = rawBookings
@@ -686,7 +686,7 @@ public class SlotSessionService(
                 b.LastName,
                 b.GroupName,
                 b.Color,
-                activeAchievements.GetValueOrDefault(b.StudentId),
+                activeAchievements.GetValueOrDefault(b.StudentId)?[0],
                 b.Status,
                 b.BookedAtUtc,
                 b.CalledAtUtc,
@@ -752,7 +752,7 @@ public class SlotSessionService(
             .FirstAsync(ct);
 
         var activeAchievements = profiles is null
-            ? new Dictionary<Guid, ActiveAchievementDto>()
+            ? new Dictionary<Guid, IReadOnlyList<ActiveAchievementDto>>()
             : await profiles.GetActiveAchievementsAsync([b.StudentId], ct);
 
         return new SlotBookingDto(
@@ -763,7 +763,7 @@ public class SlotSessionService(
             b.LastName,
             b.GroupName,
             b.Color,
-            activeAchievements.GetValueOrDefault(b.StudentId),
+            activeAchievements.GetValueOrDefault(b.StudentId)?[0],
             b.Status,
             b.BookedAtUtc,
             b.CalledAtUtc,

@@ -217,7 +217,7 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
                 AchievementDefinition definition = new()
                 {
                     Name = request.Name!.Trim(), Description = request.Description?.Trim() ?? "",
-                    ActiveByDefault = request.ActiveByDefault,
+                    Priority = request.Priority,
                     CreatedByUserId = adminId, CreatedByName = account.FullName,
                     CreatedFromDraftId = request.DraftId,
                     CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
@@ -286,7 +286,7 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
             await EnsureAdminAsync(adminId, true, token);
             var definition = await RequireDefinitionAsync(id, token);
             badgeChanged = definition.Name != request.Name!.Trim() || lease is not null || request.RemoveImage
-                || definition.ActiveByDefault != request.ActiveByDefault;
+                || definition.Priority != request.Priority;
             ApplyEffects(definition, request);
             definition.Name = request.Name!.Trim();
             definition.Description = request.Description?.Trim() ?? "";
@@ -306,7 +306,6 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
             await db.SaveChangesAsync(token);
         }, ct);
         if (lease is not null) await lease.CommitAsync(ct);
-        // Название, значок и «активно по умолчанию» видны в таблицах результатов всех, кто носит это достижение.
         if (badgeChanged) resultsCache?.Clear();
         return await GetByIdAsync(id, ct);
     }
@@ -357,8 +356,10 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
         if (notifications is not null)
             await notifications.NotifyAsync([request.UserId], new(NotificationType.AchievementGranted, awardedDefinition.Name,
                 award!.IssuedByName, "profile"), ct);
+        int activeId = await ProfileService.RankedAwards(db)
+            .Where(a => a.UserId == request.UserId).Select(a => a.Id).FirstOrDefaultAsync(ct);
         return new(award!.Id, id, awardedDefinition.Name, awardedDefinition.Description, image,
-            award.GrantedAtUtc, award.IssuedByUserId, award.IssuedByName, false, true);
+            award.GrantedAtUtc, award.IssuedByUserId, award.IssuedByName, award.Id == activeId, true);
     }
 
     public async Task RevokeAsync(Guid adminId, int awardId, CancellationToken ct = default)
@@ -381,11 +382,6 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
                 award.RevokedByUserId = adminId;
                 award.RevokedByName = actor.FullName;
                 award.Version = Guid.NewGuid();
-                List<UserProfile> profiles = await db.UserProfiles.Where(p => p.ActiveAwardId == awardId).ToListAsync(token);
-                foreach (UserProfile profile in profiles)
-                {
-                    profile.ActiveAwardId = null;
-                }
                 await db.SaveChangesAsync(token);
                 affectedUserId = award.UserId;
             }, ct);
@@ -470,19 +466,13 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
         int? effectiveActiveAwardId = null;
         if (viewerId.HasValue)
         {
-            var viewerAwards = await db.AchievementAwards.AsNoTracking()
-                .Where(a => a.UserId == viewerId.Value && a.RevokedAtUtc == null)
-                .OrderByDescending(a => a.GrantedAtUtc).ThenByDescending(a => a.Id)
-                .Select(a => new { a.Id, a.AchievementId, a.Achievement.ActiveByDefault })
+            var viewerAwards = await ProfileService.RankedAwards(db)
+                .Where(a => a.UserId == viewerId.Value)
+                .Select(a => new { a.Id, a.AchievementId })
                 .ToListAsync(ct);
             if (viewerAwards.Count > 0)
             {
-                int? chosenAwardId = await db.UserProfiles.AsNoTracking()
-                    .Where(p => p.UserId == viewerId.Value)
-                    .Select(p => p.ActiveAwardId)
-                    .SingleOrDefaultAsync(ct);
-                effectiveActiveAwardId = viewerAwards.FirstOrDefault(a => a.Id == chosenAwardId)?.Id
-                    ?? viewerAwards.FirstOrDefault(a => a.ActiveByDefault)?.Id;
+                effectiveActiveAwardId = viewerAwards[0].Id;
                 myAwards = viewerAwards.GroupBy(a => a.AchievementId).ToDictionary(g => g.Key, g => g.First().Id);
             }
         }
@@ -492,7 +482,7 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
             int? myAwardId = myAwards is not null && myAwards.TryGetValue(d.Id, out var aid) ? aid : null;
             bool isActiveForMe = myAwardId.HasValue && myAwardId == effectiveActiveAwardId;
             return new AchievementDto(d.Id, d.Name, d.Description, images.GetValueOrDefault(d.Id),
-                d.IsArchived, counts.GetValueOrDefault(d.Id), d.CreatedAtUtc, d.ActiveByDefault,
+                d.IsArchived, counts.GetValueOrDefault(d.Id), d.CreatedAtUtc, d.Priority,
                 AchievementEffects.Parse(d.EffectsJson), d.CustomCss,
                 HasEffects: !string.IsNullOrWhiteSpace(d.CompiledCss),
                 MyAwardId: myAwardId,
@@ -512,7 +502,7 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
             throw new ValidationException(result.Errors.Select(error => new FluentValidation.Results.ValidationFailure(
                 nameof(request.CustomCss), $"Строка {error.Line}. {error.Message}") { ErrorCode = "achievement.effects_invalid" }));
         }
-        definition.ActiveByDefault = request.ActiveByDefault;
+        definition.Priority = request.Priority;
         definition.EffectsJson = request.Effects?.ToJson();
         definition.CustomCss = request.CustomCss;
         definition.CompiledCss = result.Css;

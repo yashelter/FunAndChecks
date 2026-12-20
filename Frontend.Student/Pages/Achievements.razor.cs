@@ -3,7 +3,6 @@ using Frontend.Shared.Api;
 using Frontend.Shared.Profiles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
-using MudBlazor;
 
 namespace Frontend.Student.Pages;
 
@@ -15,7 +14,6 @@ public partial class Achievements : IDisposable
 
     [Inject] private ProfileApi Api { get; set; } = default!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = default!;
-    [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
     private List<AchievementDefinitionDto> _items = [];
     private readonly HashSet<int> _expanded = [];
@@ -28,7 +26,6 @@ public partial class Achievements : IDisposable
     private int _total;
     private int _totalStudents;
     private int _version;
-    private int? _togglingId;
     private Guid? _currentUserId;
     private readonly CancellationTokenSource _life = new();
 
@@ -155,51 +152,6 @@ public partial class Achievements : IDisposable
     {
         var state = GetRecipientsState(achievementId);
         state.SelectedGroup = group;
-    }
-
-    private async Task ToggleActiveAsync(AchievementDefinitionDto item)
-    {
-        if (item.MyAwardId is not int awardId || _togglingId is not null) return;
-        _togglingId = item.Id;
-        var wasActive = item.IsActiveForMe;
-        try
-        {
-            var profile = await Api.SetActiveAwardAsync(wasActive ? null : awardId, _life.Token);
-            var activeAwardId = profile.ActiveAchievement?.AwardId;
-            for (int i = 0; i < _items.Count; i++)
-            {
-                var current = _items[i];
-                bool nowActive = current.MyAwardId.HasValue && current.MyAwardId == activeAwardId;
-                if (current.IsActiveForMe != nowActive)
-                    _items[i] = current with { IsActiveForMe = nowActive };
-            }
-
-            if (wasActive && activeAwardId == awardId)
-            {
-                Snackbar.Add(
-                    ProfileText.T(
-                        "Это достижение активно по умолчанию. Чтобы сменить оформление, сделайте активным другое.",
-                        "This achievement is active by default. Make another one active to change your look."),
-                    Severity.Info);
-            }
-            else if (activeAwardId == awardId)
-            {
-                Snackbar.Add(ProfileText.T("Достижение сделано активным", "Active achievement updated"), Severity.Success);
-            }
-            else
-            {
-                Snackbar.Add(ProfileText.T("Активное достижение снято", "Active achievement cleared"), Severity.Success);
-            }
-        }
-        catch (ApiException ex)
-        {
-            Snackbar.Add(ex.Message, Severity.Error);
-        }
-        catch (OperationCanceledException) when (_life.IsCancellationRequested) { }
-        finally
-        {
-            _togglingId = null;
-        }
     }
 
     private string FormatRarity(int count)

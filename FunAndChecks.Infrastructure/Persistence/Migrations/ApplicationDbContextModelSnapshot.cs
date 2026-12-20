@@ -99,9 +99,6 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<bool>("ActiveByDefault")
-                        .HasColumnType("boolean");
-
                     b.Property<string>("CompiledCss")
                         .HasMaxLength(64000)
                         .HasColumnType("character varying(64000)");
@@ -143,6 +140,9 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1906,9 +1906,6 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
-                    b.Property<int?>("ActiveAwardId")
-                        .HasColumnType("integer");
-
                     b.Property<string>("GitHubUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1921,8 +1918,6 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("UserId");
-
-                    b.HasIndex("ActiveAwardId");
 
                     b.ToTable("UserProfiles", (string)null);
                 });
@@ -3120,11 +3115,6 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("FunAndChecks.Domain.Entities.UserProfile", b =>
                 {
-                    b.HasOne("FunAndChecks.Domain.Entities.AchievementAward", null)
-                        .WithMany()
-                        .HasForeignKey("ActiveAwardId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("FunAndChecks.Infrastructure.Identity.ApplicationUser", null)
                         .WithOne()
                         .HasForeignKey("FunAndChecks.Domain.Entities.UserProfile", "UserId")

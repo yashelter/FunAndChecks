@@ -133,7 +133,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task OwnProfile_ValidatesLinksAndActiveAward_WithoutChangingAcademicIdentity()
+    public async Task OwnProfile_ValidatesLinks_WithoutChangingAcademicIdentity()
     {
         var seed = await SeedAsync();
         using var student = Client(seed.StudentToken);
@@ -146,7 +146,6 @@ public class ProfilesAchievementsFlowTests : IDisposable
         profile.GroupName.Should().Be("Hidden group");
         (await student.PutAsJsonAsync("/api/me/profile", request with { PortfolioUrl = "javascript:alert(1)" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await student.PutAsJsonAsync("/api/me/profile", request with { GitHubUrl = "https://github.com.evil.example/student" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(999))).StatusCode.Should().Be(HttpStatusCode.Conflict);
         using var scope = _factory.Services.CreateScope();
         var original = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Students.SingleAsync(s => s.Id == seed.StudentId);
         original.Color.Should().Be("#aabbcc");
@@ -220,8 +219,6 @@ public class ProfilesAchievementsFlowTests : IDisposable
         var award = await GrantAsync(admin, definition.Id, seed.StudentId);
         (await admin.PostAsJsonAsync($"/api/admin/achievements/{definition.Id}/awards", new GrantAchievementRequest(seed.StudentId)))
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(award.Id)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
         var wearing = (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!;
         wearing.Awards.Should().ContainSingle().Which.IsActive.Should().BeTrue();
         wearing.ActiveAchievement!.AchievementId.Should().Be(definition.Id);
@@ -236,7 +233,6 @@ public class ProfilesAchievementsFlowTests : IDisposable
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         (await db.AchievementAwards.CountAsync(a => a.UserId == seed.StudentId)).Should().Be(2);
-        (await db.UserProfiles.AllAsync(p => p.ActiveAwardId == null)).Should().BeTrue();
         (await db.AchievementAwards.AllAsync(a => a.RevokedAtUtc != null)).Should().BeTrue();
     }
 
@@ -263,39 +259,33 @@ public class ProfilesAchievementsFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task ActiveAward_IsOneOfOwn_AndDefaultTakesOverWhenNothingIsChosen()
+    public async Task HighestPriority_CannotBeOverriddenByStudent()
     {
         var seed = await SeedAsync();
         using var super = Client(seed.SuperToken);
         using var admin = Client(seed.AdminToken);
         using var student = Client(seed.StudentToken);
         var plain = await CreateAsync(super, "Plain");
-        var byDefault = (await (await super.PostAsJsonAsync("/api/admin/achievements",
-            new UpsertAchievementRequest("By default", "Description", ActiveByDefault: true))).Content.ReadFromJsonAsync<AchievementDto>())!;
-        byDefault.ActiveByDefault.Should().BeTrue();
-        var plainAward = await GrantAsync(admin, plain.Id, seed.StudentId);
-        await GrantAsync(admin, byDefault.Id, seed.StudentId);
-        var foreignAward = await GrantAsync(super, plain.Id, seed.AdminId);
-
-        async Task<int?> ActiveAsync() =>
-            (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!.ActiveAchievement?.AchievementId;
-
-        // Ничего не выбрано — активно достижение с пометкой «по умолчанию».
-        (await ActiveAsync()).Should().Be(byDefault.Id);
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(plainAward.Id))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await ActiveAsync()).Should().Be(plain.Id);
-        var profile = (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!;
-        profile.Awards.Where(a => a.IsActive).Select(a => a.Id).Should().Equal(plainAward.Id);
-        // Чужую награду выбрать нельзя, и выбор при этом не меняется.
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(foreignAward.Id))).StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await ActiveAsync()).Should().Be(plain.Id);
-        // «Снять» возвращает к достижению по умолчанию.
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(null))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await ActiveAsync()).Should().Be(byDefault.Id);
+        var higher = (await (await super.PostAsJsonAsync("/api/admin/achievements",
+            new UpsertAchievementRequest("Higher", "Description", Priority: 1,
+                Effects: new AchievementEffects(Name: new NameEffect(Color: "#ff8800"))))).Content.ReadFromJsonAsync<AchievementDto>())!;
+        higher.Priority.Should().Be(1);
+        AchievementAwardDto plainAward = await GrantAsync(admin, plain.Id, seed.StudentId);
+        (await GrantAsync(admin, higher.Id, seed.StudentId)).IsActive.Should().BeTrue();
+        using HttpResponseMessage overrideAttempt = await student.PutAsJsonAsync("/api/me/profile/active-award", new { awardId = plainAward.Id });
+        overrideAttempt.IsSuccessStatusCode.Should().BeFalse();
+        using IServiceScope scope = _factory.Services.CreateScope();
+        ITokenService tokens = scope.ServiceProvider.GetRequiredService<ITokenService>();
+        using HttpClient reopened = Client(await tokens.CreateTokenAsync(seed.StudentId));
+        string css = await reopened.GetStringAsync("/api/achievements/effects.css");
+        css.Should().Contain($".fc-fx-name[data-fx=\"{higher.Id}\"]");
+        UserProfileDto? profile = await reopened.GetFromJsonAsync<UserProfileDto>("/api/me/profile");
+        profile!.ActiveAchievement!.AchievementId.Should().Be(higher.Id);
+        profile.Awards.Where(a => a.IsActive).Select(a => a.AchievementId).Should().Equal(higher.Id);
 
         // Аватара нет, но активное достижение есть — пользователь попадает в «вид для списков».
         var looks = (await admin.GetFromJsonAsync<Dictionary<Guid, UserLookDto>>($"/api/profiles/looks?ids={seed.StudentId}&ids={seed.OtherAdminId}"))!;
-        looks.Should().ContainKey(seed.StudentId).WhoseValue.Should().Be(new UserLookDto(null, byDefault.Id));
+        looks.Should().ContainKey(seed.StudentId).WhoseValue.Should().Be(new UserLookDto(null, higher.Id));
         looks.Should().NotContainKey(seed.OtherAdminId);
     }
 
@@ -508,7 +498,6 @@ public class ProfilesAchievementsFlowTests : IDisposable
         definition.Image!.Width.Should().Be(512);
         var award = await GrantAsync(admin, definition.Id, seed.StudentId);
         await student.PutAsJsonAsync("/api/me/profile", new UpdateProfileRequest("Bio", null, null));
-        await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(award.Id));
         var avatarSession = _factory.Media.AddSession(seed.StudentId);
         var avatar = (await (await student.PostAsJsonAsync("/api/me/avatar", new UpdateAvatarRequest(avatarSession, Crop)))
             .Content.ReadFromJsonAsync<MediaAssetDto>())!;
@@ -552,7 +541,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task ActiveBadge_InResultsAndQueue_FollowsChoiceRevokeAndRename()
+    public async Task TopThreeBadges_InResultsAndQueue_FollowPriorityGrantOrderRevokeAndRename()
     {
         var seed = await SeedAsync();
         var (subjectId, _, queueId) = await SeedSubjectsAsync(seed.StudentId);
@@ -561,36 +550,36 @@ public class ProfilesAchievementsFlowTests : IDisposable
         using var student = Client(seed.StudentToken);
         var first = await CreateAsync(super, "Первая");
         var second = await CreateAsync(super, "Вторая");
-        var firstAward = await GrantAsync(admin, first.Id, seed.StudentId);
-        var secondAward = await GrantAsync(admin, second.Id, seed.StudentId);
+        await GrantAsync(admin, first.Id, seed.StudentId);
+        AchievementAwardDto secondAward = await GrantAsync(admin, second.Id, seed.StudentId);
+        AchievementDto third = await CreateAsync(super, "Третья");
+        AchievementDto fourth = await CreateAsync(super, "Четвёртая");
+        await GrantAsync(admin, third.Id, seed.StudentId);
+        await GrantAsync(admin, fourth.Id, seed.StudentId);
 
-        async Task<string?> BadgeInResults()
+        async Task<IReadOnlyList<string>> BadgeNamesAsync(CancellationToken ct = default)
         {
-            var results = await super.GetFromJsonAsync<SubjectResultsDto>($"/api/results/subjects/{subjectId}");
-            return results!.UserResults.Single(r => r.StudentId == seed.StudentId).ActiveAchievement?.Name;
+            SubjectResultsDto? results = await super.GetFromJsonAsync<SubjectResultsDto>($"/api/results/subjects/{subjectId}", ct);
+            return results!.UserResults.Single(r => r.StudentId == seed.StudentId).Badges!.Select(a => a.Name).ToList();
         }
 
-        // Первый запрос заполняет кэш таблицы: дальше каждое изменение обязано его сбросить.
-        (await BadgeInResults()).Should().BeNull();
-
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(secondAward.Id)))
+        (await BadgeNamesAsync()).Should().Equal(first.Name, second.Name, third.Name);
+        (await student.GetFromJsonAsync<UserProfileDto>("/api/me/profile"))!.ActiveAchievement!.AchievementId.Should().Be(first.Id);
+        (await super.PutAsJsonAsync($"/api/admin/achievements/{second.Id}", new UpsertAchievementRequest(second.Name, "Description", Priority: 1)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        (await BadgeInResults()).Should().Be("Вторая");
-        using (var scope = _factory.Services.CreateScope())
+        (await BadgeNamesAsync()).Should().Equal(second.Name, first.Name, third.Name);
+        using (IServiceScope scope = _factory.Services.CreateScope())
         {
-            var queue = await scope.ServiceProvider.GetRequiredService<IQueueService>().GetDetailsAsync(queueId, seed.SuperId);
-            queue.Participants.Single(p => p.StudentId == seed.StudentId).ActiveAchievement
-                .Should().Be(new ActiveAchievementDto(secondAward.Id, second.Id, "Вторая", null));
+            QueueDetailsDto queue = await scope.ServiceProvider.GetRequiredService<IQueueService>().GetDetailsAsync(queueId, seed.SuperId);
+            queue.Participants.Single(p => p.StudentId == seed.StudentId).Badges!.Select(a => a.Name)
+                .Should().Equal(second.Name, first.Name, third.Name);
         }
 
         (await admin.PostAsync($"/api/admin/achievement-awards/{secondAward.Id}/revoke", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await BadgeInResults()).Should().BeNull();
-
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(firstAward.Id)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await BadgeNamesAsync()).Should().Equal(first.Name, third.Name, fourth.Name);
         (await super.PutAsJsonAsync($"/api/admin/achievements/{first.Id}", new UpsertAchievementRequest("Новая", "Description")))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        (await BadgeInResults()).Should().Be("Новая");
+        (await BadgeNamesAsync()).Should().Equal("Новая", third.Name, fourth.Name);
 
         // Публичная страница /results: таблица, диалог значка и оформление доступны без входа, список достижений — нет.
         using var anonymous = _factory.CreateClient();
@@ -600,7 +589,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task ChoosingActiveAward_DropsCachedResults_OnlyForOwnSubjects_AndProfileTextDoesNot()
+    public async Task RevokingAward_DropsCachedResults_OnlyForOwnSubjects_AndProfileTextDoesNot()
     {
         var seed = await SeedAsync();
         var (subjectId, otherSubjectId, _) = await SeedSubjectsAsync(seed.StudentId);
@@ -616,8 +605,8 @@ public class ProfilesAchievementsFlowTests : IDisposable
             .StatusCode.Should().Be(HttpStatusCode.OK);
         cache.GetResults(subjectId).Should().NotBeNull("the profile text is not shown in the table");
 
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(award.Id)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await admin.PostAsync($"/api/admin/achievement-awards/{award.Id}/revoke", null))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
         cache.GetResults(subjectId).Should().BeNull();
         cache.GetResults(otherSubjectId).Should().NotBeNull("the student's group does not study this subject");
     }
@@ -698,7 +687,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
 
         var effects = new AchievementEffects { Name = new NameEffect { Color = "#66e4c1", Bold = true } };
         var a = await (await super.PostAsJsonAsync("/api/admin/achievements",
-            new UpsertAchievementRequest("Alpha FX", "With effects", ActiveByDefault: true, Effects: effects)))
+            new UpsertAchievementRequest("Alpha FX", "With effects", Priority: 1, Effects: effects)))
             .Content.ReadFromJsonAsync<AchievementDto>();
         var b = await (await super.PostAsJsonAsync("/api/admin/achievements",
             new UpsertAchievementRequest("Beta Popular", "Popular award")))
@@ -736,15 +725,11 @@ public class ProfilesAchievementsFlowTests : IDisposable
         popularC.MyAwardId.Should().BeNull();
         popularC.IsActiveForMe.Should().BeFalse();
 
-        // Switching active achievement updates IsActiveForMe and rare/mine sorts return expected order.
-        (await student.PutAsJsonAsync("/api/me/profile/active-award", new SetActiveAwardRequest(awardB.Id)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
-
         var rare = await student.GetFromJsonAsync<AchievementPageDto>("/api/achievements?sort=rare&previewCount=5");
         rare!.Items.Select(x => x.Id).Should().Equal(c.Id, a.Id, b.Id);
-        rare.Items.Single(x => x.Id == b.Id).IsActiveForMe.Should().BeTrue();
+        rare.Items.Single(x => x.Id == b.Id).IsActiveForMe.Should().BeFalse();
         rare.Items.Single(x => x.Id == b.Id).PreviewRecipients.Should().HaveCount(2);
-        rare.Items.Single(x => x.Id == a.Id).IsActiveForMe.Should().BeFalse();
+        rare.Items.Single(x => x.Id == a.Id).IsActiveForMe.Should().BeTrue();
 
         var mine = await student.GetFromJsonAsync<AchievementPageDto>("/api/achievements?sort=mine");
         mine!.Items.Select(x => x.Id).Should().Equal(b.Id, a.Id, c.Id);

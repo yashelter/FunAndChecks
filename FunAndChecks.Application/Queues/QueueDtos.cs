@@ -52,9 +52,12 @@ public record QueueParticipantDto(
     Guid? CheckingByAdminId = null,
     int EntryId = 0,
     int Round = 1,
-    ActiveAchievementDto? ActiveAchievement = null,
+    IReadOnlyList<ActiveAchievementDto>? Badges = null,
     int? LateMinutes = null,
-    bool LateExcused = false);
+    bool LateExcused = false)
+{
+    public ActiveAchievementDto? ActiveAchievement => Badges?.FirstOrDefault();
+}
 
 public record QueueDetailsDto(
     int EventId,

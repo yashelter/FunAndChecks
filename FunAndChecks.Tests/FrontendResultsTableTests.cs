@@ -35,6 +35,7 @@ public class FrontendResultsTableTests
     {
         var found = ResultsRowLocator.Apply(Rows, new ResultsViewState(Search: "  АБРАМ "));
 
+        found.Select(r => r.Rank).Should().Equal(1, 2);
         found.Select(r => r.FullName).Should().Equal("Абрамова Анна Олеговна", "абрамов Глеб");
     }
 
@@ -43,8 +44,30 @@ public class FrontendResultsTableTests
     {
         var found = ResultsRowLocator.Apply(Rows, new ResultsViewState(Search: "бор", Group: "М-1"));
 
+        found.Should().ContainSingle().Which.Rank.Should().Be(1);
         found.Should().ContainSingle().Which.FullName.Should().Be("Борисов Борис Борисович");
         ResultsRowLocator.Apply(Rows, new ResultsViewState(Search: "бор", Group: "М-2")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Apply_FilterRanksTiesBeforeSorting_AndLeavesOriginalRanksIntact()
+    {
+        const string GROUP = "М-1";
+        List<StudentResultRowDto> rows =
+        [
+            Row("А", GROUP, 10, 4),
+            Row("Б", GROUP, 20, 2),
+            Row("В", GROUP, 20, 2),
+            Row("Г", "М-2", 30, 1),
+        ];
+        ResultsViewState state = new(Group: GROUP, SortKey: ResultsViewState.SortName);
+
+        List<StudentResultRowDto> filtered = ResultsRowLocator.Apply(rows, state);
+
+        filtered.Select(r => r.Rank).Should().Equal(3, 1, 1);
+        ResultsRowLocator.Apply(rows, state with { SortKey = ResultsViewState.SortRank })
+            .Select(r => r.Rank).Should().Equal(1, 1, 3);
+        ResultsRowLocator.Apply(rows, state.WithoutFilter()).Select(r => r.Rank).Should().Equal(4, 2, 2, 1);
     }
 
     [Fact]

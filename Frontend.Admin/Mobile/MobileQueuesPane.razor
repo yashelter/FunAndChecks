@@ -117,7 +117,7 @@
                         <div class="fc-m-qperson-main">
                             <div class="fc-m-qperson-name">
                                 <UserChip UserId="p.StudentId" Name="@($"{p.LastName} {p.FirstName}")" NameClass="fc-student-name" NameStyle="@QueueStyles.NameStyle(p.StudentColor)" Compact="true" />
-                                <Frontend.Shared.Profiles.ActiveAchievementBadge Achievement="p.ActiveAchievement" />
+                                <Frontend.Shared.Profiles.AchievementBadges Badges="p.Badges" />
                             </div>
                             <div class="fc-m-qperson-sub">
                                 <span>@p.GroupName · @p.JoinedAt.ToLocalTime().ToString("t")</span>

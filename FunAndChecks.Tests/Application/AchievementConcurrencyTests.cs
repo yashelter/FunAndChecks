@@ -43,38 +43,6 @@ public class AchievementConcurrencyTests : IDisposable
         (await verify.AchievementAwards.CountAsync(a => a.RevokedAtUtc == null)).Should().Be(1);
     }
 
-    [Fact]
-    public async Task ConcurrentChoiceAndRevoke_CannotLeaveARevokedAwardActive()
-    {
-        var seed = await SeedAsync();
-        int awardId;
-        await using (var setup = Context())
-            awardId = (await Service(setup).GrantAsync(seed.AdminId, seed.AchievementId, new GrantAchievementRequest(seed.StudentId))).Id;
-        using var barrier = new Barrier(2);
-        var pin = Concurrent(async db =>
-        {
-            barrier.SignalAndWait(TimeSpan.FromSeconds(10));
-            try
-            {
-                await new ProfileService(db, _identity, _media, new UpdateProfileRequestValidator(),
-                    new FunAndChecks.Application.Admins.AdminPermissionService(db, _identity))
-                    .SetActiveAwardAsync(seed.StudentId, awardId);
-            }
-            catch (ConflictException ex) { ex.Code.Should().Be("profile.active_award_invalid"); }
-            return true;
-        });
-        var revoke = Concurrent(async db =>
-        {
-            barrier.SignalAndWait(TimeSpan.FromSeconds(10));
-            await Service(db).RevokeAsync(seed.AdminId, awardId);
-            return true;
-        });
-        await Task.WhenAll(pin, revoke);
-        await using var verify = Context();
-        (await verify.AchievementAwards.SingleAsync()).RevokedAtUtc.Should().NotBeNull();
-        (await verify.UserProfiles.AllAsync(p => p.ActiveAwardId == null)).Should().BeTrue();
-    }
-
     private Task<T> Concurrent<T>(Func<ApplicationDbContext, Task<T>> action) => Task.Factory.StartNew(async () =>
     {
         await using var context = Context();

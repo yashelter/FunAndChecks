@@ -45,7 +45,8 @@ public partial class AchievementEditor : IAsyncDisposable
     private string? _loadError, _error, _slotEditing;
     [Inject] private Frontend.Shared.Services.AdminPermissionReader PermissionReader { get; set; } = null!;
 
-    private bool _loading = true, _canManageCatalog, _activeByDefault, _dirty, _busy, _previewing;
+    private int _priority;
+    private bool _loading = true, _canManageCatalog, _dirty, _busy, _previewing;
     private int? _loadedId;
     private bool _loadedOnce;
     private int _previewVersion;
@@ -70,7 +71,7 @@ public partial class AchievementEditor : IAsyncDisposable
     private static bool IsVideo(MediaDto media) => media.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
     private string GuideUrl => "/admin/achievements/guide?returnUrl=" + Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri));
 
-    private AchievementDraft CurrentDraft() => new(_name, _description, _activeByDefault, _effects,
+    private AchievementDraft CurrentDraft() => new(_name, _description, _priority, _effects,
         string.IsNullOrWhiteSpace(_css) ? null : _css);
 
     private async Task CopyJsonAsync()
@@ -104,7 +105,10 @@ public partial class AchievementEditor : IAsyncDisposable
     {
         if (draft.Name is { } name) _name = name.Length > 100 ? name[..100] : name;
         if (draft.Description is { } description) _description = description;
-        if (draft.ActiveByDefault is { } byDefault) _activeByDefault = byDefault;
+        if (draft.Priority is int priority)
+        {
+            _priority = priority;
+        }
         if (draft.Effects is { } effects) _effects = Normalize(effects);
         if (draft.CustomCss is { } css) _css = css;
     }
@@ -130,14 +134,14 @@ public partial class AchievementEditor : IAsyncDisposable
                 var edit = await Api.AchievementForEditAsync(id, _life.Token);
                 _name = edit.Achievement.Name;
                 _description = edit.Achievement.Description;
-                _activeByDefault = edit.Achievement.ActiveByDefault;
+                _priority = edit.Achievement.Priority;
                 _css = edit.Achievement.CustomCss ?? "";
                 _effects = Normalize(edit.Achievement.Effects);
                 _media = edit.Media;
             }
             else
             {
-                _name = _description = _css = ""; _activeByDefault = false; _effects = new(); _media = [];
+                _name = _description = _css = ""; _priority = 0; _effects = new(); _media = [];
             }
             // Предпросмотр на своём аватаре и имени нагляднее, чем на заглушке; без них тоже работает.
             try { var mine = await Api.MineAsync(_life.Token); _myAvatar = mine.Avatar; _myName = mine.FullName; }
@@ -198,7 +202,7 @@ public partial class AchievementEditor : IAsyncDisposable
         _busy = true; _error = null;
         try
         {
-            SaveAchievementRequest request = new(_name.Trim(), _description.Trim(), null, null, false, _activeByDefault,
+            SaveAchievementRequest request = new(_name.Trim(), _description.Trim(), null, null, false, _priority,
                 _effects, _css, Id is null ? _draftId : null,
                 Id is null ? _media.ToDictionary(pair => pair.Key, pair => pair.Value.Id) : null);
             if (Id is int id)

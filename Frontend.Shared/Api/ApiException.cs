@@ -43,7 +43,6 @@ public static class HttpResponseExtensions
             ["resource.not_found"] = ("Error_NotFound", []),
             ["backup.not_found"] = ("Maintenance_BackupNotFound", []),
             ["profile.not_found"] = ("ProfileError_ProfileNotFound", []),
-            ["profile.active_award_invalid"] = ("ProfileError_ActiveAwardInvalid", []),
             ["validation.profile_url_invalid"] = ("ProfileError_UrlInvalid", []),
             ["achievement.archived"] = ("ProfileError_Archived", []),
             ["achievement.already_awarded"] = ("ProfileError_AlreadyAwarded", []),

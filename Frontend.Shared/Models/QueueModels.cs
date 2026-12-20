@@ -49,7 +49,7 @@ public record QueueParticipantDto(
     Guid? CheckingByAdminId = null,
     int EntryId = 0,
     int Round = 1,
-    ActiveAchievementDto? ActiveAchievement = null,
+    List<ActiveAchievementDto>? Badges = null,
     int? LateMinutes = null,
     bool LateExcused = false)
 {

@@ -17,8 +17,6 @@ public class UserProfileConfiguration : IEntityTypeConfiguration<UserProfile>
         builder.Property(p => p.PortfolioUrl).HasMaxLength(500);
         builder.HasOne<ApplicationUser>().WithOne().HasForeignKey<UserProfile>(p => p.UserId)
             .OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<AchievementAward>().WithMany().HasForeignKey(p => p.ActiveAwardId)
-            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 
