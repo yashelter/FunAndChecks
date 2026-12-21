@@ -25,7 +25,7 @@ public class ProfileService(IApplicationDbContext db, IIdentityService identity,
         var avatars = await db.ProfileMediaAssets.AsNoTracking()
             .Where(a => a.UserProfileId.HasValue && allowed.Contains(a.UserProfileId.Value))
             .Select(a => new { UserId = a.UserProfileId!.Value, Media = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height,
-                a.DurationSeconds, a.IsAnimated, a.PosterData.Length > 0) })
+                a.DurationSeconds, a.IsAnimated, a.IsAnimated && a.PosterData.Length > 0) })
             .ToDictionaryAsync(a => a.UserId, a => a.Media, ct);
         IReadOnlyDictionary<Guid, IReadOnlyList<ActiveAchievementDto>> active = await GetActiveAchievementsAsync(allowed, ct);
         return allowed.Where(id => avatars.ContainsKey(id) || active.ContainsKey(id))
@@ -70,7 +70,7 @@ public class ProfileService(IApplicationDbContext db, IIdentityService identity,
             .Where(a => a.Slot == FunAndChecks.Domain.Enums.AchievementMediaSlot.Badge && a.AchievementDefinitionId.HasValue &&
                 achievementIds.Contains(a.AchievementDefinitionId.Value))
             .Select(a => new { AchievementId = a.AchievementDefinitionId!.Value,
-                Image = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.PosterData.Length > 0) })
+                Image = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.IsAnimated && a.PosterData.Length > 0) })
             .ToDictionaryAsync(a => a.AchievementId, a => a.Image, ct);
 
     public async Task<ProfileStatsDto> GetStatsAsync(Guid viewerId, Guid userId, CancellationToken ct = default)
@@ -223,10 +223,10 @@ public class ProfileService(IApplicationDbContext db, IIdentityService identity,
     private static string? CleanUrl(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     internal static IQueryable<MediaAssetDto> MediaMetadata(IQueryable<ProfileMediaAsset> assets) => assets.AsNoTracking()
-        .Select(a => new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.PosterData.Length > 0));
+        .Select(a => new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.IsAnimated && a.PosterData.Length > 0));
 
     internal static MediaAssetDto Metadata(Guid id, ProcessedProfileMedia media) =>
-        new(id, media.ContentType, media.Width, media.Height, media.DurationSeconds, media.IsAnimated, media.PosterData.Length > 0);
+        new(id, media.ContentType, media.Width, media.Height, media.DurationSeconds, media.IsAnimated, media.IsAnimated && media.PosterData.Length > 0);
 
     internal static ProfileMediaAsset FromProcessed(Guid id, ProcessedProfileMedia media) => new()
     {

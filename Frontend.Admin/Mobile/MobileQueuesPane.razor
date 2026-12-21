@@ -7,6 +7,8 @@
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject ConfirmService Confirm
 @inject IJSRuntime JS
 @inject IStringLocalizer<AppStrings> Loc
 
@@ -18,12 +20,16 @@
                 <button type="button" class="@(!_archiveTab ? "active" : "")" @onclick="() => SwitchScopeAsync(false)">@Loc["Queues_TabCurrent"]</button>
                 <button type="button" class="@(_archiveTab ? "active" : "")" @onclick="() => SwitchScopeAsync(true)">@Loc["Queues_TabArchive"]</button>
             </div>
-            <button type="button" class="fc-m-icon-btn" @onclick="LoadEventsAsync" disabled="@_loadingEvents" aria-label="@Loc["Queues_Refresh"]">
+            <button type="button" class="fc-m-icon-btn fc-m-create-queue" @onclick="CreateQueueAsync" disabled="@_loadingEvents"
+                    title="@Loc["Management_CreateQueue"]" aria-label="@Loc["Management_CreateQueue"]">
+                <MudIcon Icon="@Icons.Material.Outlined.Add" Size="Size.Small" />
+            </button>
+            <button type="button" class="fc-m-icon-btn" @onclick="RefreshAsync" disabled="@(_loadingEvents || _refreshing)" aria-busy="@(_refreshing ? "true" : "false")" aria-label="@Loc["Queues_Refresh"]">
                 <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />
             </button>
         </div>
 
-        @if (_loadingEvents)
+        @if (_loadingEvents && !_refreshing)
         {
             <div class="fc-core-empty"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /></div>
         }
@@ -65,7 +71,7 @@
                     <strong>@_details.EventName</strong>
                     <small>@_details.SubjectName · @(_hub?.State == HubConnectionState.Connected ? Loc["QueueDetails_Live"] : Loc["QueueDetails_Offline"])</small>
                 </div>
-                <button type="button" class="fc-m-icon-btn" @onclick="LoadDetailsAsync" disabled="@_loadingDetails" aria-label="@Loc["Queues_Refresh"]">
+                <button type="button" class="fc-m-icon-btn" @onclick="RefreshAsync" disabled="@(_loadingDetails || _refreshing)" aria-busy="@(_refreshing ? "true" : "false")" aria-label="@Loc["Queues_Refresh"]">
                     <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />
                 </button>
             </div>
@@ -97,7 +103,14 @@
             else
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Outlined.SkipNext"
-                           Disabled="@(NextWaiting() is null)" OnClick="TakeNextAsync">@Loc["QueueDetails_TakeNext"]</MudButton>
+                           Disabled="@(_archiving || NextWaiting() is null)" OnClick="TakeNextAsync">@Loc["QueueDetails_TakeNext"]</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small" FullWidth="true"
+                           StartIcon="@Icons.Material.Outlined.Inventory2" Disabled="@(_archiving || HasChecking)"
+                           OnClick="@(() => ArchiveAsync(_life.Token))">@Loc["QueueArchive_Action"]</MudButton>
+                @if (HasChecking)
+                {
+                    <small class="fc-muted">@Loc["QueueArchive_CheckingHint"]</small>
+                }
             }
         </div>
 
@@ -123,7 +136,20 @@
                                 <span>@p.GroupName · @p.JoinedAt.ToLocalTime().ToString("t")</span>
                                 <span class="fc-m-chip @StatusChipClass(p.Status)">@QueueStyles.StatusText(p.Status, p.CheckingByAdminName, Loc)</span>
                                 @if (p.IsRejoin && !past) { <span class="fc-m-chip warn">@Loc["Queue_RejoinBadge"]</span> }
-                                @if (p.LateMinutes is int late && !past && !p.LateExcused) { <span class="fc-m-chip warn">+@late @CommunityText.T("мин", "m")</span> }
+                                @if (p.LateMinutes is int late && !past)
+                                {
+                                    <span class="fc-m-chip @(p.LateExcused ? "ok" : "warn")">
+                                        @Loc[p.LateExcused ? "QueueDetails_LateExcusedBadge" : "Queue_LateBadge", late]
+                                    </span>
+                                    @if (!readOnly)
+                                    {
+                                        <button type="button" class="fc-m-pill-btn" disabled="@(_archiving || _changingLate.Contains(p.EntryId))"
+                                                title="@Loc[p.LateExcused ? "QueueDetails_LateRestoreHint" : "QueueDetails_LateExcuseHint"]"
+                                                @onclick="() => SetLateExcusedAsync(p, _life.Token)">
+                                            @Loc[p.LateExcused ? "QueueDetails_LateRestore" : "QueueDetails_LateExcuse"]
+                                        </button>
+                                    }
+                                }
                             </div>
                         </div>
                         <div class="fc-m-qperson-pts"><strong>@p.TotalPoints</strong><small>@Loc["Common_PointsAbbr"]</small></div>
@@ -153,8 +179,13 @@
     private Guid _currentAdminId;
     private bool _loadingEvents = true;
     private bool _loadingDetails;
+    private bool _refreshing;
+    private const int REFRESH_FEEDBACK_MS = 600;
     private bool _archiveTab;
     private bool _unarchiving;
+    private bool _archiving;
+    private readonly HashSet<int> _changingLate = [];
+    private bool HasChecking => _participants.Any(p => p.Status == QueueEntryStatus.Checking);
     private CancellationTokenSource? _reloadDebounce;
     private readonly CancellationTokenSource _life = new();
 
@@ -218,6 +249,32 @@
             await LoadDetailsAsync();
     }
 
+    private async Task CreateQueueAsync()
+    {
+        IDialogReference dialog = await Dialogs.ShowAsync<Frontend.Admin.Dialogs.CreateQueueDialog>(
+            Loc["Management_CreateQueue"],
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+        if (await dialog.Result is { Canceled: false } && !_life.IsCancellationRequested)
+        {
+            _archiveTab = false;
+            await LoadEventsAsync();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _refreshing = true;
+        try
+        {
+            Task reload = State.ActiveQueueEventId is null ? LoadEventsAsync() : LoadDetailsAsync();
+            await Task.WhenAll(reload, Task.Delay(REFRESH_FEEDBACK_MS, _life.Token));
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
     private async Task SwitchScopeAsync(bool archive)
     {
         if (_archiveTab == archive) return;
@@ -231,6 +288,68 @@
         try { _events = _archiveTab ? await Queues.GetArchiveAsync() : await Queues.GetActiveAsync(); }
         catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { _loadingEvents = false; }
+    }
+
+    private async Task ArchiveAsync(CancellationToken cancellationToken)
+    {
+        if (_details is not { IsArchived: false } queue || _archiving || HasChecking)
+        {
+            return;
+        }
+
+        int waiting = _participants.Count(p => p.Status == QueueEntryStatus.Waiting);
+        string message = waiting > 0 ? Loc["QueueArchive_ConfirmWaiting", waiting] : Loc["QueueArchive_ConfirmText"];
+        if (!await Confirm.ConfirmAsync(Loc["QueueArchive_ConfirmTitle"], message, Loc["QueueArchive_Action"])
+            || cancellationToken.IsCancellationRequested || State.ActiveQueueEventId != queue.EventId)
+        {
+            return;
+        }
+
+        _archiving = true;
+        try
+        {
+            await Queues.ArchiveAsync(queue.EventId, cancellationToken);
+            Snackbar.Add(Loc["QueueArchive_Done"], Severity.Success);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _archiving = false;
+        }
+
+        if (!cancellationToken.IsCancellationRequested && State.ActiveQueueEventId == queue.EventId)
+        {
+            await LoadDetailsAsync(cancellationToken);
+        }
+    }
+
+    private async Task SetLateExcusedAsync(QueueParticipantDto participant, CancellationToken cancellationToken)
+    {
+        if (_details is not { IsArchived: false } queue || !participant.CanManage || IsPastRound(participant)
+            || !_changingLate.Add(participant.EntryId))
+        {
+            return;
+        }
+
+        try
+        {
+            await Queues.SetLateExcusedAsync(queue.EventId, participant.EntryId, !participant.LateExcused, cancellationToken);
+            if (!cancellationToken.IsCancellationRequested && State.ActiveQueueEventId == queue.EventId)
+            {
+                await LoadDetailsAsync(cancellationToken);
+            }
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _changingLate.Remove(participant.EntryId);
+        }
     }
 
     private async Task UnarchiveDetailsAsync()
@@ -273,13 +392,18 @@
         await ConnectHubAsync(eventId);
     }
 
-    private async Task LoadDetailsAsync()
+    private async Task LoadDetailsAsync(CancellationToken cancellationToken = default)
     {
         if (State.ActiveQueueEventId is not int eventId) return;
         _loadingDetails = true;
         try
         {
-            _details = await Queues.GetDetailsAsync(eventId);
+            QueueDetailsDto details = await Queues.GetDetailsAsync(eventId, cancellationToken);
+            if (State.ActiveQueueEventId != eventId || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            _details = details;
             _participants = _details.Participants;
             State.SelectQueueEvent(_details.EventId, _details.EventName);
             State.SyncFromQueue(_details.EventId, _details.IsArchived, _participants, _currentAdminId);

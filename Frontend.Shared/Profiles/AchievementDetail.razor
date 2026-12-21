@@ -10,7 +10,7 @@
         @if (_loading) { <div class="fc-loading"><MudProgressCircular Indeterminate="true" /></div> }
         else if (_achievement is not null)
         {
-            <div class="fc-profile-detail-image"><ProfileMedia Media="_achievement.Image" Alt="@_achievement.Name" Class="fc-profile-detail-media" /></div>
+            <div class="fc-profile-detail-image"><ProfileMedia Media="_achievement.Image" Public="true" Alt="@_achievement.Name" Class="fc-profile-detail-media" /></div>
             <p class="fc-profile-bio">@_achievement.Description</p>
             @if (_achievement.IsArchived) { <span class="fc-profile-status">@ProfileText.T("В архиве", "Archived")</span> }
             @if (Award is not null)

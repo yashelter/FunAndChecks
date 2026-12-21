@@ -71,6 +71,7 @@ else
                         aria-expanded="@isExpanded"
                         @onclick="() => ToggleRowAsync(item.Id)">
                     <ProfileMedia Media="item.Image"
+                                  Public="true"
                                   Alt="@item.Name"
                                   Class="@(item.HasEffects ? "fc-ach-badge fc-ach-badge-fx" : "fc-ach-badge")" />
                     <span class="fc-ach-main">

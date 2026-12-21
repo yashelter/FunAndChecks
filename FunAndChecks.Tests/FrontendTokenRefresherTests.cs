@@ -102,6 +102,30 @@ public class FrontendTokenRefresherTests
         (await store.GetRefreshTokenAsync()).Should().Be("second");
     }
 
+    [Fact]
+    public async Task AuthHeaderHandler_PublicAchievementMedia_OmitsAuthorizationHeader()
+    {
+        var storage = new StorageJsRuntime();
+        storage.Local["access_token"] = "signed-in-token";
+        var tokenStore = new TokenStore(storage);
+        var refreshFactory = Substitute.For<IHttpClientFactory>();
+        string? seenAuthorization = "not-called";
+        var handler = new AuthHeaderHandler(tokenStore, new TokenRefresher(refreshFactory, tokenStore))
+        {
+            InnerHandler = new DelegateHandler(req =>
+            {
+                seenAuthorization = req.Headers.Authorization?.ToString();
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            })
+        };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") };
+
+        var response = await client.GetAsync($"api/achievements/media/{Guid.NewGuid()}?poster=False");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        seenAuthorization.Should().BeNull();
+    }
+
     private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

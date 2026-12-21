@@ -1,16 +1,24 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 namespace Frontend.Shared.Profiles;
 
-/// <summary>Shares visible media only. Two transfers at a time; a blob lives while a view holds it.</summary>
+/// <summary>
+/// Кеш медиа профиля и достижений: одновременно не более двух загрузок; незавершённая загрузка отменяется, когда
+/// уходит с экрана, а уже загруженные blob-адреса удерживаются в ограниченном LRU-кеше до смены аккаунта.
+/// </summary>
 public sealed class ProfileMediaCache : IAsyncDisposable
 {
+    public const int DefaultMaxIdleEntries = 64;
+
     private readonly ProfileApi _api;
     private readonly IJSRuntime _js;
     private readonly AuthenticationStateProvider _authentication;
-    private readonly Dictionary<(Guid, bool), Entry> _entries = [];
+    private readonly int _maxIdleEntries;
+    private readonly Dictionary<(Guid Id, bool Poster), Entry> _entries = [];
+    private readonly LinkedList<Entry> _idle = new();
     private readonly SemaphoreSlim _transfers = new(2, 2);
     private CancellationTokenSource _accountLifetime = new();
     private IJSObjectReference? _module;
@@ -19,32 +27,77 @@ public sealed class ProfileMediaCache : IAsyncDisposable
     private bool _initialized;
     private bool _disposed;
     private int _stateVersion;
+
+    [ActivatorUtilitiesConstructor]
     public ProfileMediaCache(ProfileApi api, IJSRuntime js, AuthenticationStateProvider authentication)
+        : this(api, js, authentication, DefaultMaxIdleEntries)
     {
-        _api = api; _js = js; _authentication = authentication;
+    }
+
+    public ProfileMediaCache(ProfileApi api, IJSRuntime js, AuthenticationStateProvider authentication, int maxIdleEntries)
+    {
+        _api = api;
+        _js = js;
+        _authentication = authentication;
+        _maxIdleEntries = Math.Max(0, maxIdleEntries);
         authentication.AuthenticationStateChanged += AccountChanged;
     }
+
+    public Task<MediaBlobLease> AcquireAsync(MediaDto media, bool poster, CancellationToken cancellationToken = default) =>
+        AcquireAsync(media, poster, publicMedia: false, cancellationToken);
+
+    /// <param name="publicMedia">
+    /// true для медиа достижений (<c>api/achievements/media/{id}</c>, анонимный доступ и иммутабельный HTTP-кеш);
+    /// false для приватных аватаров (<c>api/media/{id}</c>).
+    /// </param>
     /// <param name="cancellationToken">
-    /// Отмена со стороны потребителя (ушёл с экрана, уничтожен). Общая загрузка прерывается, только когда
+    /// Отмена со стороны потребителя (ушёл с экрана, уничтожен). Общая незавершённая загрузка прерывается, только когда
     /// её больше никто не ждёт: иначе быстрая прокрутка оставляла бы впереди очередь ненужных скачиваний.
     /// </param>
-    public async Task<MediaBlobLease> AcquireAsync(MediaDto media, bool poster, CancellationToken cancellationToken = default)
+    public async Task<MediaBlobLease> AcquireAsync(MediaDto media, bool poster, bool publicMedia, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_initialized) { _initialized = true; _account = (await _authentication.GetAuthenticationStateAsync()).User.FindFirst(ClaimTypes.NameIdentifier)?.Value; }
+        if (!_initialized)
+        {
+            _initialized = true;
+            _account = (await _authentication.GetAuthenticationStateAsync()).User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        }
+
         var key = (media.Id, poster);
         if (!_entries.TryGetValue(key, out var entry))
         {
-            entry = new Entry { Cancellation = CancellationTokenSource.CreateLinkedTokenSource(_accountLifetime.Token) };
+            entry = new Entry(key)
+            {
+                Cancellation = CancellationTokenSource.CreateLinkedTokenSource(_accountLifetime.Token),
+                References = 1
+            };
             _entries[key] = entry;
-            entry.Load = LoadAsync(media, poster, entry.Cancellation.Token);
+            entry.Load = LoadAsync(media, poster, publicMedia, entry.Cancellation.Token);
         }
-        entry.References++;
-        try { return new MediaBlobLease(await entry.Load.WaitAsync(cancellationToken), () => ReleaseAsync(key, entry)); }
-        catch { await ReleaseAsync(key, entry); throw; }
+        else
+        {
+            if (entry.IdleNode is not null)
+            {
+                _idle.Remove(entry.IdleNode);
+                entry.IdleNode = null;
+            }
+            entry.References++;
+        }
+
+        try
+        {
+            string url = await entry.Load.WaitAsync(cancellationToken);
+            return new MediaBlobLease(url, invalidate => ReleaseAsync(entry, invalidate));
+        }
+        catch
+        {
+            await ReleaseAsync(entry, invalidate: false);
+            throw;
+        }
     }
-    private async Task<string> LoadAsync(MediaDto media, bool poster, CancellationToken ct)
+
+    private async Task<string> LoadAsync(MediaDto media, bool poster, bool publicMedia, CancellationToken ct)
     {
         await _transfers.WaitAsync(ct);
         try
@@ -62,29 +115,98 @@ public sealed class ProfileMediaCache : IAsyncDisposable
                 }
                 throw;
             }
+
             string? url = null;
-            await _api.ConsumeMediaAsync(media.Id, poster, async stream =>
+            async Task ReadStreamAsync(Stream stream)
             {
                 using var reference = new DotNetStreamReference(stream, leaveOpen: true);
                 url = await _module.InvokeAsync<string>("objectUrl", ct, reference, poster ? "image/webp" : media.ContentType);
-            }, ct);
-            if (ct.IsCancellationRequested) { if (url is not null) await _module.InvokeVoidAsync("release", url); ct.ThrowIfCancellationRequested(); }
+            }
+
+            if (publicMedia)
+            {
+                await _api.ConsumeAchievementMediaAsync(media.Id, poster, ReadStreamAsync, ct);
+            }
+            else
+            {
+                await _api.ConsumeMediaAsync(media.Id, poster, ReadStreamAsync, ct);
+            }
+
+            if (ct.IsCancellationRequested)
+            {
+                if (url is not null) await _module.InvokeVoidAsync("release", url);
+                ct.ThrowIfCancellationRequested();
+            }
             return url!;
         }
-        finally { _transfers.Release(); }
+        finally
+        {
+            _transfers.Release();
+        }
     }
-    private async ValueTask ReleaseAsync((Guid, bool) key, Entry entry)
+
+    private async ValueTask ReleaseAsync(Entry entry, bool invalidate)
     {
         if (entry.Released) return;
+        if (invalidate)
+        {
+            entry.Invalidated = true;
+            if (_entries.GetValueOrDefault(entry.Key) == entry)
+            {
+                _entries.Remove(entry.Key);
+            }
+        }
+
         if (--entry.References > 0) return;
-        if (_entries.GetValueOrDefault(key) == entry) _entries.Remove(key);
+
+        if (!_disposed &&
+            !entry.Invalidated &&
+            _maxIdleEntries > 0 &&
+            entry.Load.IsCompletedSuccessfully &&
+            _entries.GetValueOrDefault(entry.Key) == entry)
+        {
+            entry.IdleNode = _idle.AddLast(entry);
+            while (_idle.Count > _maxIdleEntries)
+            {
+                Entry oldest = _idle.First!.Value;
+                _idle.RemoveFirst();
+                oldest.IdleNode = null;
+                await EvictAsync(oldest);
+            }
+            return;
+        }
+
+        await EvictAsync(entry);
+    }
+
+    private async ValueTask EvictAsync(Entry entry)
+    {
+        if (entry.Released) return;
         entry.Released = true;
+        if (entry.IdleNode is not null)
+        {
+            _idle.Remove(entry.IdleNode);
+            entry.IdleNode = null;
+        }
+        if (_entries.GetValueOrDefault(entry.Key) == entry)
+        {
+            _entries.Remove(entry.Key);
+        }
+
         // Больше никто не ждёт: незавершённая загрузка (в том числе ещё ждущая слота) прерывается.
         entry.Cancellation?.Cancel();
-        try { var url = await entry.Load; if (_module is not null) await _module.InvokeVoidAsync("release", url); }
+        try
+        {
+            string url = await entry.Load;
+            if (_module is not null) await _module.InvokeVoidAsync("release", url);
+        }
         catch (Exception ex) when (ex is OperationCanceledException or JSException or Frontend.Shared.Api.ApiException) { }
-        finally { entry.Cancellation?.Dispose(); }
+        finally
+        {
+            entry.Cancellation?.Dispose();
+        }
     }
+
     private async void AccountChanged(Task<AuthenticationState> pending)
     {
         var version = ++_stateVersion;
@@ -93,11 +215,13 @@ public sealed class ProfileMediaCache : IAsyncDisposable
             var account = (await pending).User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (_disposed || version != _stateVersion) return;
             if (_initialized && account == _account) return;
-            _account = account; _initialized = true;
+            _account = account;
+            _initialized = true;
             await ClearAsync();
         }
         catch (Exception ex) when (ex is JSException or OperationCanceledException or ObjectDisposedException) { }
     }
+
     /// <summary>
     /// Все ссылки отозваны (смена аккаунта). Показанные медиа держат уже мёртвый blob-адрес —
     /// они подписываются и перезагружаются, иначе на месте аватара остаётся пустота.
@@ -106,10 +230,15 @@ public sealed class ProfileMediaCache : IAsyncDisposable
 
     private async Task ClearAsync()
     {
-        _accountLifetime.Cancel(); _accountLifetime.Dispose(); _accountLifetime = new();
-        var entries = _entries.Values.ToArray(); _entries.Clear();
+        _accountLifetime.Cancel();
+        _accountLifetime.Dispose();
+        _accountLifetime = new();
+        _idle.Clear();
+        var entries = _entries.Values.ToArray();
+        _entries.Clear();
         foreach (Entry entry in entries)
         {
+            entry.IdleNode = null;
             entry.Released = true;
         }
         foreach (Entry entry in entries)
@@ -130,25 +259,56 @@ public sealed class ProfileMediaCache : IAsyncDisposable
         }
         if (entries.Length > 0 && !_disposed) Cleared?.Invoke();
     }
+
     public async ValueTask DisposeAsync()
     {
-        _disposed = true; _authentication.AuthenticationStateChanged -= AccountChanged;
-        await ClearAsync(); _accountLifetime.Cancel(); _accountLifetime.Dispose();
+        _disposed = true;
+        _authentication.AuthenticationStateChanged -= AccountChanged;
+        await ClearAsync();
+        _accountLifetime.Cancel();
+        _accountLifetime.Dispose();
         if (_module is not null) await _module.DisposeAsync();
         _transfers.Dispose();
     }
-    private sealed class Entry
+
+    private sealed class Entry((Guid Id, bool Poster) key)
     {
+        public (Guid Id, bool Poster) Key { get; } = key;
         public Task<string> Load { get; set; } = Task.FromResult("");
         public CancellationTokenSource? Cancellation { get; init; }
+        public LinkedListNode<Entry>? IdleNode { get; set; }
         public int References { get; set; }
         public bool Released { get; set; }
+        public bool Invalidated { get; set; }
     }
 }
 
-public sealed class MediaBlobLease(string url, Func<ValueTask> release) : IAsyncDisposable
+public sealed class MediaBlobLease : IAsyncDisposable
 {
-    public string Url { get; } = url;
+    private readonly Func<bool, ValueTask> _release;
     private bool _disposed;
-    public async ValueTask DisposeAsync() { if (_disposed) return; _disposed = true; await release(); }
+
+    public MediaBlobLease(string url, Func<ValueTask> release)
+        : this(url, _ => release())
+    {
+    }
+
+    public MediaBlobLease(string url, Func<bool, ValueTask> release)
+    {
+        Url = url;
+        _release = release;
+    }
+
+    public string Url { get; }
+
+    public ValueTask InvalidateAsync() => ReleaseCoreAsync(invalidate: true);
+
+    public ValueTask DisposeAsync() => ReleaseCoreAsync(invalidate: false);
+
+    private async ValueTask ReleaseCoreAsync(bool invalidate)
+    {
+        if (_disposed) return;
+        _disposed = true;
+        await _release(invalidate);
+    }
 }

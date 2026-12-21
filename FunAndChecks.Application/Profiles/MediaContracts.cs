@@ -23,6 +23,9 @@ public interface IProfileMediaProcessor
 {
     Task<MediaEditorSessionDto> PrepareAsync(Guid userId, Stream source, string fileName,
         string contentType, CancellationToken cancellationToken = default);
+    Task<MediaEditorSessionDto> PrepareAsync(Guid userId, Stream source, string fileName,
+        string contentType, bool skipPreview, CancellationToken cancellationToken = default) =>
+        PrepareAsync(userId, source, fileName, contentType, cancellationToken);
     Task<MediaStreamResult> GetPreviewAsync(Guid userId, Guid sessionId, bool poster = false,
         CancellationToken cancellationToken = default);
     Task<MediaStreamResult> GetFrameAsync(Guid userId, Guid sessionId, double timeSeconds,

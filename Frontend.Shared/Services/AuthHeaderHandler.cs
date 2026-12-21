@@ -19,11 +19,13 @@ public class AuthHeaderHandler(TokenStore tokenStore, TokenRefresher refresher) 
     {
         var token = await tokenStore.GetTokenAsync();
 
-        // Запросы к самому auth-эндпоинту не трогаем (вход/refresh/logout не требуют обновления).
-        var isAuthRequest = request.RequestUri?.AbsolutePath.Contains("/api/auth/", StringComparison.OrdinalIgnoreCase) == true;
+        // Запросы к самому auth-эндпоинту и публичным иммутабельным медиа достижений не требуют Bearer-токена.
+        var path = request.RequestUri?.AbsolutePath;
+        var isAuthRequest = path?.Contains("/api/auth/", StringComparison.OrdinalIgnoreCase) == true;
+        var isPublicMedia = path?.Contains("/api/achievements/media/", StringComparison.OrdinalIgnoreCase) == true;
         bool attemptedRefresh = false;
 
-        if (!isAuthRequest && !string.IsNullOrEmpty(token) && IsExpiredOrSoon(token))
+        if (!isAuthRequest && !isPublicMedia && !string.IsNullOrEmpty(token) && IsExpiredOrSoon(token))
         {
             attemptedRefresh = true;
             string? refreshed = await refresher.RefreshAsync().WaitAsync(cancellationToken);
@@ -33,10 +35,10 @@ public class AuthHeaderHandler(TokenStore tokenStore, TokenRefresher refresher) 
             }
         }
 
-        ApplyHeaders(request, token);
+        ApplyHeaders(request, isPublicMedia ? null : token);
 
         var response = await base.SendAsync(request, cancellationToken);
-        if (!isAuthRequest && !attemptedRefresh &&
+        if (!isAuthRequest && !isPublicMedia && !attemptedRefresh &&
             response.StatusCode == HttpStatusCode.Unauthorized &&
             !string.IsNullOrEmpty(token) &&
             IsSafeToRetry(request))

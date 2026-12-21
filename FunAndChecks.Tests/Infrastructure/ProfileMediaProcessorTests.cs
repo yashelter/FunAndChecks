@@ -171,6 +171,34 @@ public sealed class ProfileMediaProcessorTests : IDisposable
     }
 
     [FfmpegFact]
+    public async Task SkipPreview_SkipsEagerTranscode_SupportsLazyPreview_AndRendersTenSecondGifQuickly()
+    {
+        var source = await Fixture("long-frame.gif", ["-f", "lavfi", "-i", "testsrc2=s=320x320:r=15", "-t", "10"]);
+        using var upload = new MemoryStream(source);
+        var session = await _processor.PrepareAsync(_actor, upload, "frame.gif", "image/gif", skipPreview: true);
+        var sessionDir = Path.Combine(_directory, "sessions", session.Id.ToString("N"));
+        File.Exists(Path.Combine(sessionDir, "preview.mp4")).Should().BeFalse();
+        File.Exists(Path.Combine(sessionDir, "poster.webp")).Should().BeFalse();
+
+        var watch = Stopwatch.StartNew();
+        await using (var animation = await _processor.RenderAsync(_actor, session.Id,
+                         new MediaRenderRequest(0, 0, 1, 1, 0, 10, 0, "Animated"), 512))
+        {
+            watch.Stop();
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15));
+            animation.Media.ContentType.Should().Be("image/webp");
+            animation.Media.IsAnimated.Should().BeTrue();
+            WebPChunk(animation.Media.Data, "ANIM").Should().BeGreaterThanOrEqualTo(0);
+            animation.Media.PosterData.Should().NotBeEmpty();
+        }
+
+        var lazyPreview = await _processor.GetPreviewAsync(_actor, session.Id);
+        lazyPreview.ContentType.Should().Be("video/mp4");
+        await using (lazyPreview.Data) lazyPreview.Data.Length.Should().BeGreaterThan(0);
+        await _processor.CancelAsync(_actor, session.Id);
+    }
+
+    [FfmpegFact]
     public async Task TransparentGif_ExportsAnimatedWebPWithAlpha_AndTransparentPoster()
     {
         const string block = "between(X,mod(N*4,40),mod(N*4,40)+16)*between(Y,16,32)";

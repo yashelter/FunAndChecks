@@ -54,7 +54,7 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
         await EnsureAdminAsync(adminId, false, ct);
         var achievement = await GetByIdAsync(id, ct);
         var media = await db.ProfileMediaAssets.AsNoTracking().Where(m => m.AchievementDefinitionId == id)
-            .Select(m => new { m.Slot, Media = new MediaAssetDto(m.Id, m.ContentType, m.Width, m.Height, m.DurationSeconds, m.IsAnimated, m.PosterData.Length > 0) })
+            .Select(m => new { m.Slot, Media = new MediaAssetDto(m.Id, m.ContentType, m.Width, m.Height, m.DurationSeconds, m.IsAnimated, m.IsAnimated && m.PosterData.Length > 0) })
             .ToListAsync(ct);
         return new(achievement, media.ToDictionary(m => m.Slot.ToString().ToLowerInvariant(), m => m.Media));
     }
@@ -430,7 +430,7 @@ public sealed partial class AchievementService(IApplicationDbContext db, IIdenti
         var ids = definitions.Select(d => d.Id).ToArray();
         var images = await db.ProfileMediaAssets.AsNoTracking().Where(a => a.Slot == AchievementMediaSlot.Badge && a.AchievementDefinitionId.HasValue && ids.Contains(a.AchievementDefinitionId.Value))
             .Select(a => new { AchievementId = a.AchievementDefinitionId!.Value,
-                Image = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.PosterData.Length > 0) })
+                Image = new MediaAssetDto(a.Id, a.ContentType, a.Width, a.Height, a.DurationSeconds, a.IsAnimated, a.IsAnimated && a.PosterData.Length > 0) })
             .ToDictionaryAsync(a => a.AchievementId, a => a.Image, ct);
 
         Dictionary<int, int> counts;

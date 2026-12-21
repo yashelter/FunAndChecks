@@ -5,7 +5,7 @@
 @if (Achievement is not null)
 {
     <button type="button" class="fc-active-achievement-badge fc-fx-badge" data-fx="@Achievement.AchievementId" title="@Achievement.Name" aria-label="@Achievement.Name" @onclick="OpenAsync">
-        <ProfileMedia Media="@Achievement.Image" Alt="@Achievement.Name" Class="fc-active-achievement-image" />
+        <ProfileMedia Media="@Achievement.Image" Public="true" Alt="@Achievement.Name" Class="fc-active-achievement-image" />
     </button>
 }
 

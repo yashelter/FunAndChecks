@@ -1,5 +1,6 @@
 @namespace Frontend.Shared.Profiles
 @using System.Globalization
+@using Frontend.Shared.Services
 @implements IAsyncDisposable
 @inject ProfileApi Api
 @inject IJSRuntime JS
@@ -7,7 +8,7 @@
 <ProfileDialog Title="@ProfileText.T("Редактор изображения", "Media editor")" Close="CancelAsync" Busy="@_busy" Class="fc-profile-editor">
     <ChildContent>
         <label class="fc-profile-file-label">@ProfileText.T("Фото, GIF или видео", "Photo, GIF or video")
-            <InputFile OnChange="UploadAsync" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" disabled="@_busy" />
+            <input @ref="_fileInput" type="file" @onchange="UploadAsync" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" disabled="@_busy" />
         </label>
         <p class="fc-profile-hint">@(StillOnly
             ? ProfileText.T("До 20 МБ. Для GIF или видео выберите один кадр.", "Up to 20 MB. For GIF or video, select one frame.")
@@ -15,8 +16,12 @@
         @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
         @if (_busy) { <MudProgressLinear Indeterminate="true" Class="my-3" /> }
         <div @ref="_preview" class="fc-profile-crop" style="@(BoxStyle + CropStyle)" tabindex="0" role="group" aria-label="@ProfileText.T("Область обрезки. Перетащите изображение или используйте стрелки.", "Crop area. Drag the image or use arrow keys.")">
-            @if (_previewUrl is null) { <span>@ProfileText.T("Выберите файл", "Choose a file")</span> }
-            else if (_session?.CanAnimate == true)
+            @if (_previewUrl is null && !_useCanvas) { <span>@ProfileText.T("Выберите файл", "Choose a file")</span> }
+            else if (_useCanvas && _session is not null)
+            {
+                <canvas class="fc-profile-crop-canvas" width="@_session.Width" height="@_session.Height" aria-label="@ProfileText.T("Предпросмотр", "Preview")"></canvas>
+            }
+            else if (_session?.Kind == "Video" || (_localId is null && _session?.CanAnimate == true))
             {
                 <video src="@_previewUrl" muted autoplay loop playsinline aria-label="@ProfileText.T("Предпросмотр", "Preview")"></video>
                 @if (_still && _frameUrl is not null) { <img class="fc-profile-crop-frame" src="@_frameUrl" alt="@ProfileText.T("Выбранный кадр", "Selected frame")" /> }
@@ -70,21 +75,34 @@
 </ProfileDialog>
 
 @code {
+    [Inject] private TokenStore? Tokens { get; set; }
+    [Inject] private TokenRefresher? Refresher { get; set; }
+
     [Parameter] public Func<MediaSelection, Task<bool>>? Save { get; set; }
     [Parameter] public EventCallback Close { get; set; }
     /// <summary>Ширина к высоте области обрезки: 1 — квадрат (аватар, значок), 4 — баннер профиля.</summary>
     [Parameter] public double AspectRatio { get; set; } = 1;
+    [Parameter] public int OutputWidth { get; set; } = 512;
+    [Parameter] public int OutputHeight { get; set; } = 512;
     [Parameter] public bool StillOnly { get; set; }
+
     private MediaSessionDto? _session;
+    private int? _localId;
+    private bool _useCanvas;
     private string? _previewUrl, _frameUrl, _error;
     private bool _busy, _still, _consumed, _configurePreview, _disposed;
     private double _zoom = 1, _x = .5, _y = .5, _start, _end, _frame;
-    private ElementReference _preview, _timeline;
+    private ElementReference _fileInput, _preview, _timeline;
     private IJSObjectReference? _module;
     private Task<IJSObjectReference>? _moduleLoad;
     private readonly List<Task> _loads = [];
     private DotNetObjectReference<MediaEditor>? _reference;
     private readonly CancellationTokenSource _life = new();
+
+    private (int Width, int Height) TargetSize => Math.Abs(AspectRatio - 4) < 0.01 && OutputWidth == OutputHeight
+        ? (1600, 400)
+        : (OutputWidth, OutputHeight);
+
     private double MinimumSpan => Math.Min(.1, _session?.DurationSeconds ?? .1);
     private string CropStyle
     {
@@ -101,6 +119,7 @@
     private bool CanMoveX => _session is not null && Math.Abs(_session.Width * CoverScale(_session) / AspectRatio - 1) > 0.001;
     private bool CanMoveY => _session is not null && Math.Abs(_session.Height * CoverScale(_session) - 1) > 0.001;
     private string BoxStyle => Math.Abs(AspectRatio - 1) < .001 ? "" : $"width:min(100%,480px);height:auto;aspect-ratio:{Invariant(AspectRatio)};";
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_disposed) return;
@@ -109,7 +128,13 @@
             var module = await GetModuleAsync();
             if (module is null) return;
             var session = _session;
+            var localId = _localId;
             _reference ??= DotNetObjectReference.Create(this);
+            if (localId is int currentLocalId)
+            {
+                await module.InvokeVoidAsync("bindLocalPreview", _preview, currentLocalId);
+                if (_disposed || session != _session) return;
+            }
             await module.InvokeVoidAsync("attachCrop", _preview, _reference);
             if (_disposed || session != _session) return;
             if (session is not null)
@@ -124,10 +149,18 @@
                     if (_disposed || session != _session) return;
                 }
             }
-            if (_configurePreview) { _configurePreview = false; await module.InvokeVoidAsync("loopSegment", _preview, _start, _end, _still); }
+            if (_configurePreview)
+            {
+                _configurePreview = false;
+                if (localId is not null)
+                    await module.InvokeVoidAsync("loopSegment", _preview, _start, _end, _still, _frame);
+                else
+                    await module.InvokeVoidAsync("loopSegment", _preview, _start, _end, _still);
+            }
         }
         catch (Exception ex) when (_disposed && ex is JSException or ObjectDisposedException or OperationCanceledException) { }
     }
+
     private async Task<IJSObjectReference?> GetModuleAsync()
     {
         if (_disposed) return null;
@@ -136,67 +169,85 @@
         _module = module;
         return module;
     }
+
     private Task TrackLoad(Task load) { _loads.RemoveAll(task => task.IsCompleted); _loads.Add(load); return load; }
-    private Task UploadAsync(InputFileChangeEventArgs args) => TrackLoad(UploadCoreAsync(args));
-    private async Task UploadCoreAsync(InputFileChangeEventArgs args)
+    private Task UploadAsync() => TrackLoad(UploadCoreAsync());
+
+    private async Task UploadCoreAsync()
     {
         if (_disposed) return;
-        var file = args.File;
-        if (file.Size > 20L * 1024 * 1024) { _error = ProfileText.T("Максимальный размер исходника — 20 МБ.", "The source limit is 20 MB."); return; }
         _busy = true; _error = null;
-        var token = _life.Token;
         try
         {
-            await ClearSessionAsync();
             var module = await GetModuleAsync();
             if (module is null) return;
-            await using var stream = file.OpenReadStream(20L * 1024 * 1024, token);
-            var session = await Api.UploadAsync(stream, file.Name, file.ContentType, token);
-            if (_disposed) { await Api.CancelSessionAsync(session.Id); return; }
-            _session = session;
-            _zoom = 1; _x = _y = .5; _start = _frame = 0; _end = Math.Min(10, session.DurationSeconds); _still = StillOnly || !session.CanAnimate;
-            string? next = null;
-            await Api.ConsumePreviewAsync(session.Id, async preview =>
+            await ClearSessionAsync();
+            var local = await module.InvokeAsync<LocalFileInspectResult?>("openLocalFile", _life.Token, _fileInput);
+            if (local is null) return;
+            if (_disposed)
             {
-                using var reference = new DotNetStreamReference(preview, leaveOpen: true);
-                next = await module.InvokeAsync<string>("objectUrl", reference, session.CanAnimate ? "video/mp4" : "image/webp");
-            }, token);
-            if (_disposed || session != _session) { if (next is not null) await module.InvokeVoidAsync("release", next); return; }
-            _previewUrl = next;
-            _configurePreview = true;
-            if (StillOnly && session.CanAnimate)
-            {
-                await FetchFrameCoreAsync();
+                if (local.LocalId > 0) await module.InvokeVoidAsync("releaseLocalFile", local.LocalId);
+                return;
             }
+            if (local.Error is not null)
+            {
+                _error = LocalErrorMessage(local.Error);
+                return;
+            }
+            _localId = local.LocalId;
+            _useCanvas = local.UseCanvas;
+            _previewUrl = local.PreviewUrl;
+            _session = new MediaSessionDto(Guid.Empty, local.Width, local.Height, local.DurationSeconds, local.Kind, local.CanAnimate, DateTime.UtcNow.AddHours(1));
+            _zoom = 1; _x = _y = .5; _start = _frame = 0; _end = Math.Min(10, local.DurationSeconds);
+            _still = StillOnly || !local.CanAnimate;
+            _configurePreview = true;
         }
-        catch (ApiException ex) { _error = ex.Message; }
-        catch (IOException) { _error = ProfileText.T("Не удалось прочитать файл.", "Could not read the file."); }
+        catch (JSException) { _error = ProfileText.T("Не удалось прочитать файл.", "Could not read the file."); }
         catch (OperationCanceledException) when (_disposed) { }
         finally { _busy = false; }
     }
+
+    private static string LocalErrorMessage(string code) => code switch
+    {
+        "empty" => ProfileText.T("Файл пуст.", "The source file is empty."),
+        "too_large" => ProfileText.T("Максимальный размер исходника — 20 МБ.", "The source limit is 20 MB."),
+        "unsupported" => ProfileText.T("Выберите файл JPEG, PNG, WebP, GIF, MP4, MOV или WebM.", "Choose a JPEG, PNG, WebP, GIF, MP4, MOV, or WebM file."),
+        "dimensions" => ProfileText.T("Размер исходника не должен превышать 4096 пикселей и 16 мегапикселей.", "Source dimensions must be at most 4096 pixels and 16 megapixels."),
+        "duration" => ProfileText.T("Длительность анимации или видео не должна превышать 5 минут.", "Animated sources must be no longer than five minutes."),
+        _ => ProfileText.T("Не удалось декодировать файл как изображение, GIF или видео.", "The file cannot be decoded as an image, GIF, or video.")
+    };
+
     private async Task ZoomChanged(ChangeEventArgs e) { _zoom = Math.Clamp(Number(e, _zoom), 0.1, 4); await PushCropAsync(); }
     private async Task XChanged(ChangeEventArgs e) { _x = Math.Clamp(Number(e, _x), 0, 1); await PushCropAsync(); }
     private async Task YChanged(ChangeEventArgs e) { _y = Math.Clamp(Number(e, _y), 0, 1); await PushCropAsync(); }
     private async Task CenterAsync() { _x = .5; _y = .5; await PushCropAsync(); }
     private async Task PushCropAsync() { if (_module is not null && _session is not null) await _module.InvokeVoidAsync("configureCrop", _preview, _session.Width, _session.Height, _zoom, _x, _y, _busy, AspectRatio); }
-    [JSInvokable] public async Task CropChangedAsync(double x, double y, double zoom) { if (_busy || _disposed) return; _x = Math.Clamp(x, 0, 1); _y = Math.Clamp(y, 0, 1); _zoom = Math.Clamp(zoom, 0.1, 4); await InvokeAsync(StateHasChanged); }
+    protected virtual Task NotifyChangedAsync() => InvokeAsync(StateHasChanged);
+    [JSInvokable] public async Task CropChangedAsync(double x, double y, double zoom) { if (_busy || _disposed) return; _x = Math.Clamp(x, 0, 1); _y = Math.Clamp(y, 0, 1); _zoom = Math.Clamp(zoom, 0.1, 4); await NotifyChangedAsync(); }
     [JSInvokable] public async Task TimelineChangedAsync(double start, double end, double frame)
     {
         if (_busy || _disposed || _session is null) return;
         _start = Math.Clamp(start, 0, Math.Max(0, _session.DurationSeconds - MinimumSpan));
         _end = Math.Clamp(end, _start + MinimumSpan, Math.Min(_session.DurationSeconds, _start + 10));
         _frame = Math.Clamp(frame, 0, Math.Max(0, _session.DurationSeconds - .01));
-        if (_still) await FetchFrameAsync(); else await ConfigureAsync();
-        if (!_disposed) await InvokeAsync(StateHasChanged);
+        if (_still && _localId is null) await FetchFrameAsync();
+        else await ConfigureAsync();
+        if (!_disposed) await NotifyChangedAsync();
     }
     private async Task StartChangedAsync(ChangeEventArgs e) { if (_session is null) return; _start = Math.Clamp(Number(e, _start), 0, Math.Max(0, _session.DurationSeconds - MinimumSpan)); _end = Math.Clamp(_end, _start + MinimumSpan, Math.Min(_session.DurationSeconds, _start + 10)); await ConfigureAsync(); }
     private async Task EndChangedAsync(ChangeEventArgs e) { if (_session is null) return; _end = Math.Clamp(Number(e, _end), _start + MinimumSpan, Math.Min(_session.DurationSeconds, _start + 10)); await ConfigureAsync(); }
-    private async Task SetStillAsync(bool still) { _still = still; _configurePreview = true; if (still) { await ConfigureAsync(); await FetchFrameAsync(); } else await ConfigureAsync(); }
+    private async Task SetStillAsync(bool still)
+    {
+        _still = still;
+        _configurePreview = true;
+        if (still && _localId is null) { await ConfigureAsync(); await FetchFrameAsync(); }
+        else await ConfigureAsync();
+    }
     private Task FetchFrameAsync() => TrackLoad(FetchFrameCoreAsync());
     private async Task FetchFrameCoreAsync()
     {
         var session = _session; var module = _module;
-        if (_disposed || session is null || module is null) return;
+        if (_disposed || session is null || session.Id == Guid.Empty || module is null) return;
         var token = _life.Token;
         _busy = true; _error = null;
         try
@@ -216,19 +267,25 @@
         catch (OperationCanceledException) when (_disposed) { }
         finally { _busy = false; }
     }
+
     private async Task ConfigureAsync()
     {
         var module = _module; var session = _session;
         if (_disposed || module is null) return;
         if (session?.CanAnimate == true) await module.InvokeVoidAsync("configureTimeline", _timeline, session.DurationSeconds, _start, _end, _frame, _still, _busy);
         if (_disposed || session != _session) return;
-        await module.InvokeVoidAsync("loopSegment", _preview, _start, _end, _still);
+        if (_localId is not null)
+            await module.InvokeVoidAsync("loopSegment", _preview, _start, _end, _still, _frame);
+        else
+            await module.InvokeVoidAsync("loopSegment", _preview, _start, _end, _still);
     }
+
     private async Task SaveAsync()
     {
-        var session = _session; var module = _module;
+        var session = _session; var module = _module; var localId = _localId;
         if (_disposed || session is null || Save is null) return;
         _busy = true; _error = null;
+        Guid? temporaryServerSession = null;
         try
         {
             if (module is not null)
@@ -241,32 +298,122 @@
                     var time = await module.InvokeAsync<TimelineInteractionState>("readTimeline", _timeline);
                     if (_disposed || session != _session) return;
                     _start = Math.Clamp(time.Start, 0, Math.Max(0, session.DurationSeconds - MinimumSpan));
-                    _end = Math.Clamp(time.End, _start + MinimumSpan, Math.Min(session.DurationSeconds, _start + 10));
+                    _end = Math.Clamp(time.End, _start + MinimumSpan, Math.Min(_session.DurationSeconds, _start + 10));
                     _frame = Math.Clamp(time.Frame, 0, Math.Max(0, session.DurationSeconds - .01));
                 }
             }
+
             var scale = CoverScale(session);
-            var width = AspectRatio / scale / session.Width; var height = 1 / scale / session.Height;
-            var render = new MediaRenderRequest((1 - width) * _x, (1 - height) * _y, width, height, _start, _end, _frame, _still ? "Still" : "Animated");
-            if (await Save(new(session.Id, render))) { _consumed = true; if (!_disposed) await Close.InvokeAsync(); }
+            var width = AspectRatio / scale / session.Width;
+            var height = 1 / scale / session.Height;
+            var cropX = (1 - width) * _x;
+            var cropY = (1 - height) * _y;
+            Guid targetSessionId = session.Id;
+            MediaRenderRequest render;
+
+            if (localId is int currentLocalId && module is not null)
+            {
+                var (uploadedSession, preRendered) = await UploadFromBrowserAsync(module, currentLocalId, cropX, cropY, width, height);
+                temporaryServerSession = uploadedSession.Id;
+                targetSessionId = uploadedSession.Id;
+                if (preRendered)
+                {
+                    render = new MediaRenderRequest(0, 0, 1, 1, 0, 0, 0, "Still");
+                }
+                else
+                {
+                    var serverScale = _zoom * Math.Max(AspectRatio / uploadedSession.Width, 1d / uploadedSession.Height);
+                    var serverW = AspectRatio / serverScale / uploadedSession.Width;
+                    var serverH = 1 / serverScale / uploadedSession.Height;
+                    var serverMinSpan = Math.Min(.1, Math.Max(.01, uploadedSession.DurationSeconds));
+                    var clampedStart = uploadedSession.CanAnimate
+                        ? Math.Clamp(_start, 0, Math.Max(0, uploadedSession.DurationSeconds - serverMinSpan))
+                        : 0;
+                    var clampedEnd = uploadedSession.CanAnimate
+                        ? Math.Clamp(_end, clampedStart + serverMinSpan, Math.Min(uploadedSession.DurationSeconds, clampedStart + 10))
+                        : 0;
+                    var clampedFrame = uploadedSession.CanAnimate
+                        ? Math.Clamp(_frame, 0, uploadedSession.DurationSeconds)
+                        : 0;
+                    render = new MediaRenderRequest((1 - serverW) * _x, (1 - serverH) * _y, serverW, serverH,
+                        clampedStart, clampedEnd, clampedFrame, _still ? "Still" : "Animated");
+                }
+            }
+            else
+            {
+                render = new MediaRenderRequest(cropX, cropY, width, height, _start, _end, _frame, _still ? "Still" : "Animated");
+            }
+
+            if (await Save(new(targetSessionId, render)))
+            {
+                temporaryServerSession = null;
+                _consumed = true;
+                if (!_disposed) await Close.InvokeAsync();
+            }
         }
         catch (ApiException ex) { _error = ex.Message; }
-        finally { _busy = false; }
+        catch (JSException) { _error = ProfileText.T("Не удалось подготовить изображение.", "Could not prepare the image."); }
+        finally
+        {
+            if (temporaryServerSession is Guid unconsumed)
+            {
+                try { await Api.CancelSessionAsync(unconsumed); } catch (ApiException) { }
+            }
+            _busy = false;
+        }
     }
+
+    private async Task<(MediaSessionDto Session, bool PreRendered)> UploadFromBrowserAsync(
+        IJSObjectReference module, int localId, double cropX, double cropY, double width, double height)
+    {
+        var ct = _life.Token;
+        var url = Api.EditorSessionsUploadUrl;
+        var token = Tokens is not null ? await Tokens.GetTokenAsync() : null;
+        var (outW, outH) = TargetSize;
+
+        async Task<BrowserUploadResult> SendAsync(string? accessToken) => _still
+            ? await module.InvokeAsync<BrowserUploadResult>("renderStillAndUpload", ct,
+                localId, _preview, cropX, cropY, width, height, _frame, outW, outH, url, accessToken)
+            : await module.InvokeAsync<BrowserUploadResult>("uploadLocalSource", ct,
+                localId, url, accessToken);
+
+        var result = await SendAsync(token);
+        if (result.Status == 401 && Refresher is not null)
+        {
+            var refreshed = await Refresher.RefreshAsync();
+            if (!string.IsNullOrEmpty(refreshed))
+                result = await SendAsync(refreshed);
+        }
+
+        var uploaded = await Api.ParseUploadedSessionAsync(result.Status, result.Body, ct);
+        return (uploaded, _still && result.PreRendered);
+    }
+
     private async Task CancelAsync() { if (_busy) return; await ClearSessionAsync(); await Close.InvokeAsync(); }
     private async Task ClearSessionAsync()
     {
         var session = _session; var consumed = _consumed; var module = _module;
-        var preview = _previewUrl; var frame = _frameUrl;
-        _session = null; _consumed = _configurePreview = false; _previewUrl = _frameUrl = null;
-        if (session is not null && !consumed) try { await Api.CancelSessionAsync(session.Id); } catch (ApiException) { }
-        if (module is not null) { if (preview is not null) await module.InvokeVoidAsync("release", preview); if (frame is not null) await module.InvokeVoidAsync("release", frame); }
+        var preview = _previewUrl; var frame = _frameUrl; var localId = _localId;
+        _session = null; _localId = null; _useCanvas = false;
+        _consumed = _configurePreview = false; _previewUrl = _frameUrl = null;
+        if (session is not null && session.Id != Guid.Empty && !consumed)
+        {
+            try { await Api.CancelSessionAsync(session.Id); } catch (ApiException) { }
+        }
+        if (module is not null)
+        {
+            if (localId is int id) await module.InvokeVoidAsync("releaseLocalFile", id);
+            else if (preview is not null) await module.InvokeVoidAsync("release", preview);
+            if (frame is not null) await module.InvokeVoidAsync("release", frame);
+        }
     }
     private static double Number(ChangeEventArgs e, double fallback) => double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : fallback;
     private static string Invariant(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
     private static string Time(double value) => TimeSpan.FromSeconds(Math.Max(0, value)).ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
     private record CropInteractionState(double X, double Y, double Zoom);
     private record TimelineInteractionState(double Start, double End, double Frame);
+    private record LocalFileInspectResult(int LocalId, int Width, int Height, double DurationSeconds, string Kind, bool CanAnimate, string? PreviewUrl, bool UseCanvas, string? Error);
+    private record BrowserUploadResult(int Status, string? Body, bool PreRendered);
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

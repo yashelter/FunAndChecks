@@ -462,6 +462,7 @@ public class ProfilesAchievementsFlowTests : IDisposable
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var avatar = (await response.Content.ReadFromJsonAsync<MediaAssetDto>())!;
         avatar.Width.Should().Be(256);
+        avatar.HasPoster.Should().BeFalse();
         _factory.Media.Committed.Should().Contain(session);
         var mediaResponse = await student.GetAsync($"/api/media/{avatar.Id}");
         mediaResponse.StatusCode.Should().Be(HttpStatusCode.OK);

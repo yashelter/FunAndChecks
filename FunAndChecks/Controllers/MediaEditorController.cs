@@ -15,10 +15,11 @@ public sealed class MediaEditorController(IProfileMediaProcessor processor) : Co
     [EnableRateLimiting(RateLimitPolicies.MediaProcessing)]
     [RequestSizeLimit(21L * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 21L * 1024 * 1024)]
-    public async Task<ActionResult<MediaEditorSessionDto>> Prepare(IFormFile file, CancellationToken cancellationToken)
+    public async Task<ActionResult<MediaEditorSessionDto>> Prepare(IFormFile file,
+        [FromQuery] bool skipPreview = false, CancellationToken cancellationToken = default)
     {
         await using var source = file.OpenReadStream();
-        return Ok(await processor.PrepareAsync(User.GetUserId(), source, file.FileName, file.ContentType, cancellationToken));
+        return Ok(await processor.PrepareAsync(User.GetUserId(), source, file.FileName, file.ContentType, skipPreview, cancellationToken));
     }
 
     [HttpGet("{sessionId:guid}/preview")]

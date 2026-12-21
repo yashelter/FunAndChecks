@@ -43,8 +43,12 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
             throw new InvalidOperationException("ProfileMedia limits must remain within their supported bounds.");
     }
 
+    public Task<MediaEditorSessionDto> PrepareAsync(Guid actorId, Stream source, string fileName,
+        string contentType, CancellationToken cancellationToken = default) =>
+        PrepareAsync(actorId, source, fileName, contentType, skipPreview: false, cancellationToken);
+
     public async Task<MediaEditorSessionDto> PrepareAsync(Guid actorId, Stream source, string fileName,
-        string contentType, CancellationToken cancellationToken = default)
+        string contentType, bool skipPreview, CancellationToken cancellationToken = default)
     {
         await EnsureDependenciesAsync(cancellationToken);
         await CleanupExpiredAsync(cancellationToken);
@@ -87,12 +91,13 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
             File.Move(uploadPath, session.SourcePath);
             session.Kind = kind.Kind;
             await ProbeAsync(session, cancellationToken);
-            await CreatePosterAsync(session.SourcePath, Path.Combine(session.Directory, "poster.webp"),
-                "scale=w='min(768,iw)':h='min(768,ih)':force_original_aspect_ratio=decrease", 0, cancellationToken);
-            session.PosterPath = Path.Combine(session.Directory, "poster.webp");
-            if (session.CanAnimate)
-                await CreatePreviewAsync(session, cancellationToken);
-            else session.PreviewPath = session.PosterPath;
+            if (!skipPreview)
+            {
+                await EnsurePosterAsync(session, cancellationToken);
+                if (session.CanAnimate)
+                    await EnsurePreviewAsync(session, cancellationToken);
+                else session.PreviewPath = session.PosterPath;
+            }
             session.Ready = true;
             return session.Dto;
         }
@@ -112,7 +117,17 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
         try
         {
             EnsureUsable(session);
-            var path = poster ? session.PosterPath : session.PreviewPath;
+            string path;
+            if (poster || !session.CanAnimate)
+            {
+                await EnsurePosterAsync(session, cancellationToken);
+                path = session.PosterPath;
+            }
+            else
+            {
+                await EnsurePreviewAsync(session, cancellationToken);
+                path = session.PreviewPath;
+            }
             var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
             return new MediaStreamResult(new MemoryStream(bytes, writable: false),
                 poster || !session.CanAnimate ? "image/webp" : "video/mp4");
@@ -133,7 +148,7 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
             var path = Path.Combine(session.Directory, "frame.webp");
             await CreatePosterAsync(session.SourcePath, path,
                 "scale=w='min(1024,iw)':h='min(1024,ih)':force_original_aspect_ratio=decrease", SafeFrameTime(session, timeSeconds),
-                cancellationToken);
+                cancellationToken, fastSeek: session.Kind == "Video");
             return new MediaStreamResult(new MemoryStream(await File.ReadAllBytesAsync(path, cancellationToken), false), "image/webp");
         }
         finally { session.Gate.Release(); }
@@ -265,12 +280,10 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
         session.Width = width;
         session.Height = height;
         session.DurationSeconds = ParseDuration(stream);
-        if (stream.TryGetProperty("avg_frame_rate", out var rate))
+        if (TryParseFrameRate(stream, "avg_frame_rate", out var fps) || TryParseFrameRate(stream, "r_frame_rate", out fps))
         {
-            var parts = rate.GetString()?.Split('/');
-            if (parts is { Length: 2 } && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var numerator) &&
-                double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var denominator) && numerator > 0 && denominator > 0)
-                session.FramePeriod = denominator / numerator;
+            session.SourceFps = fps;
+            session.FramePeriod = 1d / fps;
         }
         if (document.RootElement.TryGetProperty("format", out var format))
             session.DurationSeconds = Math.Max(session.DurationSeconds, ParseDuration(format));
@@ -279,15 +292,38 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
             throw Invalid("media_source_duration", "Animated sources must be no longer than five minutes.");
     }
 
+    private async Task EnsurePosterAsync(Session session, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(session.PosterPath) && File.Exists(session.PosterPath)) return;
+        var posterPath = Path.Combine(session.Directory, "poster.webp");
+        await CreatePosterAsync(session.SourcePath, posterPath,
+            "scale=w='min(768,iw)':h='min(768,ih)':force_original_aspect_ratio=decrease", 0, cancellationToken);
+        session.PosterPath = posterPath;
+        if (!session.CanAnimate) session.PreviewPath = posterPath;
+    }
+
+    private async Task EnsurePreviewAsync(Session session, CancellationToken cancellationToken)
+    {
+        if (!session.CanAnimate)
+        {
+            await EnsurePosterAsync(session, cancellationToken);
+            return;
+        }
+        if (!string.IsNullOrEmpty(session.PreviewPath) && File.Exists(session.PreviewPath)) return;
+        await CreatePreviewAsync(session, cancellationToken);
+    }
+
     private async Task CreatePreviewAsync(Session session, CancellationToken cancellationToken)
     {
         var scale = Math.Min(1d, 512d / Math.Max(session.Width, session.Height));
         var width = Math.Max(2, ((int)(session.Width * scale) / 2) * 2);
         var height = Math.Max(2, ((int)(session.Height * scale) / 2) * 2);
         var bitrate = Math.Min(900_000, (int)(MaxPreviewBytes * 6d / session.DurationSeconds));
-        var filter = $"color=c=0x182033:s={width}x{height}:r=24,format=rgb24," +
-                     "geq=r='if(mod(floor(X/16)+floor(Y/16),2),38,24)':g='if(mod(floor(X/16)+floor(Y/16),2),51,32)':b='if(mod(floor(X/16)+floor(Y/16),2),72,51)'[bg];" +
-                     $"[0:v:0]fps=24,scale={width}:{height},format=rgba[fg];[bg][fg]overlay=shortest=1,format=yuv420p[v]";
+        var previewFps = session.SourceFps is > 0 and < 24 ? Math.Max(1, (int)Math.Round(session.SourceFps)) : 24;
+        var filter = $"color=c=0x182033:s={width}x{height}:r={previewFps},format=rgb24," +
+                     "geq=r='if(mod(floor(X/16)+floor(Y/16),2),38,24)':g='if(mod(floor(X/16)+floor(Y/16),2),51,32)':b='if(mod(floor(X/16)+floor(Y/16),2),72,51)'," +
+                     "trim=end_frame=1,loop=-1:1:0[bg];" +
+                     $"[0:v:0]fps={previewFps},scale={width}:{height},format=rgba[fg];[bg][fg]overlay=shortest=1,format=yuv420p[v]";
         session.PreviewPath = Path.Combine(session.Directory, "preview.mp4");
         var args = InputArgs(session.SourcePath);
         args.AddRange(["-filter_complex", filter, "-map", "[v]", "-an", "-t", F(session.DurationSeconds),
@@ -304,18 +340,27 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
     {
         var animated = request.Mode == "Animated";
         var mp4 = animated && session.Kind == "Video" && !crop.HasPadding;
+        var fastSeek = session.Kind == "Video";
         var output = Path.Combine(session.Directory, mp4 ? "result.mp4" : "result.webp");
         var duration = animated ? request.EndSeconds - request.StartSeconds : 0;
-        var attempts = animated ? new[] { (Quality: 72, Fps: 24), (Quality: 52, Fps: 20), (Quality: 32, Fps: 12) }
-            : new[] { (Quality: 85, Fps: 1), (Quality: 65, Fps: 1), (Quality: 45, Fps: 1) };
+        var attempts = animated
+            ? new[] { (Quality: 72, Fps: 24, Level: 3), (Quality: 52, Fps: 18, Level: 2), (Quality: 32, Fps: 12, Level: 2) }
+            : new[] { (Quality: 85, Fps: 1, Level: 4), (Quality: 65, Fps: 1, Level: 4), (Quality: 45, Fps: 1, Level: 4) };
         var finished = false;
-        foreach (var attempt in attempts)
+        for (var i = 0; i < attempts.Length; i++)
         {
+            var attempt = attempts[i];
             cancellationToken.ThrowIfCancellationRequested();
             if (File.Exists(output)) File.Delete(output);
-            var args = InputArgs(session.SourcePath, animated ? request.StartSeconds : SafeFrameTime(session, request.FrameSeconds));
-            var filter = BuildFilter(crop, size);
-            if (animated) filter += $",fps={attempt.Fps}";
+            var args = InputArgs(session.SourcePath, animated ? request.StartSeconds : SafeFrameTime(session, request.FrameSeconds), fastSeek);
+            var filter = BuildFilter(session, crop, size);
+            if (animated && (i > 0 || session.SourceFps <= 0 || session.SourceFps > attempt.Fps + 0.5))
+            {
+                var cappedFps = session.SourceFps > 0
+                    ? Math.Min(attempt.Fps, Math.Max(1, (int)Math.Round(session.SourceFps)))
+                    : attempt.Fps;
+                filter += $",fps={cappedFps}";
+            }
             filter += mp4 ? ",format=yuv420p" : ",format=bgra";
             args.AddRange(["-map", "0:v:0", "-vf", filter, "-an", "-map_metadata", "-1"]);
             if (animated) args.AddRange(["-t", F(duration)]);
@@ -327,7 +372,7 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
                     "-maxrate", "1400k", "-bufsize", "2800k", "-movflags", "+faststart"]);
             }
             else args.AddRange(["-c:v", animated ? "libwebp_anim" : "libwebp", "-lossless", "0",
-                "-quality", attempt.Quality.ToString(), "-compression_level", "6", "-loop", "0"]);
+                "-quality", attempt.Quality.ToString(), "-compression_level", attempt.Level.ToString(), "-loop", "0"]);
             args.Add(output);
             try { await RunAsync(_options.FfmpegPath, args, cancellationToken, output, 8L * 1024 * 1024); }
             catch (OutputLimitException) { continue; }
@@ -340,8 +385,8 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
         {
             var posterPath = Path.Combine(session.Directory, "result-poster.webp");
             // Decode the original instead of animated WebP, whose decoder support varies between FFmpeg builds.
-            await CreatePosterAsync(session.SourcePath, posterPath, BuildFilter(crop, size), request.StartSeconds,
-                cancellationToken);
+            await CreatePosterAsync(session.SourcePath, posterPath, BuildFilter(session, crop, size), request.StartSeconds,
+                cancellationToken, fastSeek);
             poster = await File.ReadAllBytesAsync(posterPath, cancellationToken);
         }
         else poster = data;
@@ -349,8 +394,12 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
             size.Width, size.Height, duration, animated);
     }
 
-    private static string BuildFilter(Crop crop, OutputSize size)
+    private static string BuildFilter(Session session, Crop crop, OutputSize size)
     {
+        if (!crop.HasPadding && crop.X == 0 && crop.Y == 0 &&
+            crop.Width == session.Width && crop.Height == session.Height &&
+            size.Width == session.Width && size.Height == session.Height)
+            return "setsar=1";
         if (!crop.HasPadding)
             return $"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}:exact=1,scale={size.Width}:{size.Height}:flags=lanczos,setsar=1";
         return $"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}:exact=1," +
@@ -359,24 +408,26 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
     }
 
     private async Task CreatePosterAsync(string source, string output, string filter, double time,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool fastSeek = false)
     {
         if (File.Exists(output)) File.Delete(output);
-        var args = InputArgs(source, time);
+        var args = InputArgs(source, time, fastSeek);
         args.AddRange(["-map", "0:v:0", "-vf", filter + ",format=bgra", "-an", "-frames:v", "1", "-c:v", "libwebp",
-            "-quality", "80", "-compression_level", "6", "-map_metadata", "-1", output]);
+            "-quality", "80", "-compression_level", "4", "-map_metadata", "-1", output]);
         await RunAsync(_options.FfmpegPath, args, cancellationToken, output, MaxResultBytes);
         if (!File.Exists(output) || new FileInfo(output).Length == 0)
             throw Invalid("media_invalid_selection", "The selected frame could not be decoded.");
     }
 
-    private static List<string> InputArgs(string source, double time = 0)
+    private static List<string> InputArgs(string source, double time = 0, bool fastSeek = false)
     {
         var args = new List<string> { "-hide_banner", "-v", "error", "-nostdin", "-y", "-max_alloc", "134217728",
             "-threads", "2", "-filter_threads", "1", "-filter_complex_threads", "1", "-protocol_whitelist", "file,pipe",
-            "-format_whitelist", Formats, "-i", source };
-        // Output seeking is accurate for both GIF and video, including long GOP sources.
-        if (time > 0) args.AddRange(["-ss", F(time)]);
+            "-format_whitelist", Formats };
+        if (time > 0 && fastSeek) args.AddRange(["-ss", F(time)]);
+        args.AddRange(["-i", source]);
+        // Output seeking is accurate for GIF disposal chains where no seek index exists.
+        if (time > 0 && !fastSeek) args.AddRange(["-ss", F(time)]);
         return args;
     }
 
@@ -603,6 +654,21 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
     private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
     private static double ParseDuration(JsonElement value) => value.TryGetProperty("duration", out var duration) &&
         double.TryParse(duration.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+    private static bool TryParseFrameRate(JsonElement stream, string property, out double fps)
+    {
+        fps = 0;
+        if (!stream.TryGetProperty(property, out var rate)) return false;
+        var parts = rate.GetString()?.Split('/');
+        if (parts is not { Length: 2 } ||
+            !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var numerator) ||
+            !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var denominator) ||
+            numerator <= 0 || denominator <= 0)
+            return false;
+        var candidate = numerator / denominator;
+        if (!double.IsFinite(candidate) || candidate is <= 0 or > 1000) return false;
+        fps = candidate;
+        return true;
+    }
     private static double SafeFrameTime(Session session, double time) => session.CanAnimate
         ? Math.Min(time, Math.Max(0, session.DurationSeconds - session.FramePeriod)) : 0;
     private static string F(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
@@ -633,6 +699,7 @@ public sealed class FfmpegProfileMediaProcessor : IProfileMediaProcessor
         public int Width { get; set; }
         public int Height { get; set; }
         public double DurationSeconds { get; set; }
+        public double SourceFps { get; set; }
         public double FramePeriod { get; set; } = 1d / 24;
         public bool CanAnimate => Kind is "Gif" or "Video";
         public MediaEditorSessionDto Dto => new(Id, Width, Height, DurationSeconds, Kind, CanAnimate, ExpiresAt);

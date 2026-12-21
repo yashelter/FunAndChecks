@@ -69,18 +69,39 @@ public class ProfileApi(HttpClient http, IStringLocalizer<AppStrings> loc) : Api
         ProfileChanged?.Invoke();
     }
 
-    public Task<MediaSessionDto> UploadAsync(Stream stream, string name, string contentType, CancellationToken ct = default) => GuardAsync(async () =>
+    public string EditorSessionsUploadUrl =>
+        Http.BaseAddress is { } baseUri
+            ? new Uri(baseUri, "api/media/editor-sessions?skipPreview=true").ToString()
+            : "/api/media/editor-sessions?skipPreview=true";
+
+    public Task<MediaSessionDto> ParseUploadedSessionAsync(int status, string? body, CancellationToken ct = default) => GuardAsync(async () =>
+    {
+        if (status <= 0) throw new HttpRequestException();
+        using var response = new HttpResponseMessage((System.Net.HttpStatusCode)status)
+        {
+            Content = new StringContent(body ?? "", System.Text.Encoding.UTF8, "application/json")
+        };
+        await response.EnsureSuccessAsync(Loc);
+        return (await response.Content.ReadFromJsonAsync<MediaSessionDto>(ct))!;
+    }, Loc, ct);
+
+    public Task<MediaSessionDto> UploadAsync(Stream stream, string name, string contentType, bool skipPreview, CancellationToken ct = default) => GuardAsync(async () =>
     {
         using var form = new MultipartFormDataContent();
         using var source = new StreamContent(stream);
         source.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
         form.Add(source, "file", name);
-        using var response = await Http.PostAsync("api/media/editor-sessions", form, ct);
+        var path = skipPreview ? "api/media/editor-sessions?skipPreview=true" : "api/media/editor-sessions";
+        using var response = await Http.PostAsync(path, form, ct);
         await response.EnsureSuccessAsync(Loc);
         return (await response.Content.ReadFromJsonAsync<MediaSessionDto>(ct))!;
     }, Loc, ct);
+
+    public Task<MediaSessionDto> UploadAsync(Stream stream, string name, string contentType, CancellationToken ct = default) =>
+        UploadAsync(stream, name, contentType, skipPreview: false, ct);
     public Task CancelSessionAsync(Guid sessionId, CancellationToken ct = default) => DeleteAsync($"api/media/editor-sessions/{sessionId}", ct);
     public Task ConsumeMediaAsync(Guid id, bool poster, Func<Stream, Task> consume, CancellationToken ct = default) => ConsumeAsync($"api/media/{id}?poster={poster}", consume, ct);
+    public Task ConsumeAchievementMediaAsync(Guid id, bool poster, Func<Stream, Task> consume, CancellationToken ct = default) => ConsumeAsync($"api/achievements/media/{id}?poster={poster}", consume, ct);
     public Task ConsumePreviewAsync(Guid sessionId, Func<Stream, Task> consume, CancellationToken ct = default) => ConsumeAsync($"api/media/editor-sessions/{sessionId}/preview?poster=false", consume, ct);
     public Task ConsumeFrameAsync(Guid sessionId, double seconds, Func<Stream, Task> consume, CancellationToken ct = default) => ConsumeAsync($"api/media/editor-sessions/{sessionId}/frame?timeSeconds={seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}", consume, ct);
     private Task ConsumeAsync(string url, Func<Stream, Task> consume, CancellationToken ct) => GuardAsync(async () =>

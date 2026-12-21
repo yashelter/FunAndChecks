@@ -5,7 +5,7 @@
             @onpointerdown="HideTooltip" @onpointerleave="HideTooltip" @onblur="HideTooltip"
             @onclick="HandleClickAsync" aria-label="@Name">
         @if (Active) { <span class="fc-profile-active-mark">@ProfileText.T("Активно", "Active")</span> }
-        <ProfileMedia Media="Image" Alt="@Name" Class="fc-profile-badge-image" />
+        <ProfileMedia Media="Image" Public="true" Alt="@Name" Class="fc-profile-badge-image" />
         <strong>@Name</strong>
         @if (!string.IsNullOrEmpty(Meta)) { <small>@Meta</small> }
     </button>

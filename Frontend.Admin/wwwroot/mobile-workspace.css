@@ -218,6 +218,12 @@
 
 /* Очереди в мобильном режиме */
 .fc-m-queue-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.fc-m-queue-top .fc-m-create-queue { margin-left: auto; background: var(--mud-palette-primary); color: var(--mud-palette-primary-text); }
+.fc-m-icon-btn[aria-busy="true"] { color: var(--fc-accent); border-color: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+    .fc-m-icon-btn[aria-busy="true"] svg { animation: fc-m-refresh .6s linear infinite; }
+}
+@keyframes fc-m-refresh { to { transform: rotate(360deg); } }
 .fc-m-seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 9px; border: 1px solid var(--fc-line); background: var(--fc-surface); }
 .fc-m-seg button { border: 0; border-radius: 6px; padding: 5px 12px; background: transparent; color: var(--fc-muted); font-size: 12px; font-weight: 550; cursor: pointer; }
 .fc-m-seg button.active { background: color-mix(in srgb, var(--fc-accent) 15%, var(--fc-surface-2)); color: var(--fc-accent); font-weight: 650; }

@@ -211,5 +211,11 @@ else
 }
 @if (_slotEditing is not null && _canManageCatalog)
 {
-    <MediaEditor @key="_slotEditing" AspectRatio="@(_slotEditing == "banner" ? 4 : 1)" Save="SaveSlotAsync" Close="() => _slotEditing = null" />
+    var (slotWidth, slotHeight) = _slotEditing switch
+    {
+        "banner" => (1600, 400),
+        "pattern" or "decor" => (256, 256),
+        _ => (512, 512)
+    };
+    <MediaEditor @key="_slotEditing" AspectRatio="@(_slotEditing == "banner" ? 4 : 1)" OutputWidth="slotWidth" OutputHeight="slotHeight" Save="SaveSlotAsync" Close="() => _slotEditing = null" />
 }

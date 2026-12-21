@@ -19,6 +19,7 @@
 
 @code {
     [Parameter] public MediaDto? Media { get; set; }
+    [Parameter] public bool Public { get; set; }
     [Parameter] public string Alt { get; set; } = "";
     [Parameter] public string Fallback { get; set; } = "◇";
     [Parameter] public string Class { get; set; } = "";
@@ -31,6 +32,7 @@
     private bool _disposed, _registered;
     private bool _visible;
     private Guid? _expected, _loadingId;
+    private bool _expectedPublic;
     private int _generation;
     private DotNetObjectReference<ProfileMedia>? _reference;
     private readonly CancellationTokenSource _life = new();
@@ -63,8 +65,8 @@
     }
     protected override async Task OnParametersSetAsync()
     {
-        if (Media?.Id == _expected) return;
-        _expected = Media?.Id; _generation++;
+        if (Media?.Id == _expected && Public == _expectedPublic) return;
+        _expected = Media?.Id; _expectedPublic = Public; _generation++;
         _registered = false;
         await ReleaseAsync();
     }
@@ -83,7 +85,7 @@
     private async Task MediaFailedAsync()
     {
         if (_disposed) return;
-        await ReleaseAsync();
+        await ReleaseCoreAsync(invalidate: true);
     }
 
     [JSInvokable] public async Task VisibilityChangedAsync(bool visible)
@@ -104,8 +106,8 @@
         MediaBlobLease? blob = null, poster = null;
         try
         {
-            blob = await Cache.AcquireAsync(media, false, ct);
-            if (media.HasPoster) poster = await Cache.AcquireAsync(media, true, ct);
+            blob = await Cache.AcquireAsync(media, false, Public, ct);
+            if (media.IsAnimated && media.HasPoster) poster = await Cache.AcquireAsync(media, true, Public, ct);
             if (_disposed || !_visible || generation != _generation) { await blob.DisposeAsync(); if (poster is not null) await poster.DisposeAsync(); return; }
             _loaded = media.Id; _blob = blob; _posterBlob = poster; _url = blob.Url; _poster = poster?.Url;
             _observe = true; await InvokeAsync(StateHasChanged);
@@ -115,7 +117,9 @@
     }
     private CancellationTokenSource? _loadCancel;
 
-    private async Task ReleaseAsync()
+    private Task ReleaseAsync() => ReleaseCoreAsync(invalidate: false);
+
+    private async Task ReleaseCoreAsync(bool invalidate)
     {
         _loadCancel?.Cancel();
         var blob = _blob; var poster = _posterBlob;
@@ -123,7 +127,16 @@
         _url = _poster = null;
         _loaded = null;
         _observe = true;
-        if (blob is not null) await blob.DisposeAsync(); if (poster is not null) await poster.DisposeAsync();
+        if (blob is not null)
+        {
+            if (invalidate) await blob.InvalidateAsync();
+            else await blob.DisposeAsync();
+        }
+        if (poster is not null)
+        {
+            if (invalidate) await poster.InvalidateAsync();
+            else await poster.DisposeAsync();
+        }
     }
     public async ValueTask DisposeAsync()
     {

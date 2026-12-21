@@ -94,7 +94,7 @@ else if (_profile is not null)
     </ProfileDialog>
 }
 @if (_account && _mine) { <AccountSettingsDialog Changed="LoadAsync" Close="() => _account = false" /> }
-@if (_avatarEditor) { <MediaEditor Save="SaveAvatarAsync" Close="() => _avatarEditor = false" /> }
+@if (_avatarEditor) { <MediaEditor OutputWidth="256" OutputHeight="256" Save="SaveAvatarAsync" Close="() => _avatarEditor = false" /> }
 @if (_award is not null) { <AchievementDetail AchievementId="_award.AchievementId" Award="_award" IsAdmin="_admin" BasePath="@BasePath" Changed="RefreshAwardAsync" Close="() => _award = null" /> }
 @if (_grant && _admin && _profile is not null) { <GrantAchievementDialog Recipient="@(new AchievementUserDto(_profile.UserId, _profile.FullName, _profile.GroupName, _profile.IsAdmin))" Changed="GrantDoneAsync" Close="() => _grant = false" /> }
 

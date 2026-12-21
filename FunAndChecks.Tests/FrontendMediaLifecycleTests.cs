@@ -1,9 +1,15 @@
 using System.Reflection;
 using System.Net;
+using System.Security.Claims;
 using FluentAssertions;
 using Frontend.Shared.Profiles;
 using Frontend.Shared.Resources;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.RenderTree;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 using NSubstitute;
 using Xunit;
@@ -69,6 +75,74 @@ public class FrontendMediaLifecycleTests
         exception.Should().BeNull();
         module.Calls.Should().BeEmpty();
         module.Disposals.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Editor_LocalStillFlow_MakesZeroPreviewOrFrameRequests_AndUploadsPreRenderedCrop()
+    {
+        var serverSessionId = Guid.NewGuid();
+        var sessionJson = $$"""{"id":"{{serverSessionId}}","width":512,"height":512,"durationSeconds":0,"kind":"Image","canAnimate":false,"expiresAtUtc":"2030-01-01T00:00:00Z"}""";
+        var module = new LocalEditorModule(
+            openResult: new { localId = 7, width = 800, height = 600, durationSeconds = 4.0, kind = "Gif", canAnimate = true, previewUrl = "blob:local-gif", useCanvas = true, error = (string?)null },
+            uploadBody: sessionJson,
+            preRendered: true);
+        var handler = new MediaResponseHandler();
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
+        MediaSelection? savedSelection = null;
+
+        var editor = new TestMediaEditor();
+        SetField(editor, "_module", module);
+        SetProperty(editor, "Api", new ProfileApi(http, Substitute.For<IStringLocalizer<AppStrings>>()));
+        SetProperty(editor, "OutputWidth", 512);
+        SetProperty(editor, "OutputHeight", 512);
+        SetProperty(editor, "Save", (Func<MediaSelection, Task<bool>>)(selection =>
+        {
+            savedSelection = selection;
+            return Task.FromResult(true);
+        }));
+
+        await InvokePrivateAsync(editor, "UploadCoreAsync");
+        await editor.SetStillModeAsync(true);
+        await editor.TimelineChangedAsync(0, 4, 1.8);
+        handler.Requests.Should().BeEmpty("opening and scrubbing frames must stay completely on the client");
+
+        await InvokePrivateAsync(editor, "SaveAsync");
+        await editor.DisposeAsync();
+
+        handler.Requests.Should().BeEmpty("upload happened in JS and consumed session does not call DELETE");
+        savedSelection.Should().NotBeNull();
+        savedSelection!.SessionId.Should().Be(serverSessionId);
+        savedSelection.Media.Should().Be(new MediaRenderRequest(0, 0, 1, 1, 0, 0, 0, "Still"));
+        module.Calls.Should().Contain("renderStillAndUpload");
+        module.ReleasedLocalIds.Should().Contain(7);
+    }
+
+    [Fact]
+    public async Task Editor_WhenSaveCallbackFails_CancelsTemporaryServerSessionImmediately()
+    {
+        var serverSessionId = Guid.NewGuid();
+        var sessionJson = $$"""{"id":"{{serverSessionId}}","width":320,"height":320,"durationSeconds":3.5,"kind":"Gif","canAnimate":true,"expiresAtUtc":"2030-01-01T00:00:00Z"}""";
+        var module = new LocalEditorModule(
+            openResult: new { localId = 11, width = 320, height = 320, durationSeconds = 3.5, kind = "Gif", canAnimate = true, previewUrl = "blob:local-gif", useCanvas = true, error = (string?)null },
+            uploadBody: sessionJson,
+            preRendered: false);
+        var handler = new MediaResponseHandler();
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
+
+        var editor = new TestMediaEditor();
+        SetField(editor, "_module", module);
+        SetProperty(editor, "Api", new ProfileApi(http, Substitute.For<IStringLocalizer<AppStrings>>()));
+        SetProperty(editor, "Save", (Func<MediaSelection, Task<bool>>)(_ => Task.FromResult(false)));
+
+        await InvokePrivateAsync(editor, "UploadCoreAsync");
+        await InvokePrivateAsync(editor, "SaveAsync");
+
+        try
+        {
+            module.Calls.Should().Contain("uploadLocalSource");
+            handler.MethodRequests.Should().Equal($"DELETE /api/media/editor-sessions/{serverSessionId}");
+        }
+        finally { await editor.DisposeAsync(); }
     }
 
     [Fact]
@@ -211,6 +285,107 @@ public class FrontendMediaLifecycleTests
         }
     }
 
+    [Fact]
+    public async Task Profile_StaticMedia_FetchesOnlyMainImage_AndPublicMediaUsesAchievementEndpoint()
+    {
+        var module = new PreviewModule();
+        var runtime = new PendingImportRuntime();
+        runtime.Complete(module);
+        var handler = new MediaResponseHandler();
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
+        var api = new ProfileApi(http, Substitute.For<IStringLocalizer<AppStrings>>());
+        await using var cache = new ProfileMediaCache(api, runtime, new AdjustableAuthStateProvider("user-1"));
+
+        using var renderer = new NoOpRenderer();
+        var staticId = Guid.NewGuid();
+        var animatedId = Guid.NewGuid();
+        var staticComponent = CreateProfileMedia(renderer, cache, runtime,
+            new MediaDto(staticId, "image/webp", 512, 512, 0, IsAnimated: false, HasPoster: true), isPublic: true);
+        var animatedComponent = CreateProfileMedia(renderer, cache, runtime,
+            new MediaDto(animatedId, "video/mp4", 512, 512, 3, IsAnimated: true, HasPoster: true), isPublic: true);
+
+        try
+        {
+            await renderer.Dispatcher.InvokeAsync(() => staticComponent.VisibilityChangedAsync(true));
+            await renderer.Dispatcher.InvokeAsync(() => animatedComponent.VisibilityChangedAsync(true));
+
+            handler.Requests.Should().Equal(
+                $"/api/achievements/media/{staticId}?poster=False",
+                $"/api/achievements/media/{animatedId}?poster=False",
+                $"/api/achievements/media/{animatedId}?poster=True");
+            GetField(staticComponent, "_poster").Should().BeNull();
+            GetField(animatedComponent, "_poster").Should().NotBeNull();
+        }
+        finally
+        {
+            await staticComponent.DisposeAsync();
+            await animatedComponent.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Cache_ReusesIdleBlobsAcrossScroll_EvictsOldestIdle_InvalidatesBroken_AndClearsOnAccountChange()
+    {
+        var module = new PreviewModule();
+        var runtime = new PendingImportRuntime();
+        runtime.Complete(module);
+        var handler = new MediaResponseHandler();
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
+        var api = new ProfileApi(http, Substitute.For<IStringLocalizer<AppStrings>>());
+        var auth = new AdjustableAuthStateProvider("user-1");
+        await using var cache = new ProfileMediaCache(api, runtime, auth, maxIdleEntries: 2);
+
+        var first = new MediaDto(Guid.NewGuid(), "image/webp", 256, 256, 0, false, false);
+        var second = new MediaDto(Guid.NewGuid(), "image/webp", 256, 256, 0, false, false);
+        var third = new MediaDto(Guid.NewGuid(), "image/webp", 256, 256, 0, false, false);
+
+        var lease1 = await cache.AcquireAsync(first, poster: false, publicMedia: true);
+        await lease1.DisposeAsync();
+
+        // Scrolling back into view reuses the cached blob without hitting the network again.
+        var reused1 = await cache.AcquireAsync(first, poster: false, publicMedia: true);
+        reused1.Url.Should().Be("blob:preview-1");
+        handler.Requests.Should().ContainSingle();
+        module.ReleasedUrls.Should().BeEmpty();
+
+        var lease2 = await cache.AcquireAsync(second, poster: false, publicMedia: true);
+        await lease2.DisposeAsync();
+        await reused1.DisposeAsync(); // order in idle LRU: second (oldest), then first (newest)
+
+        // Third idle entry evicts 'second' (oldest idle), keeping 'first'.
+        var lease3 = await cache.AcquireAsync(third, poster: false, publicMedia: true);
+        await lease3.DisposeAsync();
+        module.ReleasedUrls.Should().Equal("blob:preview-2");
+
+        var stillCachedFirst = await cache.AcquireAsync(first, poster: false, publicMedia: true);
+        stillCachedFirst.Url.Should().Be("blob:preview-1");
+        handler.Requests.Count.Should().Be(3);
+
+        // Explicit invalidation (@onerror) forces eviction and re-fetch on next acquire.
+        await stillCachedFirst.InvalidateAsync();
+        module.ReleasedUrls.Should().Equal("blob:preview-2", "blob:preview-1");
+        var reloadedFirst = await cache.AcquireAsync(first, poster: false, publicMedia: true);
+        reloadedFirst.Url.Should().Be("blob:preview-4");
+        await reloadedFirst.DisposeAsync();
+
+        // Account switch revokes all remaining cached blobs.
+        auth.SetUser("user-2");
+        await Task.Yield();
+        module.ReleasedUrls.Take(2).Should().Equal("blob:preview-2", "blob:preview-1");
+        module.ReleasedUrls.Skip(2).Should().BeEquivalentTo(["blob:preview-3", "blob:preview-4"]);
+    }
+
+    private static ProfileMediaComponent CreateProfileMedia(NoOpRenderer renderer, ProfileMediaCache cache, IJSRuntime js, MediaDto media, bool isPublic)
+    {
+        var component = new ProfileMediaComponent();
+        renderer.Attach(component);
+        SetProperty(component, "Cache", cache);
+        SetProperty(component, "JS", js);
+        SetProperty(component, "Media", media);
+        SetProperty(component, "Public", isPublic);
+        return component;
+    }
+
     private static TestMediaEditor CreateEditor(RecordingModule module)
     {
         var editor = new TestMediaEditor();
@@ -254,6 +429,9 @@ public class FrontendMediaLifecycleTests
     private sealed class TestMediaEditor : MediaEditor
     {
         public Task AfterRenderAsync() => base.OnAfterRenderAsync(false);
+        protected override Task NotifyChangedAsync() => Task.CompletedTask;
+        public Task SetStillModeAsync(bool still) =>
+            (Task)typeof(MediaEditor).GetMethod("SetStillAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, [still])!;
     }
 
     private sealed class TestSelectionPreview : MediaSelectionPreview
@@ -265,11 +443,42 @@ public class FrontendMediaLifecycleTests
     private sealed class MediaResponseHandler : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
+        public List<string> MethodRequests { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request.RequestUri!.PathAndQuery);
+            MethodRequests.Add($"{request.Method.Method} {request.RequestUri.PathAndQuery}");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) });
         }
+    }
+
+    private sealed class LocalEditorModule(object openResult, string uploadBody, bool preRendered) : IJSObjectReference
+    {
+        private static readonly System.Text.Json.JsonSerializerOptions WebJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+        public List<string> Calls { get; } = [];
+        public List<int> ReleasedLocalIds { get; } = [];
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            Calls.Add(identifier);
+            if (identifier == "releaseLocalFile" && args is { Length: > 0 } && args[0] is int id)
+            {
+                ReleasedLocalIds.Add(id);
+                return ValueTask.FromResult(default(TValue)!);
+            }
+            object? payload = identifier switch
+            {
+                "openLocalFile" => openResult,
+                "readCrop" => new { x = 0.5, y = 0.5, zoom = 1.0 },
+                "readTimeline" => new { start = 0.0, end = 3.5, frame = 1.8 },
+                "renderStillAndUpload" or "uploadLocalSource" => new { status = 200, body = uploadBody, preRendered },
+                _ => null
+            };
+            if (payload is null) return ValueTask.FromResult(default(TValue)!);
+            var json = System.Text.Json.JsonSerializer.Serialize(payload, WebJson);
+            return ValueTask.FromResult(System.Text.Json.JsonSerializer.Deserialize<TValue>(json, WebJson)!);
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class PreviewModule(bool pauseFirstUrl = false) : IJSObjectReference
@@ -339,4 +548,28 @@ public class FrontendMediaLifecycleTests
             return (TValue)(object)await _module.Task;
         }
     }
+
+    private sealed class AdjustableAuthStateProvider(string? userId) : AuthenticationStateProvider
+    {
+        private AuthenticationState _state = Build(userId);
+        public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(_state);
+        public void SetUser(string? nextUserId)
+        {
+            _state = Build(nextUserId);
+            NotifyAuthenticationStateChanged(Task.FromResult(_state));
+        }
+        private static AuthenticationState Build(string? id) => new(id is null
+            ? new ClaimsPrincipal(new ClaimsIdentity())
+            : new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id)], "jwt")));
+    }
+
+#pragma warning disable BL0006
+    private sealed class NoOpRenderer() : Renderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance)
+    {
+        public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
+        public void Attach(IComponent component) => AssignRootComponentId(component);
+        protected override void HandleException(Exception exception) => throw exception;
+        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.CompletedTask;
+    }
+#pragma warning restore BL0006
 }
