@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<SlotSessionService>();
         services.AddScoped<ISlotSessionService>(sp => sp.GetRequiredService<SlotSessionService>());
         services.AddScoped<IStudentSlotService, StudentSlotService>();
+        services.AddScoped<StatisticsReportService>();
         services.AddScoped<IReviewerStatisticsService, ReviewerStatisticsService>();
         services.AddScoped<ISubmissionService, SubmissionService>();
         services.AddScoped<IResultsService, ResultsService>();

@@ -1148,4 +1148,111 @@
   <data name="GradingMatrix_StatusAccepted" xml:space="preserve"><value>Зачтено</value></data>
   <data name="GradingMatrix_StatusRejected" xml:space="preserve"><value>На доработку</value></data>
   <data name="GradingMatrix_StatusNone" xml:space="preserve"><value>Не сдано</value></data>
+  <data name="Si_Overview" xml:space="preserve"><value>Обзор</value></data>
+  <data name="Si_OverviewHint" xml:space="preserve"><value>Нагрузка, динамика и сводная таблица</value></data>
+  <data name="Si_People" xml:space="preserve"><value>Преподаватели</value></data>
+  <data name="Si_PeopleHint" xml:space="preserve"><value>Личные рекорды, студенты и дуэли</value></data>
+  <data name="Si_Tasks" xml:space="preserve"><value>Задания</value></data>
+  <data name="Si_TasksHint" xml:space="preserve"><value>Сложность, попытки и доработки</value></data>
+  <data name="Si_Titles" xml:space="preserve"><value>Номинации</value></data>
+  <data name="Si_TitlesHint" xml:space="preserve"><value>Зал славы и тройки лидеров</value></data>
+  <data name="Si_Groups" xml:space="preserve"><value>Группы</value></data>
+  <data name="Si_AllGroups" xml:space="preserve"><value>Все группы</value></data>
+  <data name="Si_Retry" xml:space="preserve"><value>Повторить</value></data>
+  <data name="Si_Dates" xml:space="preserve"><value>Дата начала позже даты окончания.</value></data>
+  <data name="Si_Moscow" xml:space="preserve"><value>МСК</value></data>
+  <data name="Si_Load" xml:space="preserve"><value>Распределение проверок</value></data>
+  <data name="Si_Compare" xml:space="preserve"><value>Сравнение преподавателей</value></data>
+  <data name="Si_Opponent" xml:space="preserve"><value>Второй преподаватель</value></data>
+  <data name="Si_Duel" xml:space="preserve"><value>Дуэль</value></data>
+  <data name="Si_Clients" xml:space="preserve"><value>Постоянные клиенты</value></data>
+  <data name="Si_Hard" xml:space="preserve"><value>Чаще всего на доработку</value></data>
+  <data name="Si_Records" xml:space="preserve"><value>Личные рекорды</value></data>
+  <data name="Si_Latest" xml:space="preserve"><value>Самая поздняя проверка</value></data>
+  <data name="Si_TaskNote" xml:space="preserve"><value>Сначала задания с наибольшим средним числом попыток до зачёта. Нажмите на задание, чтобы увидеть распределение. Для зачётов в выбранном периоде учитываются и более ранние попытки.</value></data>
+  <data name="Si_First" xml:space="preserve"><value>С первого раза, % зачётов</value></data>
+  <data name="Si_Attempts" xml:space="preserve"><value>Попыток до зачёта</value></data>
+  <data name="Si_Max" xml:space="preserve"><value>Макс. попыток</value></data>
+  <data name="Si_Chain" xml:space="preserve"><value>Серия доработок</value></data>
+  <data name="Si_Funnel" xml:space="preserve"><value>Зачёты по номеру попытки</value></data>
+  <data name="Si_Heat" xml:space="preserve"><value>Доля доработок по заданиям</value></data>
+  <data name="Si_Min" xml:space="preserve"><value>Минимум наблюдений для процентных номинаций</value></data>
+  <data name="Si_Missing" xml:space="preserve"><value>Пока недостаточно данных</value></data>
+  <data name="Si_Top" xml:space="preserve"><value>Тройка лидеров</value></data>
+  <data name="Si_Note" xml:space="preserve"><value>Для очередей учитывается дата вступления, для слотов — завершения. Достижения учитываются только при выборе всех предметов. Один посетитель считается один раз у каждого преподавателя.</value></data>
+  <data name="Si_Calendar" xml:space="preserve"><value>Календарь проверок</value></data>
+  <data name="Si_Dynamics" xml:space="preserve"><value>Динамика зачётов и доработок</value></data>
+  <data name="Si_Hours" xml:space="preserve"><value>Проверки по часам</value></data>
+  <data name="Si_Checks" xml:space="preserve"><value>Проверки</value></data>
+  <data name="Si_Accepted" xml:space="preserve"><value>Зачёты</value></data>
+  <data name="Si_Rejected" xml:space="preserve"><value>Доработки</value></data>
+  <data name="Si_Rate" xml:space="preserve"><value>Зачтено</value></data>
+  <data name="Si_Students" xml:space="preserve"><value>Студенты</value></data>
+  <data name="Si_Average" xml:space="preserve"><value>Заданий на студента</value></data>
+  <data name="Si_Share" xml:space="preserve"><value>Доля проверок</value></data>
+  <data name="Si_Days" xml:space="preserve"><value>Дни проверок</value></data>
+  <data name="Si_PerDay" xml:space="preserve"><value>Проверок в день</value></data>
+  <data name="Si_Queue" xml:space="preserve"><value>Приёмы в очереди</value></data>
+  <data name="Si_Slots" xml:space="preserve"><value>Приёмы в слотах</value></data>
+  <data name="Si_Visitors" xml:space="preserve"><value>Уникальные посетители</value></data>
+  <data name="Si_Grades" xml:space="preserve"><value>Оценки</value></data>
+  <data name="Si_Sessions" xml:space="preserve"><value>Переклички</value></data>
+  <data name="Si_Marks" xml:space="preserve"><value>Отметки посещаемости</value></data>
+  <data name="Si_Variants" xml:space="preserve"><value>Варианты</value></data>
+  <data name="Si_Awards" xml:space="preserve"><value>Достижения</value></data>
+  <data name="Si_Total" xml:space="preserve"><value>Всего действий</value></data>
+  <data name="Si_Wins" xml:space="preserve"><value>Номинации</value></data>
+  <data name="Si_Title0" xml:space="preserve"><value>Машина зачётов</value></data>
+  <data name="Si_Title0Hint" xml:space="preserve"><value>Плюсы кончились. Несите ещё.</value></data>
+  <data name="Si_Title1" xml:space="preserve"><value>Финальный босс</value></data>
+  <data name="Si_Title1Hint" xml:space="preserve"><value>Второй фазы ещё никто не видел.</value></data>
+  <data name="Si_Title2" xml:space="preserve"><value>Ангел-хранитель</value></data>
+  <data name="Si_Title2Hint" xml:space="preserve"><value>Ведомость под надёжной защитой.</value></data>
+  <data name="Si_Title3" xml:space="preserve"><value>Беспощадный</value></data>
+  <data name="Si_Title3Hint" xml:space="preserve"><value>Ещё одна маленькая правка.</value></data>
+  <data name="Si_Title4" xml:space="preserve"><value>Ночная сова</value></data>
+  <data name="Si_Title4Hint" xml:space="preserve"><value>Сон подождёт до шести.</value></data>
+  <data name="Si_Title5" xml:space="preserve"><value>Жаворонок</value></data>
+  <data name="Si_Title5Hint" xml:space="preserve"><value>С шести до девяти уже в строю.</value></data>
+  <data name="Si_Title6" xml:space="preserve"><value>Лев Толстой</value></data>
+  <data name="Si_Title6Hint" xml:space="preserve"><value>Комментариев на целый роман.</value></data>
+  <data name="Si_Title7" xml:space="preserve"><value>Молчаливый судья</value></data>
+  <data name="Si_Title7Hint" xml:space="preserve"><value>Причину доработки вы должны понять сами.</value></data>
+  <data name="Si_Title8" xml:space="preserve"><value>Безумный день</value></data>
+  <data name="Si_Title8Hint" xml:space="preserve"><value>Максимум проверок за сутки.</value></data>
+  <data name="Si_Title9" xml:space="preserve"><value>Неутомимый</value></data>
+  <data name="Si_Title9Hint" xml:space="preserve"><value>Серия дней без пауз.</value></data>
+  <data name="Si_Title10" xml:space="preserve"><value>Народный любимец</value></data>
+  <data name="Si_Title10Hint" xml:space="preserve"><value>Больше всего разных студентов с проверками.</value></data>
+  <data name="Si_Title11" xml:space="preserve"><value>День сурка</value></data>
+  <data name="Si_Title11Hint" xml:space="preserve"><value>Мы с вами где-то уже встречались.</value></data>
+  <data name="Si_Title12" xml:space="preserve"><value>Спасатель</value></data>
+  <data name="Si_Title12Hint" xml:space="preserve"><value>Принимает после замечаний коллег.</value></data>
+  <data name="Si_Title13" xml:space="preserve"><value>Конвейер</value></data>
+  <data name="Si_Title13Hint" xml:space="preserve"><value>Очереди и слоты под контролем.</value></data>
+  <data name="Si_Title14" xml:space="preserve"><value>Без выходных</value></data>
+  <data name="Si_Title14Hint" xml:space="preserve"><value>Суббота и воскресенье тоже рабочие.</value></data>
+  <data name="Si_Title15" xml:space="preserve"><value>Снайпер</value></data>
+  <data name="Si_Title15Hint" xml:space="preserve"><value>Зачёт с первого выстрела.</value></data>
+  <data name="Si_Title16" xml:space="preserve"><value>Вездесущий</value></data>
+  <data name="Si_Title16Hint" xml:space="preserve"><value>Побывал в наибольшем числе групп.</value></data>
+  <data name="Si_NoChecks" xml:space="preserve"><value>За выбранный период нет проверок.</value></data>
+  <data name="Si_NoPass" xml:space="preserve"><value>Пока нет зачётов.</value></data>
+  <data name="Dialog_GradeSummaryCount" xml:space="preserve"><value>Выставлено: {0}/{1}</value></data>
+  <data name="Dialog_GradeSummaryTotal" xml:space="preserve"><value>Сумма: {0} б.</value></data>
+  <data name="Dialog_GradeManualConfirmHint" xml:space="preserve"><value>Без автосохранения по фокусу</value></data>
+  <data name="Dialog_GradeDraft" xml:space="preserve"><value>Черновик: {0}</value></data>
+  <data name="Dialog_GradeConfirm" xml:space="preserve"><value>Выставить</value></data>
+  <data name="Dialog_GradeConfirmAll" xml:space="preserve"><value>Подтвердить ({0})</value></data>
+  <data name="Dialog_GradeReset" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="Dialog_GradeClear" xml:space="preserve"><value>Снять оценку</value></data>
+  <data name="Dialog_GradeCleared" xml:space="preserve"><value>Оценка снята.</value></data>
+  <data name="Dialog_GradeUnconfirmedCount" xml:space="preserve"><value>Не подтверждено: {0}</value></data>
+  <data name="Dialog_GradeUnconfirmedWarn" xml:space="preserve"><value>Есть неподтверждённые оценки ({0}) — подтвердите или сбросьте их перед выходом.</value></data>
+  <data name="Dialog_GradesBatchSaved" xml:space="preserve"><value>Подтверждено оценок: {0}</value></data>
+  <data name="Dialog_GradeDecrease" xml:space="preserve"><value>Уменьшить</value></data>
+  <data name="Dialog_GradeIncrease" xml:space="preserve"><value>Увеличить</value></data>
+  <data name="Dialog_GradeRevertDraft" xml:space="preserve"><value>Отменить черновик</value></data>
+  <data name="Dialog_GradePresetMax" xml:space="preserve"><value>Максимум</value></data>
+  <data name="Dialog_GradeConfirmHint" xml:space="preserve"><value>Подтвердить оценку (Enter)</value></data>
 </root>

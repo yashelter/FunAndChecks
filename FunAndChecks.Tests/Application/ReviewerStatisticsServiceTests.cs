@@ -1,4 +1,6 @@
 using FluentAssertions;
+using NSubstitute;
+using FunAndChecks.Application.Admins;
 using FunAndChecks.Application.Common.Exceptions;
 using FunAndChecks.Application.Statistics;
 using FunAndChecks.Domain.Entities;
@@ -53,6 +55,58 @@ public class ReviewerStatisticsServiceTests : IDisposable
     private static void Finished(ApplicationDbContext ctx, int queue, Guid student, Guid? by, int round = 1,
         QueueEntryStatus status = QueueEntryStatus.Finished) =>
         ctx.QueueEntries.Add(new QueueEntry { QueueEventId = queue, StudentId = student, Status = status, Round = round, JoinedAt = DateTime.UtcNow, FinishedByAdminId = by });
+
+    [Fact]
+    public async Task ReportAsync_PreservesEarlierAttemptsAcrossReviewersAndFiltersHiddenSubjects()
+    {
+        Fixture f = await SeedAsync();
+        await using ApplicationDbContext ctx = _db.NewContext();
+        IAdminAccessService access = Substitute.For<IAdminAccessService>();
+        access.GetAccessAsync(f.Anna, Arg.Any<CancellationToken>()).Returns(new AdminAccessDto([], [], [f.Physics], [], [f.Math, f.Physics]));
+        DateTime midnight = new(2026, 11, 30, 21, 0, 0, DateTimeKind.Utc);
+        ctx.Submissions.AddRange(
+            new Submission { AdminId = f.Anna, StudentId = f.Student1, TaskId = f.MathTask, Status = SubmissionStatus.Rejected, SubmittedAt = midnight.AddMinutes(-1) },
+            new Submission { AdminId = f.Boris, StudentId = f.Student1, TaskId = f.MathTask, Status = SubmissionStatus.Accepted, SubmittedAt = midnight },
+            new Submission { AdminId = f.Boris, StudentId = f.Student1, TaskId = f.PhysicsTask, Status = SubmissionStatus.Accepted, SubmittedAt = midnight });
+        await ctx.SaveChangesAsync();
+        StatisticsReportService service = new(ctx, access);
+        DateOnly day = new(2026, 12, 1);
+        StatisticsReport report = await service.GetAsync(f.Anna, new(null, [], day, day), CancellationToken.None);
+        report.Tasks.Should().ContainSingle().Which.Funnel[2].Should().Be(1);
+        ReviewerReport reviewer = report.Reviewers.Single(r => r.Id == f.Boris);
+        reviewer.Rescues.Should().Be(1);
+        reviewer.Hours[0].Should().Be(1);
+        reviewer.FirstAccepted.Should().Be(0);
+        report.Reviewers.Single(r => r.Id == f.Anna).Rejected.Should().Be(0);
+        StatisticsReport empty = await service.GetAsync(f.Anna, new(null, [-1], null, null), CancellationToken.None);
+        empty.Students.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ReportAsync_SeparatesBatchChecksVisitsAndUniqueStudents()
+    {
+        Fixture f = await SeedAsync();
+        await using ApplicationDbContext ctx = _db.NewContext();
+        IAdminAccessService access = Substitute.For<IAdminAccessService>();
+        access.GetAccessAsync(f.Anna, Arg.Any<CancellationToken>()).Returns(new AdminAccessDto([], [], [], [], [f.Math, f.Physics]));
+        DateTime time = new(2026, 12, 20, 7, 30, 0, DateTimeKind.Utc);
+        foreach (int task in new[] { f.MathTask, f.PhysicsTask })
+        {
+            ctx.Submissions.Add(new Submission { AdminId = f.Anna, StudentId = f.Student1, TaskId = task,
+                Status = SubmissionStatus.Accepted, SubmittedAt = time });
+        }
+        Finished(ctx, f.MathQueue, f.Student1, f.Anna);
+        Finished(ctx, f.MathQueue2, f.Student1, f.Anna);
+        await ctx.SaveChangesAsync();
+        StatisticsReportService service = new(ctx, access);
+        StatisticsReport report = await service.GetAsync(f.Anna, new(null, [], null, null), CancellationToken.None);
+        ReviewerReport reviewer = report.Reviewers.Single(r => r.Id == f.Anna);
+        reviewer.Students.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Checks = 2, Tasks = 2, Days = 1 });
+        reviewer.Queue.Should().Be(2);
+        reviewer.Visitors.Should().Be(1);
+        reviewer.LatestTime.Should().Be("10:30");
+        report.DistinctWorks.Should().Be(2);
+    }
 
     [Fact]
     public async Task CountsEveryAttempt_NotOnlyTheLatestPerTask()

@@ -1,3 +1,4 @@
+using FunAndChecks.Common;
 using FunAndChecks.Application.Statistics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +13,11 @@ namespace FunAndChecks.Controllers;
 [Authorize(Policy = AdminPermissions.STATISTICS)]
 public class StatisticsController(IReviewerStatisticsService statistics) : ControllerBase
 {
+    [HttpPost("report")]
+    public async Task<ActionResult<StatisticsReport>> ReportAsync(StatisticsFilter filter,
+        [FromServices] StatisticsReportService reports, CancellationToken ct) =>
+        Ok(await reports.GetAsync(User.GetUserId(), filter, ct));
+
     /// <summary>
     /// По каждому проверяющему: принятые и непринятые попытки (все) и сколько разных студентов он завершил в очереди.
     /// Без <paramref name="subjectId"/> — по всем предметам.

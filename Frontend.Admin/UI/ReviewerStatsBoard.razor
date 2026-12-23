@@ -1,50 +1,58 @@
-@* Статистика проверяющих — раздел «Управления», только для суперадминов. *@
-<section class="fc-panel fc-management-section fc-reviewer-stats">
-    <div class="fc-reviewer-stats-head">
-        <div>
-            <MudText Typo="Typo.h6">@Loc["Stats_Title"]</MudText>
-            <p class="fc-muted">@Loc["Stats_Subtitle"]</p>
-        </div>
-        <MudSelect T="int?" Value="_subjectId" ValueChanged="ChangeSubjectAsync" ToStringFunc="SubjectName"
-                   Label="@Loc["Common_Subject"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@_loading">
-            <MudSelectItem T="int?" Value="@((int?)null)">@Loc["Stats_AllSubjects"]</MudSelectItem>
-            @foreach (var subject in _subjects) { <MudSelectItem T="int?" Value="@subject.Id">@subject.Name</MudSelectItem> }
+@implements IDisposable
+<section class="fc-panel fc-management-section fc-insights">
+    <div class="si-filters">
+        <MudSelect T="int?" @bind-Value="_subject" Label="@Loc["Common_Subject"]" Clearable="true" Placeholder="@Loc["Stats_AllSubjects"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (SubjectDto subject in _subjects)
+            {
+                <MudSelectItem T="int?" Value="@subject.Id">@subject.Name</MudSelectItem>
+            }
         </MudSelect>
+        <MudSelect T="int" MultiSelection="true" @bind-SelectedValues="_selected" Clearable="true" Label="@Loc["Si_Groups"]" Placeholder="@Loc["Si_AllGroups"]" ToStringFunc="GroupName" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (GroupDto group in _groups)
+            {
+                <MudSelectItem T="int" Value="@group.Id">@group.Name</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="int" @bind-Value="_period" Label="@Loc["Stats_Period"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach ((int days, string key) in Periods)
+            {
+                <MudSelectItem T="int" Value="@days">@Loc[key]</MudSelectItem>
+            }
+        </MudSelect>
+        @if (_period == CUSTOM)
+        {
+            <MudDatePicker @bind-Date="_start" Label="@Loc["Stats_DateFrom"]" Clearable Variant="Variant.Outlined" Margin="Margin.Dense"/>
+            <MudDatePicker @bind-Date="_end" Label="@Loc["Stats_DateTo"]" Clearable Variant="Variant.Outlined" Margin="Margin.Dense"/>
+        }
     </div>
-
     @if (_loading)
     {
-        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        <MudProgressLinear Indeterminate Color="Color.Primary"/>
     }
-    else if (_rows.Count == 0)
+    @if (_error is not null)
     {
-        <div class="fc-core-empty"><MudText Class="fc-muted">@Loc["Stats_Empty"]</MudText></div>
+        <MudAlert Severity="Severity.Error">@_error <MudButton OnClick="InitializeAsync">@Loc["Si_Retry"]</MudButton></MudAlert>
     }
-    else
-    {
-        <MudTable T="ReviewerStatsDto" Items="_rows" Class="fc-management-table" Breakpoint="Breakpoint.Sm" Dense="true" Hover="true" Elevation="0">
-            <HeaderContent>
-                <MudTh><MudTableSortLabel T="ReviewerStatsDto" SortBy="@(r => r.FullName)">@Loc["Stats_Reviewer"]</MudTableSortLabel></MudTh>
-                <MudTh Class="fc-reviewer-stats-number"><MudTableSortLabel T="ReviewerStatsDto" SortBy="@(r => r.Accepted)">@Loc["Stats_Accepted"]</MudTableSortLabel></MudTh>
-                <MudTh Class="fc-reviewer-stats-number"><MudTableSortLabel T="ReviewerStatsDto" SortBy="@(r => r.Rejected)">@Loc["Stats_Rejected"]</MudTableSortLabel></MudTh>
-                <MudTh Class="fc-reviewer-stats-number"><MudTableSortLabel T="ReviewerStatsDto" SortBy="@(r => r.Attempts)" InitialDirection="SortDirection.Descending">@Loc["Stats_Attempts"]</MudTableSortLabel></MudTh>
-                <MudTh Class="fc-reviewer-stats-number"><MudTableSortLabel T="ReviewerStatsDto" SortBy="@(r => r.AcceptedShare ?? -1)">@Loc["Stats_AcceptedShare"]</MudTableSortLabel></MudTh>
-                <MudTh Class="fc-reviewer-stats-number" title="@Loc["Stats_StudentsFinishedHint"]"><MudTableSortLabel T="ReviewerStatsDto" SortBy="@(r => r.StudentsFinished)">@Loc["Stats_StudentsFinished"]</MudTableSortLabel></MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="@Loc["Stats_Reviewer"]">
-                    <span class="fc-reviewer-stats-name">
-                        <span class="fc-result-history-teacher" style="@LetterStyle(context.Color)">@context.Letter</span>
-                        <ProfileLink UserId="context.AdminId">@context.FullName</ProfileLink>
-                    </span>
-                </MudTd>
-                <MudTd DataLabel="@Loc["Stats_Accepted"]" Class="fc-reviewer-stats-number fc-semantic-success">@context.Accepted</MudTd>
-                <MudTd DataLabel="@Loc["Stats_Rejected"]" Class="fc-reviewer-stats-number fc-semantic-warning">@context.Rejected</MudTd>
-                <MudTd DataLabel="@Loc["Stats_Attempts"]" Class="fc-reviewer-stats-number"><strong>@context.Attempts</strong></MudTd>
-                <MudTd DataLabel="@Loc["Stats_AcceptedShare"]" Class="fc-reviewer-stats-number">@Share(context)</MudTd>
-                <MudTd DataLabel="@Loc["Stats_StudentsFinished"]" Class="fc-reviewer-stats-number">@context.StudentsFinished</MudTd>
-            </RowTemplate>
-        </MudTable>
-    }
-    <p class="fc-muted fc-reviewer-stats-note">@Loc["Stats_Note"]</p>
+    <div class="si-launch">
+        @foreach ((string key, string icon) in Panels)
+        {
+            <button type="button" disabled="@(_loading || !_ready)" @onclick="() => OpenAsync(key, _life.Token)">
+                <MudIcon Icon="@icon" Size="Size.Large"/>
+                <span><strong>@Loc[key]</strong><small>@Loc[key + "Hint"]</small></span>
+                <MudIcon Icon="@Icons.Material.Outlined.ArrowForward"/>
+            </button>
+        }
+    </div>
 </section>
+<MudDialog @bind-Visible="_open" Options="Options" Class="si-dialog">
+    <TitleContent>@Loc[_panel]</TitleContent>
+    <DialogContent>
+        @if (_report is not null)
+        {
+            <div class="fc-insights">
+                <p class="si-context">@_context</p>
+                <StatisticsView @key="_report" Report="_report" Panel="@_panel"/>
+            </div>
+        }
+    </DialogContent>
+</MudDialog>

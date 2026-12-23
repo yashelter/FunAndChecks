@@ -1,0 +1,288 @@
+@if (Report.Reviewers.Count == 0)
+{
+    <p>@Loc["Si_NoChecks"]</p>
+}
+else if (_view == DASHBOARD)
+{
+    <div class="si-kpis">
+        @Kpi("Checks", _total)
+        @Kpi("Accepted", Report.Reviewers.Sum(r => r.Accepted))
+        @Kpi("Rejected", Report.Reviewers.Sum(r => r.Rejected))
+        @Kpi("Students", Report.Students)
+        @Kpi("Queue", Report.Reviewers.Sum(r => r.Queue))
+        @Kpi("Slots", Report.Reviewers.Sum(r => r.Slots))
+        <div><small>@Loc["Si_Average"]</small><strong>@Format(Report.Students == 0 ? null : (double)Report.DistinctWorks / Report.Students)</strong></div>
+        @Kpi("Visitors", Report.Visitors)
+        @Kpi("People", Report.Reviewers.Count(r => r.LastUtc.HasValue))
+    </div>
+    <div class="si-grid">
+        <section><h3>@Loc["Si_Load"]</h3>
+            @foreach (ReviewerReport r in Report.Reviewers.Where(r => Checks(r) > 0))
+            {
+                <div style="@Tint(r)">@Bar(r.Name, Checks(r), _total, Format(Percent(Checks(r), _total), "%"))</div>
+            }
+        </section>
+        @Groups(_groups)
+    </div>
+    @Activity(_days, _hours)
+    <h3>@Loc["Si_Compare"]</h3>
+    <div class="si-scroll"><table><thead><tr><th>@Loc["Stats_Reviewer"]</th>
+        @foreach (Metric m in _metrics)
+        {
+            <th><button type="button" @onclick="() => Sort(m)">@Loc[m.Key] @(_sort == m ? _ascending ? "↑" : "↓" : "↕")</button></th>
+        }
+        <th>@Loc["Stats_ColLastActivity"]</th>
+    </tr></thead><tbody>
+    @foreach (ReviewerReport r in Ordered)
+    {
+        <tr><td><button type="button" class="si-person" @onclick="() => SelectPerson(r.Id)"><UserAvatar UserId="r.Id" Name="@r.Name"/>@r.Name</button></td>
+            @foreach (Metric m in _metrics)
+            {
+                <td>@Format(m.Read(r), m.Unit)</td>
+            }
+            <td>@Last(r)</td></tr>
+    }
+    </tbody></table></div>
+}
+else if (_view == PEOPLE)
+{
+    @if (Panel == DASHBOARD)
+    {
+        <MudButton OnClick="@(() => _view = DASHBOARD)">← @Loc[DASHBOARD]</MudButton>
+    }
+    <div class="si-filters">
+        <MudSelect T="Guid" Value="_left" ValueChanged="SelectPerson" Label="@Loc["Stats_Reviewer"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (ReviewerReport r in Report.Reviewers)
+            {
+                <MudSelectItem Value="r.Id">@r.Name</MudSelectItem>
+            }
+        </MudSelect>
+        @if (_duel)
+        {
+            <MudSelect T="Guid" @bind-Value="_right" Label="@Loc["Si_Opponent"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (ReviewerReport r in Report.Reviewers.Where(r => r.Id != _left))
+                {
+                    <MudSelectItem Value="r.Id">@r.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        <MudSwitch T="bool" @bind-Value="_duel" Disabled="@(Report.Reviewers.Count < 2)" Color="Color.Primary">@Loc["Si_Duel"]</MudSwitch>
+    </div>
+    @if (_duel)
+    {
+        <div class="si-duel si-match">@Identity(Current)<b>VS</b>@Identity(Rival)</div>
+        @foreach (Metric m in _metrics)
+        {
+            double? left = m.Read(Current), right = m.Read(Rival);
+            double maximum = Math.Max(left ?? 0, right ?? 0);
+            <div class="si-duel">
+                <div style="@Tint(Current)"><b>@Format(left, m.Unit)</b><i style="@Width(left ?? 0, maximum)"></i></div>
+                <span>@Loc[m.Key]</span>
+                <div style="@Tint(Rival)"><b>@Format(right, m.Unit)</b><i style="@Width(right ?? 0, maximum)"></i></div>
+            </div>
+        }
+    }
+    else
+    {
+        @Identity(Current)
+        <div class="si-kpis">
+            @foreach (Metric m in _metrics)
+            {
+                <div><small>@Loc[m.Key]</small><strong>@Format(m.Read(Current), m.Unit)</strong></div>
+            }
+        </div>
+        <div class="si-grid">
+            <section><h3>@Loc["Si_Clients"]</h3>
+                <div class="si-scroll"><table><thead><tr><th>@Loc["Si_Students"]</th>
+                @foreach (ClientOrder order in Enum.GetValues<ClientOrder>())
+                {
+                    <th><button type="button" @onclick="() => _order = order">@Loc["Si_" + order] @(_order == order ? "↓" : "")</button></th>
+                }
+                </tr></thead><tbody>
+                @{ List<StudentChecks> topClients = Clients.ToList(); }
+                @foreach (StudentChecks client in topClients)
+                {
+                    <tr><td><UserChip UserId="client.Id" Name="@client.Name" Compact="true"/></td>
+                    @foreach (ClientOrder order in Enum.GetValues<ClientOrder>())
+                    {
+                        int value = ClientValue(client, order);
+                        <td class="@(order == _order ? "si-focus" : "")" style="@Heat(value, topClients.Max(c => ClientValue(c, order)))">@value</td>
+                    }</tr>
+                }
+                </tbody></table></div>
+            </section>
+            @Groups(Current.Groups)
+            <section><h3>@Loc["Si_Hard"]</h3>
+                @foreach (TaskReport t in _tasks.Where(t => t.Reviewers.ContainsKey(_left)).OrderByDescending(t => t.Reviewers[_left].Checks - t.Reviewers[_left].Accepted).Take(TOP))
+                {
+                    CheckCounts c = t.Reviewers[_left];
+                    @Bar(t.Name, c.Checks - c.Accepted, c.Checks, $"{c.Checks - c.Accepted}/{c.Checks}")
+                }
+            </section>
+            <section><h3>@Loc["Si_Records"]</h3>
+                @if (Current.Days.Count > 0)
+                {
+                    KeyValuePair<DateOnly, CheckCounts> peak = Current.Days.MaxBy(d => d.Value.Checks);
+                    <p>⚡ @peak.Key · @peak.Value.Checks @Loc["Si_Checks"]</p>
+                    <p>🔥 @Loc["Si_Title9"] · @Current.Streak</p>
+                    <p>🔁 @Loc["Si_Title11"] · @Current.RepeatRecord</p>
+                    <p>🌙 @Loc["Si_Latest"] · @Current.LatestTime</p>
+                }
+                else { <small>@Loc["Si_NoChecks"]</small> }
+            </section>
+        </div>
+        @Activity(Current.Days, Current.Hours)
+    }
+}
+else if (_view == TASKS)
+{
+    <p>@Loc["Si_TaskNote"]</p>
+    <div class="si-scroll"><table><thead><tr>
+        @foreach (string key in new[] { "Tasks", "Checks", "First", "Attempts", "Max", "Chain" })
+        {
+            <th>@Loc["Si_" + key]</th>
+        }
+    </tr></thead><tbody>
+    @foreach (TaskReport t in _tasks)
+    {
+        <tr><td><details><summary>@t.Name</summary>
+            <h4>@Loc["Si_Funnel"]</h4>
+            @foreach ((int step, int count) in t.Funnel.OrderBy(x => x.Key))
+            {
+                @Bar($"№ {step}", count, Passed(t), count.ToString())
+            }
+            @if (t.Funnel.Count == 0) { <small>@Loc["Si_NoPass"]</small> }
+            <h4>@Loc["Si_Groups"] · @Loc["Si_Accepted"] / @Loc["Si_Checks"]</h4>
+            @foreach ((string group, CheckCounts counts) in t.Groups)
+            {
+                @Bar(group, counts.Accepted, counts.Checks, $"{counts.Accepted}/{counts.Checks}")
+            }
+            <h4>@Loc["Si_People"]</h4>
+            @foreach (ReviewerReport r in Report.Reviewers.Where(r => t.Reviewers.ContainsKey(r.Id)))
+            {
+                CheckCounts counts = t.Reviewers[r.Id];
+                @Bar(r.Name, counts.Accepted, counts.Checks, $"{counts.Accepted}/{counts.Checks}")
+            }
+        </details></td><td>@t.Checks</td><td>@Format(FirstRate(t), "%")</td><td>@Format(Average(t))</td><td>@t.Maximum</td><td>@t.ReturnStreak</td></tr>
+    }
+    </tbody></table></div>
+    <h3>@Loc["Si_Heat"]</h3>
+    <div class="si-scroll"><table><thead><tr><th>@Loc["Stats_Reviewer"]</th>
+        @foreach (TaskReport t in _tasks) { <th>@t.Name</th> }
+    </tr></thead><tbody>
+    @foreach (ReviewerReport r in Report.Reviewers)
+    {
+        <tr><td>@r.Name</td>
+        @foreach (TaskReport t in _tasks)
+        {
+            @if (t.Reviewers.TryGetValue(r.Id, out CheckCounts? c))
+            {
+                <td class="si-heat" style="@Heat(c.Checks - c.Accepted, c.Checks)" title="@CountTitle(c)">@Format(Percent(c.Checks - c.Accepted, c.Checks), "%")</td>
+            }
+            else { <td>—</td> }
+        }
+        </tr>
+    }
+    </tbody></table></div>
+    @if (_tasks.Count == 0) { <p>@Loc["Si_NoChecks"]</p> }
+}
+else
+{
+    <label>@Loc["Si_Min"] <input type="number" min="1" value="@_minimum" @onchange="MinimumAsync"/></label>
+    <div class="si-grid si-prizes">
+    @foreach (Prize p in _prizes)
+    {
+        <section><h3>@p.Icon @Loc[p.Key]</h3><small>@Loc[p.Key + "Hint"]</small>
+        @if (p.Scores.Count == 0)
+        {
+            <p>@Loc["Si_Missing"] @(p.BestBase.HasValue ? $"{p.BestBase}/{_minimum}" : "")</p>
+        }
+        else
+        {
+            @foreach (Score winner in p.Scores.TakeWhile(x => x.Result == p.Scores[0].Result))
+            {
+                <div class="si-winner"><UserChip UserId="winner.Person.Id" Name="@winner.Person.Name"/><strong>@winner.Display</strong></div>
+            }
+            <details><summary>@Loc["Si_Top"]</summary>
+                @foreach (Score score in p.Scores)
+                {
+                    int rank = 1 + p.Scores.TakeWhile(x => x.Result > score.Result).Count();
+                    if (rank > LEADERS) { break; }
+                    @Bar($"{rank}. {score.Person.Name}", (double)score.Result, (double)p.Scores[0].Result, score.Display)
+                }
+            </details>
+        }
+        </section>
+    }
+    </div>
+}
+@if (_view == PEOPLE || _view == DASHBOARD)
+{
+    <small>@Loc["Si_Note"]</small>
+}
+@code {
+    private string CountTitle(CheckCounts c) =>
+        $"{Loc["Si_Checks"]} {c.Checks} · {Loc["Si_Accepted"]} {c.Accepted} · {Loc["Si_Rejected"]} {c.Checks - c.Accepted}";
+
+    private RenderFragment Kpi(string key, int value) => @<div><small>@Loc["Si_" + key]</small><strong>@value</strong></div>;
+
+    private RenderFragment Identity(ReviewerReport r) => @<section class="si-identity" style="@Tint(r)">
+        <UserChip UserId="r.Id" Name="@r.Name"/>
+        <small>@Loc["Stats_ColLastActivity"] · @Last(r)</small>
+        @foreach (Prize win in Wins(r))
+        {
+            <span>@win.Icon @Loc[win.Key]</span>
+        }
+    </section>;
+
+    private RenderFragment Bar(string name, double value, double max, string text) => @<div class="si-bar">
+        <span>@name</span><b>@text</b><i style="@Width(value, max)"></i>
+    </div>;
+
+    private RenderFragment Groups(Dictionary<string, int> groups) => @<section><h3>@Loc["Si_Groups"]</h3>
+        @foreach ((string name, int count) in groups.OrderByDescending(g => g.Value))
+        {
+            @Bar(name, count, groups.Values.Max(), count.ToString())
+        }
+    </section>;
+
+    private RenderFragment Activity(Dictionary<DateOnly, CheckCounts> days, List<int> hours) => @<div class="si-grid">
+        @if (days.Count > 0)
+        {
+            int peak = days.Values.Max(d => d.Checks);
+            DateOnly first = days.Keys.Min();
+            DateOnly last = days.Keys.Max();
+            <section><h3>@Loc["Si_Calendar"]</h3>
+                <small>@first — @last</small>
+                <div class="si-scroll"><div class="si-calendar">
+                @for (int pad = 0; pad < ((int)first.DayOfWeek + 6) % 7; pad++)
+                {
+                    <i></i>
+                }
+                @for (int number = first.DayNumber; number <= last.DayNumber; number++)
+                {
+                    DateOnly day = DateOnly.FromDayNumber(number);
+                    CheckCounts c = days.GetValueOrDefault(day) ?? new(0, 0);
+                    <span style="@Heat(c.Checks, peak)" title="@($"{day:D} · {CountTitle(c)}")"></span>
+                }
+                </div></div>
+                <details><summary>@Loc["Si_Dynamics"]</summary>
+                    @foreach ((DateOnly day, CheckCounts c) in days.OrderByDescending(x => x.Key))
+                    {
+                        <div class="si-bar" title="@CountTitle(c)"><span>@day</span><b>@c.Accepted ✓ · @(c.Checks - c.Accepted) ×</b>
+                        <div style="@Width(c.Checks, peak)"><i style="@Width(c.Accepted, c.Checks)"></i></div></div>
+                    }
+                </details>
+            </section>
+            <section><h3>@Loc["Si_Hours"]</h3>
+                <div class="si-hours">
+                @for (int h = 0; h < hours.Count; h++)
+                {
+                    <span title="@($"{h}:00 · {hours[h]}")" style="@Heat(hours[h], hours.Max())">@h</span>
+                }
+                </div>
+            </section>
+        }
+        else { <small>@Loc["Si_NoChecks"]</small> }
+    </div>;
+}

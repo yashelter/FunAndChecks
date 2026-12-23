@@ -43,6 +43,14 @@ public class ReviewerStatisticsFlowTests : IDisposable
         using var admin = Client(adminToken);
         (await admin.GetAsync("/api/statistics/reviewers")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         using var superAdmin = Client(superToken);
+        const string REPORT = "/api/statistics/report";
+        StatisticsFilter filter = new(null, [], null, null);
+        (await anonymous.PostAsJsonAsync(REPORT, filter)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await admin.PostAsJsonAsync(REPORT, filter)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using HttpResponseMessage response = await superAdmin.PostAsJsonAsync(REPORT, filter);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Frontend.Shared.Models.StatisticsReport? report = await response.Content.ReadFromJsonAsync<Frontend.Shared.Models.StatisticsReport>();
+        report!.Reviewers.Should().Contain(r => r.Id == superId);
         var stats = await superAdmin.GetFromJsonAsync<List<ReviewerStatsDto>>("/api/statistics/reviewers");
         stats.Should().Contain(s => s.AdminId == superId);
         (await superAdmin.GetAsync("/api/statistics/reviewers?subjectId=987654")).StatusCode.Should().Be(HttpStatusCode.NotFound);

@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Net;
 using Frontend.Shared.Api;
 using Frontend.Shared.Models;
 using Frontend.Shared.Resources;
 using Frontend.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -17,7 +19,7 @@ public static class StudentDialogResults
     public const string Next = "next";
 }
 
-public partial class StudentInteractionDialog : IDisposable
+public partial class StudentInteractionDialog : IAsyncDisposable
 {
     private const string GreenColor = "#43A047";
     private const string BrownColor = "#8D6E63";
@@ -54,11 +56,14 @@ public partial class StudentInteractionDialog : IDisposable
     // null — оценка не выставлена: поле пустое, а не показывает минимум как будто это оценка.
     private readonly Dictionary<int, int?> _gradeInputs = [];
     private readonly Dictionary<int, int> _currentGrades = [];
+    private readonly HashSet<int> _savingGrades = [];
+    private readonly HashSet<int> _flashedGrades = [];
     private readonly HashSet<int> _openHistory = [];
     private readonly HashSet<int> _openGroups = [];
     private readonly Dictionary<int, List<SubmissionLogDto>> _history = [];
     private readonly HashSet<int> _historyErrors = [];
     private readonly HashSet<int> _savingTasks = [];
+
     private bool _loadingTasks = true;
     private bool _busy;
     private bool _hasChanges;
@@ -70,6 +75,19 @@ public partial class StudentInteractionDialog : IDisposable
     // Выбран ли цвет (включая сброс в null) — до выбора «Применить» неактивна.
     private bool _pickerTouched;
     private UnsavedChangesTracker.Registration _edits = null!;
+
+    private ElementReference _tabsBar;
+    private ElementReference _swipeViewport;
+    private ElementReference _swipeTrack;
+    private IJSObjectReference? _swipeModule;
+    private DotNetObjectReference<StudentInteractionDialog>? _swipeSelf;
+
+    private int GradesTabIndex => 1;
+    private int ColorTabIndex => ReadOnly ? -1 : 2;
+    private int AchievementsTabIndex => ReadOnly ? 2 : 3;
+    private int VariantsTabIndex => ReadOnly ? 3 : 4;
+    private int TabCount => ReadOnly ? 4 : 5;
+    private int DirtyGradesCount => _components.Count(c => IsGradeDirty(c.Id));
 
     private void SetPickerColor(string? hex)
     {
@@ -126,6 +144,23 @@ public partial class StudentInteractionDialog : IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && !_disposed)
+        {
+            try
+            {
+                _swipeModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Frontend.Admin/dialog-swipe.js?v=1");
+                if (_disposed)
+                {
+                    await _swipeModule.DisposeAsync();
+                    _swipeModule = null;
+                    return;
+                }
+                _swipeSelf = DotNetObjectReference.Create(this);
+                await _swipeModule.InvokeVoidAsync("attach", _swipeViewport, _swipeTrack, _tabsBar, _swipeSelf, TabCount, _activePanelIndex);
+            }
+            catch (JSException) { /* Жесты — удобство, не ошибка. */ }
+        }
+
         if (!_focusPending || _loadingTasks || FocusTaskId is not int focus) return;
         _focusPending = false;
         try
@@ -134,6 +169,28 @@ public partial class StudentInteractionDialog : IDisposable
             await module.InvokeAsync<bool>("scrollToElement", $"task-{focus}");
         }
         catch (JSException) { /* Прокрутка — удобство, не ошибка. */ }
+    }
+
+    private async Task SelectTabAsync(int index)
+    {
+        index = Math.Clamp(index, 0, TabCount - 1);
+        _activePanelIndex = index;
+        if (_swipeModule is not null)
+        {
+            try { await _swipeModule.InvokeVoidAsync("setIndex", _swipeViewport, index, true); }
+            catch (JSException) { }
+        }
+    }
+
+    [JSInvokable]
+    public Task OnSwipeTabChangedAsync(int index)
+    {
+        if (_disposed) return Task.CompletedTask;
+        var next = Math.Clamp(index, 0, TabCount - 1);
+        if (next == _activePanelIndex) return Task.CompletedTask;
+        _activePanelIndex = next;
+        StateHasChanged();
+        return Task.CompletedTask;
     }
 
     private async Task ToggleHistoryAsync(int taskId)
@@ -235,7 +292,7 @@ public partial class StudentInteractionDialog : IDisposable
     private async Task ChangeStatusAsync(QueueEntryStatus status, string? next = null)
     {
         if (ReadOnly || _busy || EventId is null) return;
-        if (!await SaveDirtyGradesAsync()) return;
+        if (!await EnsureNoDirtyGradesAsync()) return;
         _busy = true;
         try
         {
@@ -254,7 +311,6 @@ public partial class StudentInteractionDialog : IDisposable
     }
 
     private Task FinishAndNextAsync() => ChangeStatusAsync(QueueEntryStatus.Finished, StudentDialogResults.Next);
-
 
     private async Task ReworkAsync(TaskWithStatusDto task)
     {
@@ -277,7 +333,7 @@ public partial class StudentInteractionDialog : IDisposable
             await Submissions.CreateAsync(new CreateSubmissionRequest(StudentId, task.Id, status, comment));
             ReplaceStatus(task.Id, status);
             _hasChanges = true;
-            _edits.MarkClean();
+            if (DirtyGradesCount == 0) _edits.MarkClean();
             if (status == SubmissionStatus.Rejected) _openHistory.Add(task.Id);
             if (status == SubmissionStatus.Accepted) Seasons.Celebrate();
             if (_openHistory.Contains(task.Id)) await LoadHistoryAsync(task.Id);
@@ -317,60 +373,163 @@ public partial class StudentInteractionDialog : IDisposable
     private void ReplaceStatus(int taskId, SubmissionStatus status) =>
         _tasks = _tasks.Select(t => t.Id == taskId ? t with { Status = status } : t).ToList();
 
-    // Сохранения оценок идут цепочкой и не занимают _busy: кнопки «Завершить»/«Закрыть» остаются живыми
-    // и просто дожидаются цепочки, а не теряют клик, пока идёт автосохранение после выхода из поля.
-    private Task _gradeSaves = Task.CompletedTask;
+    // ── Оценки: только явное подтверждение (без автосохранения по blur) ──
 
-    private Task SetGradeAsync(int componentId)
+    private void SetGradeDraft(GradeComponentDto component, int value)
     {
-        if (ReadOnly) return Task.CompletedTask;
-        return _gradeSaves = SaveGradeAfterAsync(_gradeSaves, componentId);
+        if (ReadOnly) return;
+        _gradeInputs[component.Id] = Math.Clamp(value, component.MinPoints, component.MaxPoints);
+        if (DirtyGradesCount > 0) _edits.MarkDirty();
+        else _edits.MarkClean();
     }
 
-    private async Task SaveGradeAfterAsync(Task previous, int componentId)
+    private void StepGradeDraft(GradeComponentDto component, int delta)
     {
-        try { await previous; } catch (Exception) { /* Ошибку прошлого сохранения уже показали; цепочка не должна встать. */ }
-        // Значение берём на момент своей очереди: повторный клик или blur после сохранения — ничего не делают.
-        if (!IsGradeDirty(componentId) || _gradeInputs.GetValueOrDefault(componentId) is not int points) return;
+        if (ReadOnly) return;
+        var current = _gradeInputs.GetValueOrDefault(component.Id)
+            ?? (_currentGrades.TryGetValue(component.Id, out var saved) ? saved : component.MinPoints);
+        SetGradeDraft(component, current + delta);
+    }
+
+    private void OnGradeInputChanged(GradeComponentDto component, ChangeEventArgs e)
+    {
+        if (ReadOnly) return;
+        var raw = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            _gradeInputs[component.Id] = null;
+        }
+        else if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            _gradeInputs[component.Id] = Math.Clamp(parsed, component.MinPoints, component.MaxPoints);
+        }
+        if (DirtyGradesCount > 0) _edits.MarkDirty();
+        else _edits.MarkClean();
+    }
+
+    private async Task OnGradeKeyDownAsync(GradeComponentDto component, KeyboardEventArgs e)
+    {
+        if (ReadOnly) return;
+        if (e.Key == "Enter" && IsGradeDirty(component.Id))
+        {
+            await ConfirmGradeAsync(component.Id);
+        }
+        else if (e.Key == "Escape")
+        {
+            ResetGradeDraft(component.Id);
+        }
+    }
+
+    private void ResetGradeDraft(int componentId)
+    {
+        _gradeInputs[componentId] = _currentGrades.TryGetValue(componentId, out var current) ? current : null;
+        if (DirtyGradesCount == 0) _edits.MarkClean();
+    }
+
+    private void ResetAllGradeDrafts()
+    {
+        foreach (var c in _components)
+        {
+            _gradeInputs[c.Id] = _currentGrades.TryGetValue(c.Id, out var current) ? current : null;
+        }
+        _edits.MarkClean();
+    }
+
+    private async Task ConfirmGradeAsync(int componentId, bool showToast = true)
+    {
+        if (ReadOnly || !IsGradeDirty(componentId) || _gradeInputs.GetValueOrDefault(componentId) is not int points) return;
+        if (!_savingGrades.Add(componentId)) return;
         try
         {
             await Grades.SetGradeAsync(componentId, StudentId, new SetGradeRequest(points, null));
             _currentGrades[componentId] = points;
+            _gradeInputs[componentId] = points;
             _hasChanges = true;
-            Snackbar.Add(Loc["Dialog_GradeSaved"], Severity.Success);
-            _edits.MarkClean();
+            if (DirtyGradesCount == 0) _edits.MarkClean();
+            if (showToast) Snackbar.Add(Loc["Dialog_GradeSaved"], Severity.Success);
+            _ = FlashGradeCardAsync(componentId);
         }
         catch (ApiException ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
+        finally
+        {
+            _savingGrades.Remove(componentId);
+        }
     }
 
-    /// <summary>Автосохранение при выходе из поля: введённая оценка не теряется при закрытии диалога.</summary>
-    private async Task GradeBlurAsync(int componentId)
+    private async Task ConfirmAllDirtyGradesAsync()
     {
-        if (IsGradeDirty(componentId)) await SetGradeAsync(componentId);
+        if (ReadOnly || _busy) return;
+        var dirtyIds = _components.Select(c => c.Id).Where(IsGradeDirty).ToList();
+        if (dirtyIds.Count == 0) return;
+
+        _busy = true;
+        var saved = 0;
+        try
+        {
+            foreach (var id in dirtyIds)
+            {
+                await ConfirmGradeAsync(id, showToast: false);
+                if (!IsGradeDirty(id)) saved++;
+            }
+            if (saved > 0)
+            {
+                Snackbar.Add(string.Format(Loc["Dialog_GradesBatchSaved"], saved), Severity.Success);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ClearGradeAsync(int componentId)
+    {
+        if (ReadOnly || !_currentGrades.ContainsKey(componentId) || !_savingGrades.Add(componentId)) return;
+        try
+        {
+            await Grades.DeleteGradeAsync(componentId, StudentId);
+            _currentGrades.Remove(componentId);
+            _gradeInputs[componentId] = null;
+            _hasChanges = true;
+            if (DirtyGradesCount == 0) _edits.MarkClean();
+            Snackbar.Add(Loc["Dialog_GradeCleared"], Severity.Info);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _savingGrades.Remove(componentId);
+        }
+    }
+
+    private async Task FlashGradeCardAsync(int componentId)
+    {
+        _flashedGrades.Add(componentId);
+        StateHasChanged();
+        await Task.Delay(700);
+        if (_disposed) return;
+        _flashedGrades.Remove(componentId);
+        await InvokeAsync(StateHasChanged);
     }
 
     private bool IsGradeDirty(int componentId) =>
         _gradeInputs.GetValueOrDefault(componentId) is int value &&
         (!_currentGrades.TryGetValue(componentId, out var current) || current != value);
 
-    /// <summary>Сохраняет все изменённые, но не сохранённые оценки. false — если что-то не сохранилось.</summary>
-    private async Task<bool> SaveDirtyGradesAsync()
+    /// <summary>Не даёт закрыть окно или сменить статус очереди, пока есть неподтверждённые черновики оценок.</summary>
+    private async Task<bool> EnsureNoDirtyGradesAsync()
     {
         if (ReadOnly) return true;
-        try { await _gradeSaves; } catch (Exception) { /* Не сохранившиеся оценки останутся «грязными» и будут сохранены ниже. */ }
-        foreach (var id in _components.Select(c => c.Id).Where(IsGradeDirty).ToList())
-        {
-            await SetGradeAsync(id);
-            if (IsGradeDirty(id))
-            {
-                Snackbar.Add(Loc["Dialog_GradeNotSaved"], Severity.Warning);
-                return false;
-            }
-        }
-        return true;
+        var count = DirtyGradesCount;
+        if (count == 0) return true;
+        await SelectTabAsync(GradesTabIndex);
+        Snackbar.Add(string.Format(Loc["Dialog_GradeUnconfirmedWarn"], count), Severity.Warning);
+        return false;
     }
 
     private async Task ApplyColorAsync(string? color)
@@ -385,7 +544,7 @@ public partial class StudentInteractionDialog : IDisposable
             _pickerTouched = false;
             await OnColorApplied.InvokeAsync(new StudentColorUpdateDto(StudentId, color));
             Snackbar.Add(color is null ? Loc["Dialog_FillRemoved"] : Loc["Dialog_ColorApplied"], Severity.Success);
-            _edits.MarkClean();
+            if (DirtyGradesCount == 0) _edits.MarkClean();
         }
         catch (ApiException ex)
         {
@@ -396,15 +555,23 @@ public partial class StudentInteractionDialog : IDisposable
 
     private async Task Cancel()
     {
-        if (!await SaveDirtyGradesAsync()) return;
+        if (!await EnsureNoDirtyGradesAsync()) return;
         _edits.MarkClean();
         MudDialog.Close(_hasChanges ? DialogResult.Ok(true) : DialogResult.Cancel());
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _disposed = true;
         _edits?.Dispose();
+        if (_swipeModule is not null)
+        {
+            try { await _swipeModule.InvokeVoidAsync("detach", _swipeViewport); }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+            await _swipeModule.DisposeAsync();
+        }
+        _swipeSelf?.Dispose();
     }
 
     private string StatusText(SubmissionStatus status) => status switch

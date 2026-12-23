@@ -1146,4 +1146,111 @@
   <data name="GradingMatrix_StatusAccepted" xml:space="preserve"><value>Accepted</value></data>
   <data name="GradingMatrix_StatusRejected" xml:space="preserve"><value>Rework</value></data>
   <data name="GradingMatrix_StatusNone" xml:space="preserve"><value>Not submitted</value></data>
+  <data name="Si_Overview" xml:space="preserve"><value>Overview</value></data>
+  <data name="Si_OverviewHint" xml:space="preserve"><value>Workload, trends and totals</value></data>
+  <data name="Si_People" xml:space="preserve"><value>Reviewers</value></data>
+  <data name="Si_PeopleHint" xml:space="preserve"><value>Records, students and duels</value></data>
+  <data name="Si_Tasks" xml:space="preserve"><value>Tasks</value></data>
+  <data name="Si_TasksHint" xml:space="preserve"><value>Difficulty, attempts and revisions</value></data>
+  <data name="Si_Titles" xml:space="preserve"><value>Awards</value></data>
+  <data name="Si_TitlesHint" xml:space="preserve"><value>Hall of fame and top three</value></data>
+  <data name="Si_Groups" xml:space="preserve"><value>Groups</value></data>
+  <data name="Si_AllGroups" xml:space="preserve"><value>All groups</value></data>
+  <data name="Si_Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="Si_Dates" xml:space="preserve"><value>Start date is after end date.</value></data>
+  <data name="Si_Moscow" xml:space="preserve"><value>Moscow time</value></data>
+  <data name="Si_Load" xml:space="preserve"><value>Review share</value></data>
+  <data name="Si_Compare" xml:space="preserve"><value>Compare reviewers</value></data>
+  <data name="Si_Opponent" xml:space="preserve"><value>Second reviewer</value></data>
+  <data name="Si_Duel" xml:space="preserve"><value>Duel</value></data>
+  <data name="Si_Clients" xml:space="preserve"><value>Frequent students</value></data>
+  <data name="Si_Hard" xml:space="preserve"><value>Most returns</value></data>
+  <data name="Si_Records" xml:space="preserve"><value>Personal records</value></data>
+  <data name="Si_Latest" xml:space="preserve"><value>Latest review time</value></data>
+  <data name="Si_TaskNote" xml:space="preserve"><value>Sorted by average attempts to pass. Select a task to see its breakdown. Earlier attempts count for passes in the selected period.</value></data>
+  <data name="Si_First" xml:space="preserve"><value>First try among passes</value></data>
+  <data name="Si_Attempts" xml:space="preserve"><value>Attempts to pass</value></data>
+  <data name="Si_Max" xml:space="preserve"><value>Most attempts</value></data>
+  <data name="Si_Chain" xml:space="preserve"><value>Return streak</value></data>
+  <data name="Si_Funnel" xml:space="preserve"><value>Passes by attempt</value></data>
+  <data name="Si_Heat" xml:space="preserve"><value>Return rate by task</value></data>
+  <data name="Si_Min" xml:space="preserve"><value>Minimum sample for percentage awards</value></data>
+  <data name="Si_Missing" xml:space="preserve"><value>Not enough data</value></data>
+  <data name="Si_Top" xml:space="preserve"><value>Top three</value></data>
+  <data name="Si_Note" xml:space="preserve"><value>Queues use join dates and slots use completion dates. Achievements count only across all subjects. Visitors are counted once per reviewer.</value></data>
+  <data name="Si_Calendar" xml:space="preserve"><value>Review calendar</value></data>
+  <data name="Si_Dynamics" xml:space="preserve"><value>Pass and return trends</value></data>
+  <data name="Si_Hours" xml:space="preserve"><value>Hourly checks</value></data>
+  <data name="Si_Checks" xml:space="preserve"><value>Checks</value></data>
+  <data name="Si_Accepted" xml:space="preserve"><value>Accepted</value></data>
+  <data name="Si_Rejected" xml:space="preserve"><value>Returned</value></data>
+  <data name="Si_Rate" xml:space="preserve"><value>Accepted rate</value></data>
+  <data name="Si_Students" xml:space="preserve"><value>Students</value></data>
+  <data name="Si_Average" xml:space="preserve"><value>Tasks per student</value></data>
+  <data name="Si_Share" xml:space="preserve"><value>Share of checks</value></data>
+  <data name="Si_Days" xml:space="preserve"><value>Review days</value></data>
+  <data name="Si_PerDay" xml:space="preserve"><value>Checks per active day</value></data>
+  <data name="Si_Queue" xml:space="preserve"><value>Queue visits</value></data>
+  <data name="Si_Slots" xml:space="preserve"><value>Slot visits</value></data>
+  <data name="Si_Visitors" xml:space="preserve"><value>Unique visitors</value></data>
+  <data name="Si_Grades" xml:space="preserve"><value>Grades</value></data>
+  <data name="Si_Sessions" xml:space="preserve"><value>Roll calls</value></data>
+  <data name="Si_Marks" xml:space="preserve"><value>Attendance marks</value></data>
+  <data name="Si_Variants" xml:space="preserve"><value>Variants</value></data>
+  <data name="Si_Awards" xml:space="preserve"><value>Achievements</value></data>
+  <data name="Si_Total" xml:space="preserve"><value>Total actions</value></data>
+  <data name="Si_Wins" xml:space="preserve"><value>Titles</value></data>
+  <data name="Si_Title0" xml:space="preserve"><value>Acceptance machine</value></data>
+  <data name="Si_Title0Hint" xml:space="preserve"><value>More plus signs, please.</value></data>
+  <data name="Si_Title1" xml:space="preserve"><value>Final boss</value></data>
+  <data name="Si_Title1Hint" xml:space="preserve"><value>Nobody has seen phase two yet.</value></data>
+  <data name="Si_Title2" xml:space="preserve"><value>Guardian angel</value></data>
+  <data name="Si_Title2Hint" xml:space="preserve"><value>Guarding the gradebook.</value></data>
+  <data name="Si_Title3" xml:space="preserve"><value>Relentless</value></data>
+  <data name="Si_Title3Hint" xml:space="preserve"><value>Just one more tiny fix.</value></data>
+  <data name="Si_Title4" xml:space="preserve"><value>Night owl</value></data>
+  <data name="Si_Title4Hint" xml:space="preserve"><value>Checking from 22:00 to 06:00.</value></data>
+  <data name="Si_Title5" xml:space="preserve"><value>Early bird</value></data>
+  <data name="Si_Title5Hint" xml:space="preserve"><value>On duty from six to nine.</value></data>
+  <data name="Si_Title6" xml:space="preserve"><value>Leo Tolstoy</value></data>
+  <data name="Si_Title6Hint" xml:space="preserve"><value>Enough characters for a novel.</value></data>
+  <data name="Si_Title7" xml:space="preserve"><value>Silent judge</value></data>
+  <data name="Si_Title7Hint" xml:space="preserve"><value>Find the problem yourself.</value></data>
+  <data name="Si_Title8" xml:space="preserve"><value>Busiest day</value></data>
+  <data name="Si_Title8Hint" xml:space="preserve"><value>Most checks in one day.</value></data>
+  <data name="Si_Title9" xml:space="preserve"><value>Unstoppable</value></data>
+  <data name="Si_Title9Hint" xml:space="preserve"><value>Longest streak of days.</value></data>
+  <data name="Si_Title10" xml:space="preserve"><value>Crowd favourite</value></data>
+  <data name="Si_Title10Hint" xml:space="preserve"><value>Most distinct students reviewed.</value></data>
+  <data name="Si_Title11" xml:space="preserve"><value>Groundhog day</value></data>
+  <data name="Si_Title11Hint" xml:space="preserve"><value>Most checks of one student's task.</value></data>
+  <data name="Si_Title12" xml:space="preserve"><value>Rescuer</value></data>
+  <data name="Si_Title12Hint" xml:space="preserve"><value>Accepted after a colleague requested changes.</value></data>
+  <data name="Si_Title13" xml:space="preserve"><value>Assembly line</value></data>
+  <data name="Si_Title13Hint" xml:space="preserve"><value>Most completed queue and slot visits.</value></data>
+  <data name="Si_Title14" xml:space="preserve"><value>Weekend warrior</value></data>
+  <data name="Si_Title14Hint" xml:space="preserve"><value>Checks on Saturday and Sunday.</value></data>
+  <data name="Si_Title15" xml:space="preserve"><value>Sharpshooter</value></data>
+  <data name="Si_Title15Hint" xml:space="preserve"><value>Acceptance rate on first attempts.</value></data>
+  <data name="Si_Title16" xml:space="preserve"><value>Everywhere</value></data>
+  <data name="Si_Title16Hint" xml:space="preserve"><value>Most groups reviewed.</value></data>
+  <data name="Si_NoChecks" xml:space="preserve"><value>No reviews in this period.</value></data>
+  <data name="Si_NoPass" xml:space="preserve"><value>No passes yet.</value></data>
+  <data name="Dialog_GradeSummaryCount" xml:space="preserve"><value>Graded: {0}/{1}</value></data>
+  <data name="Dialog_GradeSummaryTotal" xml:space="preserve"><value>Total: {0} pts</value></data>
+  <data name="Dialog_GradeManualConfirmHint" xml:space="preserve"><value>Saved only on confirm</value></data>
+  <data name="Dialog_GradeDraft" xml:space="preserve"><value>Draft: {0}</value></data>
+  <data name="Dialog_GradeConfirm" xml:space="preserve"><value>Confirm</value></data>
+  <data name="Dialog_GradeConfirmAll" xml:space="preserve"><value>Confirm ({0})</value></data>
+  <data name="Dialog_GradeReset" xml:space="preserve"><value>Reset</value></data>
+  <data name="Dialog_GradeClear" xml:space="preserve"><value>Remove grade</value></data>
+  <data name="Dialog_GradeCleared" xml:space="preserve"><value>Grade removed.</value></data>
+  <data name="Dialog_GradeUnconfirmedCount" xml:space="preserve"><value>Unconfirmed: {0}</value></data>
+  <data name="Dialog_GradeUnconfirmedWarn" xml:space="preserve"><value>You have {0} unconfirmed grade(s). Confirm or reset them before leaving.</value></data>
+  <data name="Dialog_GradesBatchSaved" xml:space="preserve"><value>Grades confirmed: {0}</value></data>
+  <data name="Dialog_GradeDecrease" xml:space="preserve"><value>Decrease</value></data>
+  <data name="Dialog_GradeIncrease" xml:space="preserve"><value>Increase</value></data>
+  <data name="Dialog_GradeRevertDraft" xml:space="preserve"><value>Revert draft</value></data>
+  <data name="Dialog_GradePresetMax" xml:space="preserve"><value>Maximum</value></data>
+  <data name="Dialog_GradeConfirmHint" xml:space="preserve"><value>Confirm grade (Enter)</value></data>
 </root>

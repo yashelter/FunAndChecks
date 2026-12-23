@@ -3,52 +3,127 @@
 @inject ProfileApi Api
 @inject ISnackbar Snackbar
 
-@* Выдача достижений прямо из диалога студента: получатель известен, остаётся выбрать награду. *@
+@* Выдача достижений прямо из диалога студента: компактная шапка, внутренний скролл списка и всегда видимая кнопка «Выдать». *@
 <div class="fc-student-achievements">
     @if (_error is not null) { <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert> }
-    <section>
-        <h3>@ProfileText.T("Уже получены", "Already granted") <span class="fc-muted">@(_awards?.Count ?? 0)</span></h3>
-        @if (_awards is null) { <MudProgressLinear Indeterminate="true" /> }
-        else if (_awards.Count == 0) { <p class="fc-profile-hint">@ProfileText.T("Пока ни одного достижения.", "No achievements yet.")</p> }
+
+    <div class="fc-ach-owned-bar">
+        <span class="fc-ach-owned-label">@ProfileText.T("Получены", "Granted") (@(_awards?.Count ?? 0)):</span>
+        @if (_awards is null)
+        {
+            <MudProgressCircular Size="Size.Small" Indeterminate="true" Style="width:14px;height:14px;" />
+        }
+        else if (_awards.Count == 0)
+        {
+            <span class="fc-ach-owned-empty">@ProfileText.T("пока нет", "none yet")</span>
+        }
         else
         {
-            <div class="fc-student-achievements-owned">
-                @foreach (var award in _awards)
+            <div class="fc-ach-owned-chips">
+                @foreach (var award in (_expandOwned ? _awards : _awards.Take(OwnedPreviewLimit)))
                 {
-                    <span class="fc-chip" title="@award.Description"><MudIcon Icon="@Icons.Material.Outlined.EmojiEvents" Size="Size.Small" />@award.Name</span>
+                    <span class="fc-ach-mini-chip" title="@award.Description">
+                        <MudIcon Icon="@Icons.Material.Outlined.EmojiEvents" Size="Size.Small" />
+                        <span>@award.Name</span>
+                    </span>
+                }
+                @if (!_expandOwned && _awards.Count > OwnedPreviewLimit)
+                {
+                    <button type="button" class="fc-ach-mini-chip fc-ach-more-btn" @onclick="() => _expandOwned = true">
+                        +@(_awards.Count - OwnedPreviewLimit) @ProfileText.T("ещё", "more")
+                    </button>
+                }
+                else if (_expandOwned && _awards.Count > OwnedPreviewLimit)
+                {
+                    <button type="button" class="fc-ach-mini-chip fc-ach-more-btn" @onclick="() => _expandOwned = false">
+                        @ProfileText.T("Свернуть", "Less")
+                    </button>
                 }
             </div>
         }
-    </section>
+    </div>
+
     @if (CanGrant)
     {
-        <section>
-            <h3>@ProfileText.T("Выдать", "Grant")</h3>
-            <MudTextField T="string" Value="@_query" ValueChanged="QueryAsync" Immediate="true" DebounceInterval="300" Label="@ProfileText.T("Поиск достижения", "Find achievement")"
-                          Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" MaxLength="200" />
-            <div class="fc-profile-picker-list">
-                @foreach (var item in _catalog.Where(x => !x.IsArchived))
-                {
-                    var owned = Owned(item.Id);
-                    <button type="button" class="fc-profile-picker @(_selected?.Id == item.Id ? "selected" : "")" disabled="@(_busy || owned)"
-                            @onclick="() => _selected = item" aria-pressed="@(_selected?.Id == item.Id)">
-                        <span><strong>@item.Name</strong><small>@item.Description</small></span>
-                        <span>@(owned ? "✓" : _selected?.Id == item.Id ? "●" : "+")</span>
-                    </button>
-                }
-                @if (_catalog.Count == 0) { <p class="fc-profile-empty">@ProfileText.T("Достижения не найдены", "No achievements found")</p> }
+        <div class="fc-ach-toolbar">
+            <div class="fc-ach-search-wrap">
+                <MudIcon Icon="@Icons.Material.Outlined.Search" Size="Size.Small" />
+                <input type="search" class="fc-ach-search-input"
+                       placeholder="@ProfileText.T("Поиск достижения…", "Find achievement…")"
+                       value="@_query" maxlength="200"
+                       @oninput="OnSearchInputAsync" />
             </div>
-            @if (_total > PageSize) { <MudPagination Count="@((int)Math.Ceiling(_total / (double)PageSize))" Selected="_page" SelectedChanged="PageAsync" Class="mt-2" /> }
-            <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.EmojiEvents"
+            <button type="button" class="fc-ach-filter-btn @(_hideOwned ? "active" : "")"
+                    @onclick="() => _hideOwned = !_hideOwned">
+                @ProfileText.T("Доступные", "Available")
+            </button>
+        </div>
+
+        <div class="fc-ach-list">
+            @{
+                var visible = _catalog
+                    .Where(x => !x.IsArchived && (!_hideOwned || !Owned(x.Id)))
+                    .ToList();
+            }
+            @foreach (var item in visible)
+            {
+                var owned = Owned(item.Id);
+                var selected = !owned && _selected?.Id == item.Id;
+                <button type="button" class="fc-ach-item @(selected ? "is-selected" : "") @(owned ? "is-owned" : "")"
+                        disabled="@(_busy || owned)"
+                        @onclick="() => _selected = item"
+                        aria-pressed="@selected">
+                    <span class="fc-ach-icon-box" aria-hidden="true">
+                        <MudIcon Icon="@Icons.Material.Outlined.EmojiEvents" Size="Size.Small" />
+                    </span>
+                    <span class="fc-ach-item-body">
+                        <strong>@item.Name</strong>
+                        @if (!string.IsNullOrWhiteSpace(item.Description))
+                        {
+                            <small>@item.Description</small>
+                        }
+                    </span>
+                    <span class="fc-ach-item-right">
+                        @if (owned)
+                        {
+                            <span class="fc-ach-owned-mark">✓</span>
+                        }
+                        else
+                        {
+                            <span class="fc-ach-radio-mark">@(selected ? "✓" : "+")</span>
+                        }
+                    </span>
+                </button>
+            }
+            @if (visible.Count == 0)
+            {
+                <p class="fc-profile-empty">@ProfileText.T("Достижения не найдены", "No achievements found")</p>
+            }
+        </div>
+
+        @if (_total > PageSize)
+        {
+            <div class="fc-ach-pagination">
+                <MudPagination Count="@((int)Math.Ceiling(_total / (double)PageSize))" Selected="_page" SelectedChanged="PageAsync" Size="Size.Small" />
+            </div>
+        }
+
+        <div class="fc-ach-sticky-cta">
+            <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.EmojiEvents"
                        Disabled="@(_busy || _selected is null)" OnClick="GrantAsync">
-                @(_selected is null ? ProfileText.T("Выберите достижение", "Choose an achievement") : ProfileText.T($"Выдать «{_selected.Name}»", $"Grant “{_selected.Name}”"))
+                @(_selected is null
+                    ? ProfileText.T("Выберите достижение", "Choose an achievement")
+                    : ProfileText.T($"Выдать «{_selected.Name}»", $"Grant “{_selected.Name}”"))
             </MudButton>
-        </section>
+        </div>
     }
 </div>
 
 @code {
     private const int PageSize = 24;
+    private const int OwnedPreviewLimit = 2;
+
     [Parameter, EditorRequired] public Guid UserId { get; set; }
     /// <summary>false — только просмотр полученных (например, нет доступа к группе студента).</summary>
     [Parameter] public bool CanGrant { get; set; } = true;
@@ -60,8 +135,11 @@
     private string _query = "";
     private string? _error;
     private bool _busy;
+    private bool _hideOwned;
+    private bool _expandOwned;
     private int _page = 1, _total, _version;
     private bool _catalogLoaded;
+    private CancellationTokenSource? _searchDebounce;
     private readonly CancellationTokenSource _life = new();
 
     protected override async Task OnInitializedAsync()
@@ -101,7 +179,20 @@
         catch (OperationCanceledException) when (_life.IsCancellationRequested) { }
     }
 
-    private async Task QueryAsync(string value) { _query = value ?? ""; _page = 1; await LoadCatalogAsync(); }
+    private async Task OnSearchInputAsync(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? "";
+        _page = 1;
+        _searchDebounce?.Cancel();
+        _searchDebounce?.Dispose();
+        var cts = _searchDebounce = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
+        try
+        {
+            await Task.Delay(250, cts.Token);
+            await LoadCatalogAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
 
     private async Task PageAsync(int page) { _page = page; await LoadCatalogAsync(); }
 
@@ -122,5 +213,11 @@
         finally { _busy = false; }
     }
 
-    public void Dispose() { _life.Cancel(); _life.Dispose(); }
+    public void Dispose()
+    {
+        _searchDebounce?.Cancel();
+        _searchDebounce?.Dispose();
+        _life.Cancel();
+        _life.Dispose();
+    }
 }
