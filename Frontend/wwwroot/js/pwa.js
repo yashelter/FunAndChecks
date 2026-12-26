@@ -159,14 +159,21 @@
     }
 
     let releaseRefresh;
+    const REFRESH_LOCK_TIMEOUT_MS = 15000;
     window.fcPwa = {
         acquireRefresh() {
             if (!navigator.locks) return false;
             return new Promise((resolve, reject) => {
-                navigator.locks.request('fc-token-refresh', () => new Promise(unlock => {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), REFRESH_LOCK_TIMEOUT_MS);
+                navigator.locks.request('fc-token-refresh', { signal: controller.signal }, () => new Promise(unlock => {
+                    clearTimeout(timer);
                     releaseRefresh = unlock;
                     resolve(true);
-                })).catch(reject);
+                })).catch(error => {
+                    clearTimeout(timer);
+                    reject(error);
+                });
             });
         },
         releaseRefresh() {
@@ -185,14 +192,18 @@
             };
         },
 
-        async applyUpdate() {
+        async applyUpdate(recoverStartup = false) {
             const reg = await ensureRegistration();
             if (reg && reg.waiting) {
                 reloadOnControllerChange = true;
                 reg.waiting.postMessage({ type: 'SKIP_WAITING' });
                 return true;
             }
-            if (typeof window !== 'undefined' && window.location) {
+            if (recoverStartup && navigator.serviceWorker?.controller) {
+                const retry = new URL(window.location.href);
+                retry.searchParams.set('fc-startup-retry', '1');
+                window.location.replace(retry);
+            } else if (typeof window !== 'undefined' && window.location) {
                 window.location.reload();
             }
             return false;

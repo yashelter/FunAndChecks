@@ -102,6 +102,14 @@
             }
             else
             {
+                <div class="fc-m-selfjoin" data-no-swipe="1">
+                    <MudSwitch T="bool" Value="_details.AllowSelfJoin" ValueChanged="SetSelfJoinAsync"
+                               Disabled="@(_archiving || _updatingSelfJoin)" Color="Color.Primary"
+                               Label="@Loc["QueueDetails_SelfJoin"]" title="@Loc["QueueDetails_SelfJoinHint"]" />
+                    <span class="fc-m-chip @(_details.AllowSelfJoin ? "ok" : "err")">
+                        @Loc[_details.AllowSelfJoin ? "Queue_RegistrationOpen" : "Queue_RegistrationClosed"]
+                    </span>
+                </div>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Outlined.SkipNext"
                            Disabled="@(_archiving || NextWaiting() is null)" OnClick="TakeNextAsync">@Loc["QueueDetails_TakeNext"]</MudButton>
                 <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small" FullWidth="true"
@@ -184,6 +192,7 @@
     private bool _archiveTab;
     private bool _unarchiving;
     private bool _archiving;
+    private bool _updatingSelfJoin;
     private readonly HashSet<int> _changingLate = [];
     private bool HasChecking => _participants.Any(p => p.Status == QueueEntryStatus.Checking);
     private CancellationTokenSource? _reloadDebounce;
@@ -282,12 +291,51 @@
         await LoadEventsAsync();
     }
 
+    private int _eventsVersion;
+
     private async Task LoadEventsAsync()
     {
+        int version = ++_eventsVersion;
         _loadingEvents = true;
-        try { _events = _archiveTab ? await Queues.GetArchiveAsync() : await Queues.GetActiveAsync(); }
+        try
+        {
+            List<QueueEventDto> events = _archiveTab ? await Queues.GetArchiveAsync() : await Queues.GetActiveAsync();
+            if (version == _eventsVersion)
+            {
+                _events = events;
+            }
+        }
+        catch (ApiException ex)
+        {
+            if (version == _eventsVersion)
+            {
+                _events = [];
+                Snackbar.Add(ex.Message, Severity.Error);
+            }
+        }
+        finally
+        {
+            if (version == _eventsVersion)
+            {
+                _loadingEvents = false;
+            }
+        }
+    }
+
+    private async Task SetSelfJoinAsync(bool allow)
+    {
+        if (_details is not { IsArchived: false } queue || _archiving || _updatingSelfJoin) return;
+        _updatingSelfJoin = true;
+        try
+        {
+            await Queues.UpdateAsync(queue.EventId, new UpdateQueueEventRequest(queue.EventName, queue.EventDateTime, allow, SelfJoinOnly: true));
+            if (_details is not null && _details.EventId == queue.EventId)
+            {
+                _details = _details with { AllowSelfJoin = allow };
+            }
+        }
         catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
-        finally { _loadingEvents = false; }
+        finally { _updatingSelfJoin = false; }
     }
 
     private async Task ArchiveAsync(CancellationToken cancellationToken)
@@ -419,18 +467,36 @@
             var hub = new HubConnectionBuilder()
                 .WithUrl(Nav.ToAbsoluteUri("/apiHub/queueHub"), o => o.AccessTokenProvider = () => Auth.GetTokenAsync())
                 .WithAutomaticReconnect().Build();
+            hub.On<int>("QueueChanged", _ => ScheduleReload());
             hub.On<object>("QueueEntryUpdated", _ => ScheduleReload());
-            hub.On<object>("QueueSettingsUpdated", _ => ScheduleReload());
-            hub.Reconnected += async _ =>
-            {
-                try { await hub.InvokeAsync("JoinEventGroup", eventId, _life.Token); } catch { }
-                ScheduleReload();
-            };
+            hub.On<QueueSettingsUpdateDto>("QueueSettingsChanged", dto => InvokeAsync(() => OnQueueSettingsChanged(dto)));
             _hub = hub;
-            await hub.StartAsync(_life.Token);
-            await hub.InvokeAsync("JoinEventGroup", eventId, _life.Token);
+            await HubRecovery.StartAsync(hub, () => _hub == hub && State.ActiveQueueEventId == eventId, async recovering =>
+            {
+                await hub.InvokeAsync("SubscribeToQueue", eventId, _life.Token);
+                ScheduleReload();
+            }, _life.Token);
         }
         catch { }
+    }
+
+    private void OnQueueSettingsChanged(QueueSettingsUpdateDto dto)
+    {
+        if (_details is null || dto.EventId != _details.EventId || _life.IsCancellationRequested) return;
+        var oldValue = _details.AllowSelfJoin;
+        _details = _details with { AllowSelfJoin = dto.AllowSelfJoin };
+        StateHasChanged();
+
+        if (oldValue != dto.AllowSelfJoin && dto.AdminId != _currentAdminId && !string.IsNullOrEmpty(dto.AdminName))
+        {
+            var message = string.Format(Loc["QueueDetails_SettingsChangedBy"], dto.AdminName) + " — " +
+                (dto.AllowSelfJoin ? Loc["QueueDetails_RegistrationNowOpen"] : Loc["QueueDetails_RegistrationNowClosed"]);
+            Snackbar.Add(message, Severity.Info, config =>
+            {
+                config.ShowCloseIcon = true;
+                config.VisibleStateDuration = 8000;
+            });
+        }
     }
 
     private void ScheduleReload()

@@ -22,7 +22,7 @@ public record LoginRequest(
 
 public record AuthResponse(string AccessToken, string RefreshToken);
 
-public record RefreshRequest(string RefreshToken);
+public record RefreshRequest(string RefreshToken, string? RetrySecret = null);
 
 public record ConfirmEmailRequest(string Email, string Code);
 

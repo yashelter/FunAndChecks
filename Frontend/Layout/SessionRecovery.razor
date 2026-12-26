@@ -1,0 +1,33 @@
+@implements IDisposable
+@inject JwtAuthenticationStateProvider AuthState
+@inject IStringLocalizer<AppStrings> Loc
+
+<MudStack Class="ma-8" AlignItems="AlignItems.Center">
+    <MudText role="status">@Loc["Session_Unavailable"]</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Retry">@Loc["Session_Retry"]</MudButton>
+</MudStack>
+
+@code {
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+    private readonly CancellationTokenSource _lifetime = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Task.Delay(RetryDelay, _lifetime.Token);
+            Retry();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void Retry() => AuthState.NotifyAuthenticationStateChanged();
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

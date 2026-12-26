@@ -12,6 +12,87 @@ namespace FunAndChecks.Tests;
 /// <summary>FE-01: временный отказ refresh не должен выходить из аккаунта.</summary>
 public class FrontendTokenRefresherTests
 {
+    [Fact]
+    public async Task TemporaryOutage_DistinguishesPendingSessionFromSignedOutUser()
+    {
+        StorageJsRuntime storage = new();
+        TokenStore store = new(storage);
+        const string VALID_TOKEN = "e30.eyJleHAiOjQxMDI0NDQ4MDB9.sig";
+        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        int calls = 0;
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(new DelegateHandler(_ =>
+            ++calls == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) :
+                new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new AuthResponse(VALID_TOKEN, "new-refresh"))
+                })) { BaseAddress = new Uri("https://localhost/") });
+        JwtAuthenticationStateProvider provider = new(store, new TokenRefresher(factory, store));
+        JwtAuthenticationStateProvider.IsRefreshPending((await provider.GetAuthenticationStateAsync()).User).Should().BeFalse();
+        await store.SetTokensAsync("e30.eyJleHAiOjF9.sig", "refresh");
+
+        System.Security.Claims.ClaimsPrincipal pending = (await provider.GetAuthenticationStateAsync()).User;
+        pending.Identity!.IsAuthenticated.Should().BeFalse();
+        JwtAuthenticationStateProvider.IsRefreshPending(pending).Should().BeTrue();
+        (await provider.GetAuthenticationStateAsync()).User.Identity!.IsAuthenticated.Should().BeTrue();
+        (await store.GetRefreshTokenAsync()).Should().Be("new-refresh");
+    }
+
+    [Fact]
+    public async Task LegacyPair_LostResponse_RetriesOnceWithSameSecret()
+    {
+        StorageJsRuntime storage = new();
+        storage.Local["access_token"] = "old";
+        storage.Local["refresh_token"] = "original";
+        TokenStore store = new(storage);
+        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        List<RefreshRequest> requests = [];
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(new LostResponseHandler(requests))
+            { BaseAddress = new Uri("https://localhost/") });
+        TokenRefresher refresher = new(factory, store);
+        (await refresher.RefreshAsync()).Should().Be("new");
+        requests.Should().HaveCount(2);
+        requests[0].RetrySecret.Should().HaveLength(64);
+        requests[1].Should().Be(requests[0]);
+        (await store.GetRefreshTokenAsync()).Should().Be("rotated");
+    }
+
+    private sealed class LostResponseHandler(List<RefreshRequest> requests) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            requests.Add((await request.Content!.ReadFromJsonAsync<RefreshRequest>(cancellationToken))!);
+            if (requests.Count == 1)
+            {
+                throw new HttpRequestException("Response lost");
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new AuthResponse("new", "rotated"))
+            };
+        }
+    }
+
+    [Fact]
+    public async Task MissingLegacyAccess_UsesRemainingRefresh()
+    {
+        StorageJsRuntime storage = new();
+        storage.Local["refresh_token"] = "original";
+        TokenStore store = new(storage);
+        JwtAuthenticationStateProvider provider = new(store, new TokenRefresher(Factory(HttpStatusCode.ServiceUnavailable), store));
+        JwtAuthenticationStateProvider.IsRefreshPending((await provider.GetAuthenticationStateAsync()).User).Should().BeTrue();
+        (await store.GetRefreshTokenAsync()).Should().Be("original");
+    }
+
+    [Fact]
+    public async Task CorruptSession_DoesNotLoopOnRetry()
+    {
+        StorageJsRuntime storage = new();
+        storage.Local["fc_session"] = "{";
+        TokenStore store = new(storage);
+        (await store.GetTokenAsync()).Should().BeNull();
+        storage.Local.Should().NotContainKey("fc_session");
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests)]
     [InlineData(HttpStatusCode.InternalServerError)]
@@ -21,11 +102,33 @@ public class FrontendTokenRefresherTests
         var storage = new StorageJsRuntime();
         storage.Local["access_token"] = "old-access";
         storage.Local["refresh_token"] = "old-refresh";
-        var sut = new TokenRefresher(Factory(status), new TokenStore(storage));
+        TokenStore store = new(storage);
+        TokenRefresher sut = new(Factory(status), store);
 
         (await sut.RefreshAsync()).Should().BeNull();
 
-        storage.Local.Should().Contain("refresh_token", "old-refresh").And.Contain("access_token", "old-access");
+        (await store.GetRefreshTokenAsync()).Should().Be("old-refresh");
+        (await store.GetTokenAsync()).Should().Be("old-access");
+        storage.Local.Should().ContainKey("fc_session");
+    }
+
+    [Fact]
+    public async Task RateLimitedRefresh_RespectsRetryAfterAcrossCalls()
+    {
+        StorageJsRuntime storage = new();
+        TokenStore store = new(storage);
+        await store.SetTokensAsync("old-access", "old-refresh");
+        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(new DelegateHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(1)) }
+            })) { BaseAddress = new Uri("https://localhost/") });
+        TokenRefresher refresher = new(factory, store);
+        (await refresher.RefreshAsync()).Should().BeNull();
+        (await refresher.RefreshAsync()).Should().BeNull();
+        factory.Received(1).CreateClient(Arg.Any<string>());
+        (await store.GetRefreshTokenAsync()).Should().Be("old-refresh");
     }
 
     [Fact]
@@ -34,9 +137,13 @@ public class FrontendTokenRefresherTests
         var storage = new StorageJsRuntime();
         storage.Local["access_token"] = "old-access";
         storage.Local["refresh_token"] = "old-refresh";
-        var sut = new TokenRefresher(Factory(HttpStatusCode.Forbidden), new TokenStore(storage));
+        TokenStore store = new(storage);
+        TokenRefresher sut = new(Factory(HttpStatusCode.Forbidden), store);
+        JwtAuthenticationStateProvider provider = new(store, sut);
 
-        (await sut.RefreshAsync()).Should().BeNull();
+        System.Security.Claims.ClaimsPrincipal user = (await provider.GetAuthenticationStateAsync()).User;
+        user.Identity!.IsAuthenticated.Should().BeFalse();
+        JwtAuthenticationStateProvider.IsRefreshPending(user).Should().BeFalse();
 
         storage.Local.Should().NotContainKey("refresh_token");
     }

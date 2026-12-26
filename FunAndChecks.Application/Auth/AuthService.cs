@@ -221,7 +221,7 @@ public class AuthService(
 
     public async Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken cancellationToken = default)
     {
-        var rotation = await refreshTokenService.RotateAsync(request.RefreshToken, cancellationToken)
+        var rotation = await refreshTokenService.RotateAsync(request.RefreshToken, request.RetrySecret, cancellationToken)
                        ?? throw new ForbiddenException("Invalid or expired refresh token.");
 
         // Новый access выпускается с актуальными ролями; если права сняты/аккаунт удалён —
@@ -312,23 +312,26 @@ public class AuthService(
     {
         await resetPasswordValidator.ValidateAndThrowAsync(request, cancellationToken);
 
-        // Сброс по коду из письма подтверждает почту. Запоминаем, была ли она подтверждена до него:
-        // только тогда студента нужно активировать (деактивированного преподавателем сброс не возвращает).
-        var before = await identityService.FindByEmailAsync(request.Email);
-        var result = request.ClientSalt is { } clientSalt
-            ? await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword, clientSalt)
-            : await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword);
-        if (!result.Succeeded)
-            throw new ForbiddenException("Invalid or expired reset code, or the password does not meet requirements.", "auth.invalid_reset_code");
-
-        // Смена пароля обесценивает все ранее выданные refresh-токены (защита при компрометации).
-        var account = await identityService.FindByEmailAsync(request.Email);
-        if (account is not null)
+        await db.ExecuteSerializableAsync(async ct =>
         {
-            await refreshTokenService.RevokeAllAsync(account.Id, cancellationToken);
-            if (before is { EmailConfirmed: false })
-                await ActivateStudentAsync(account.Id, cancellationToken);
-        }
+            // Сброс по коду из письма подтверждает почту. Запоминаем, была ли она подтверждена до него:
+            // только тогда студента нужно активировать (деактивированного преподавателем сброс не возвращает).
+            var before = await identityService.FindByEmailAsync(request.Email);
+            var result = request.ClientSalt is { } clientSalt
+                ? await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword, clientSalt)
+                : await identityService.ResetPasswordAsync(request.Email, request.Code, request.NewPassword);
+            if (!result.Succeeded)
+                throw new ForbiddenException("Invalid or expired reset code, or the password does not meet requirements.", "auth.invalid_reset_code");
+
+            // Смена пароля обесценивает все ранее выданные refresh-токены (защита при компрометации).
+            var account = await identityService.FindByEmailAsync(request.Email);
+            if (account is not null)
+            {
+                await refreshTokenService.RevokeAllAsync(account.Id, ct);
+                if (before is { EmailConfirmed: false })
+                    await ActivateStudentAsync(account.Id, ct);
+            }
+        }, cancellationToken);
     }
 
     private async Task SendConfirmationCodeAsync(string email, CancellationToken cancellationToken)

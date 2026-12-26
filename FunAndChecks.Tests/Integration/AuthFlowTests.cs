@@ -66,16 +66,27 @@ public class AuthFlowTests
         payload!.AccessToken.Should().NotBeNullOrEmpty();
         payload.RefreshToken.Should().NotBeNullOrEmpty();
 
+        HttpResponseMessage secondLogin = await _client.PostAsJsonAsync("/api/auth/login", new { email, password = "secret1" });
+        AuthResponsePayload? otherDevice = await secondLogin.Content.ReadFromJsonAsync<AuthResponsePayload>();
+
         // Refresh обменивает refresh на новую пару (с ротацией).
-        var refresh = await _client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = payload.RefreshToken });
+        string retrySecret = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        using HttpResponseMessage refresh = await _client.PostAsJsonAsync("/api/auth/refresh", new { payload.RefreshToken, retrySecret });
         refresh.StatusCode.Should().Be(HttpStatusCode.OK);
         var refreshed = await refresh.Content.ReadFromJsonAsync<AuthResponsePayload>();
         refreshed!.AccessToken.Should().NotBeNullOrEmpty();
         refreshed.RefreshToken.Should().NotBe(payload.RefreshToken);
 
-        // Старый refresh после ротации больше не действует.
-        var reuse = await _client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = payload.RefreshToken });
+        using HttpResponseMessage recovered = await _client.PostAsJsonAsync("/api/auth/refresh", new { payload.RefreshToken, retrySecret });
+        recovered.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await recovered.Content.ReadFromJsonAsync<AuthResponsePayload>())!.RefreshToken.Should().Be(refreshed.RefreshToken);
+        using HttpResponseMessage reuse = await _client.PostAsJsonAsync("/api/auth/refresh", new { payload.RefreshToken, retrySecret });
         reuse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        HttpResponseMessage compromised = await _client.PostAsJsonAsync("/api/auth/refresh", new { refreshed.RefreshToken });
+        compromised.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        HttpResponseMessage independent = await _client.PostAsJsonAsync("/api/auth/refresh", new { otherDevice!.RefreshToken });
+        independent.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

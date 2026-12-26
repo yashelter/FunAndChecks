@@ -98,6 +98,20 @@ public class AuthCodeAndIpv6RateLimitTests : IDisposable
     }
 
     [Fact]
+    public async Task RefreshTraffic_DoesNotConsumeLoginBudget()
+    {
+        using HttpClient client = CreateClient("10.55.1.1");
+        const int CLASS_SIZE = 25;
+        for (int i = 0; i < CLASS_SIZE; i++)
+        {
+            using HttpResponseMessage response = await client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest("invalid"));
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+        using HttpResponseMessage login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("nobody@example.com", "wrong"));
+        login.StatusCode.Should().NotBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
     public async Task AuthRateLimit_GroupsRequestsByIpv6Slash64Subnet()
     {
         // Разные IPv6-адреса внутри одной /64 подсети делят один бакет (20 req/min).

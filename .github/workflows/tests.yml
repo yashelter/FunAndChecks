@@ -38,4 +38,4 @@ jobs:
         with:
           node-version: 22
       - name: Test frontend
-        run: node --test Frontend.Tests/*.test.cjs
+        run: node --test Frontend.Tests/*.test.cjs Frontend.Tests/*.test.mjs monitoring/tests/*.test.mjs

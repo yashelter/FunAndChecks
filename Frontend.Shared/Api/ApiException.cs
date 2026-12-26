@@ -80,6 +80,8 @@ public static class HttpResponseExtensions
             ["variant.claims_closed"] = ("Error_VariantClaimsClosed", []),
             ["variant.already_chosen"] = ("Error_VariantAlreadyChosen", []),
             ["variant.taken"] = ("Error_VariantTaken", []),
+            ["grade.range_conflict"] = ("Error_GradeRangeConflict", []),
+            ["attendance.already_added"] = ("Error_AttendanceDuplicate", []),
             ["variant.in_use"] = ("Error_VariantInUse", []),
             ["variant.number_taken"] = ("Error_VariantNumberTaken", ["number"]),
             ["variant.not_found"] = ("Error_VariantNotFound", []),

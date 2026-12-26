@@ -175,7 +175,7 @@ public class AuthServiceTests : IDisposable
     public async Task Refresh_RotatesAndReturnsNewPair()
     {
         var userId = Guid.NewGuid();
-        _refresh.RotateAsync("old-refresh", Arg.Any<CancellationToken>())
+        _refresh.RotateAsync("old-refresh", null, Arg.Any<CancellationToken>())
             .Returns(new RefreshRotation(userId, "new-refresh"));
         _token.CreateTokenAsync(userId).Returns("new-access");
 
@@ -190,13 +190,32 @@ public class AuthServiceTests : IDisposable
     [Fact]
     public async Task Refresh_InvalidToken_Throws()
     {
-        _refresh.RotateAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((RefreshRotation?)null);
+        _refresh.RotateAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>()).Returns((RefreshRotation?)null);
 
         await using var ctx = _db.NewContext();
         var sut = CreateSut(ctx);
 
         var act = () => sut.RefreshAsync(new RefreshRequest("bad"));
         await act.Should().ThrowAsync<ForbiddenException>();
+    }
+
+    [Fact]
+    public async Task ResetPassword_RevocationFailureRollsBackIdentityWrite()
+    {
+        await using var ctx = _db.NewContext();
+        Guid id = Guid.NewGuid();
+        _identity.FindByEmailAsync("a@b.c").Returns(new AccountInfo(id, EmailConfirmed: true));
+        _identity.ResetPasswordAsync("a@b.c", "000000", "newpass").Returns(async _ =>
+        {
+            ctx.Group();
+            await ctx.SaveChangesAsync();
+            return AccountResult.Success();
+        });
+        _refresh.RevokeAllAsync(id, Arg.Any<CancellationToken>()).Returns(Task.FromException(new IOException()));
+        Func<Task> reset = () => CreateSut(ctx).ResetPasswordAsync(new ResetPasswordRequest("a@b.c", "000000", "newpass"));
+        await reset.Should().ThrowAsync<IOException>();
+        await using var check = _db.NewContext();
+        (await check.Groups.AnyAsync()).Should().BeFalse();
     }
 
     [Fact]

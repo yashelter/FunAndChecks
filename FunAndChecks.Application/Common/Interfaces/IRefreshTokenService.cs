@@ -16,7 +16,7 @@ public interface IRefreshTokenService
     /// null — токен неизвестен/просрочен/отозван. Повторное использование отозванного
     /// токена трактуется как компрометация и отзывает все токены пользователя.
     /// </summary>
-    Task<RefreshRotation?> RotateAsync(string rawToken, CancellationToken cancellationToken = default);
+    Task<RefreshRotation?> RotateAsync(string rawToken, string? retrySecret = null, CancellationToken cancellationToken = default);
 
     /// <summary>Отзывает один токен (logout). Тихо игнорирует неизвестный.</summary>
     Task RevokeAsync(string rawToken, CancellationToken cancellationToken = default);

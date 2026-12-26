@@ -249,7 +249,7 @@ function attachSwipe(viewportEl, trackEl, dotNetRef, activeIndex, paneCount) {
         if (begin(t.clientX, t.clientY, e.target)) st.touchId = t.identifier;
     };
     const onTouchMove = e => {
-        if (!st.tracking || st.touchId === null) return;
+        if (!st.tracking || st.touchId === null || st.axis === 'y') return;
         for (let i = 0; i < e.touches.length; i++) {
             if (e.touches[i].identifier === st.touchId) {
                 move(e.touches[i].clientX, e.touches[i].clientY, e);

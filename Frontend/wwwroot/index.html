@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png?v=3" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;550;600;650;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;550;600;650;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/css/app.css" />
     <link rel="stylesheet" href="/css/dashboard.css?v=nav-3" />
@@ -22,9 +22,9 @@
     <link rel="stylesheet" href="/_content/Frontend.Shared/profiles.css?v=compact-2" />
     <link rel="stylesheet" href="/_content/Frontend.Shared/profile-navigation.css?v=2" />
     <link rel="stylesheet" href="/_content/Frontend.Shared/community.css?v=19" />
-    <link rel="stylesheet" href="/_content/Frontend.Admin/admin-dashboard.css?v=ux-18" />
+    <link rel="stylesheet" href="/_content/Frontend.Admin/admin-dashboard.css?v=ux-19" />
     <link rel="stylesheet" href="/_content/Frontend.Admin/management-dashboard.css?v=ux-10" />
-    <link rel="stylesheet" href="/_content/Frontend.Admin/mobile-workspace.css?v=5" />
+    <link rel="stylesheet" href="/_content/Frontend.Admin/mobile-workspace.css?v=6" />
     <script>
         const preference = (() => { try { return localStorage.getItem('fc-theme'); } catch { return null; } })();
         const isLightTheme = preference === 'light';
@@ -46,6 +46,8 @@
         // Оформление активных достижений: правила привязаны к [data-fx="id достижения"]; идёт после стилей интерфейса.
         {
             const effects = document.createElement('link'); effects.id = 'fc-fx'; effects.rel = 'stylesheet'; effects.href = '/api/achievements/effects.css';
+            effects.media = 'print';
+            effects.onload = () => { effects.media = 'all'; };
             try { effects.disabled = localStorage.getItem('fc-fx') === 'off'; } catch { }
             document.head.appendChild(effects);
         }
@@ -64,6 +66,7 @@
         body { background: #0b1220; }
         #app-loading video, #app-loading img { width: 180px; height: 180px; object-fit: contain; border: 1px solid var(--loading-line); border-radius: 12px; }
         #app-loading .loading-text { font-size: 13px; letter-spacing: .4px; }
+        #startup-retry { padding: 10px 18px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
         #app-loading .loading-text .dots span {
             animation: app-blink 1.4s infinite both;
         }
@@ -94,6 +97,7 @@
             <div id="app-loading-media"></div>
             <div class="loading-text"><span id="loading-label">Loading</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>
             <div class="loading-bar"></div>
+            <button type="button" id="startup-retry" hidden></button>
         </div>
     </div>
 
@@ -104,7 +108,41 @@
     </div>
 
     <script>
-        const startupCulture = window.culturePreference.get();
+        if (location.search?.includes('fc-startup-retry')) {
+            const clean = new URL(location.href);
+            clean.searchParams.delete('fc-startup-retry');
+            history.replaceState(history.state, '', clean);
+        }
+        const startupCulture = window.culturePreference?.get() ?? 'ru-RU';
+        const STARTUP_TIMEOUT_MS = 30000;
+        let startupStage = 'scripts';
+        function showStartupRetry(failed) {
+            const label = document.getElementById('loading-label');
+            if (!label) return;
+            const ru = startupCulture === 'ru-RU';
+            label.textContent = failed
+                ? (ru ? 'Не удалось запустить приложение' : 'The app failed to start')
+                : (ru ? 'Загрузка занимает больше времени, чем обычно' : 'Loading is taking longer than usual');
+            const retryButton = document.getElementById('startup-retry');
+            retryButton.textContent = ru ? 'Повторить загрузку' : 'Retry loading';
+            retryButton.onclick = async () => {
+                if (!window.fcPwa?.applyUpdate) {
+                    location.reload();
+                    return;
+                }
+                const fallback = setTimeout(() => location.reload(), 5000);
+                try {
+                    const waiting = await window.fcPwa.applyUpdate(true);
+                    if (!waiting) clearTimeout(fallback);
+                } catch {
+                    clearTimeout(fallback);
+                    location.reload();
+                }
+            };
+            retryButton.hidden = false;
+            console.warn('App startup delayed or failed', startupStage);
+        }
+        const startupTimer = setTimeout(() => showStartupRetry(false), STARTUP_TIMEOUT_MS);
         document.documentElement.lang = startupCulture;
         if (startupCulture === 'ru-RU') {
             document.getElementById('loading-label').textContent = 'Загрузка';
@@ -147,35 +185,25 @@
 
     <script src="js/dashboard-appearance.js"></script>
     <script src="js/snackbar-swipe.js"></script>
-    <script src="js/pwa.js?v=3"></script>
+    <script src="js/pwa.js?v=4"></script>
     <script src="_content/Frontend.Shared/profile-navigation.js"></script>
     <script src="_content/Frontend.Shared/results-scroll.js?v=5"></script>
     <script src="_content/Frontend.Admin/grading-matrix.js?v=1"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="_framework/blazor.webassembly.js" autostart="false"></script>
     <script>
-        (function () {
-            var culture = (window.culturePreference && typeof window.culturePreference.get === 'function')
-                ? window.culturePreference.get()
-                : 'ru-RU';
-            var startResult;
+        (async function () {
+            startupStage = 'Blazor.start';
             try {
-                startResult = Blazor.start({ applicationCulture: culture });
+                await Blazor.start({ applicationCulture: startupCulture });
+                startupStage = 'first render';
             } catch (err) {
-                startResult = Promise.reject(err);
-            }
-            if (startResult && typeof startResult.catch === 'function') {
-                startResult.catch(function (err) {
-                    console.error('Blazor startup failed:', err);
-                    var ui = document.getElementById('blazor-error-ui');
-                    if (ui) ui.style.display = 'block';
-                    var label = document.getElementById('loading-label');
-                    if (label) {
-                        label.textContent = culture === 'ru-RU'
-                            ? 'Не удалось загрузить приложение. Обновите страницу.'
-                            : 'Failed to start the app. Please reload.';
-                    }
-                });
+                clearTimeout(startupTimer);
+                console.error('Blazor startup failed:', err);
+                showStartupRetry(true);
+                if (!document.getElementById('app-loading')) {
+                    document.getElementById('blazor-error-ui').style.display = 'block';
+                }
             }
         })();
     </script>

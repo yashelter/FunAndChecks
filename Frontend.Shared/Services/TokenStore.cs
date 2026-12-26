@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.JSInterop;
 
 namespace Frontend.Shared.Services;
@@ -14,8 +16,12 @@ public class TokenStore(IJSRuntime js)
     internal ValueTask<bool> AcquireRefreshAsync() => js.InvokeAsync<bool>("fcPwa.acquireRefresh");
     internal ValueTask ReleaseRefreshAsync() => js.InvokeVoidAsync("fcPwa.releaseRefresh");
 
+    private const string PAIR_KEY = "fc_session";
+    private const int SECRET_BYTES = 32;
+    private sealed record Session(string Access, string Refresh, string Secret);
+
     internal async Task<bool> IsSharedAsync() =>
-        !string.IsNullOrEmpty(await ReadAsync("sessionStorage", RefreshKey));
+        await ReadSessionAsync("sessionStorage") is not null;
 
     internal async Task<bool> TryRotateAsync(long version, string original, bool shared, string? access, string? refresh)
     {
@@ -46,9 +52,62 @@ public class TokenStore(IJSRuntime js)
     private const string RefreshKey = "refresh_token";
 
     /// <summary>Access-токен (для Authorization и состояния аутентификации).</summary>
-    public Task<string?> GetTokenAsync() => GetAsync(AccessKey);
+    public async Task<string?> GetTokenAsync() => (await CurrentAsync())?.Access;
+    public async Task<string?> GetRefreshTokenAsync() => (await CurrentAsync())?.Refresh;
 
-    public Task<string?> GetRefreshTokenAsync() => GetAsync(RefreshKey);
+    internal async Task<string?> RetrySecretAsync(string expected)
+    {
+        await _changes.WaitAsync();
+        try
+        {
+            Session? pair = await CurrentAsync();
+            if (pair?.Refresh != expected)
+            {
+                return null;
+            }
+            if (pair.Secret.Length > 0)
+            {
+                return pair.Secret;
+            }
+            return await WriteAsync(pair.Access, pair.Refresh, await IsSharedAsync(), prepareRetry: true);
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
+    private async Task<Session?> CurrentAsync() =>
+        await ReadSessionAsync("sessionStorage") ?? await ReadSessionAsync("localStorage");
+
+    private async Task<Session?> ReadSessionAsync(string storage)
+    {
+        string? json = await ReadAsync(storage, PAIR_KEY);
+        if (!string.IsNullOrEmpty(json))
+        {
+            try
+            {
+                Session? pair = JsonSerializer.Deserialize<Session>(json);
+                if (pair is { Access: not null, Refresh.Length: > 0, Secret.Length: 0 or SECRET_BYTES * 2 })
+                {
+                    return pair;
+                }
+            }
+            catch (JsonException)
+            {
+                // A damaged record cannot be repaired by network retries.
+            }
+            await js.InvokeVoidAsync($"{storage}.removeItem", PAIR_KEY);
+            return null;
+        }
+        string? access = await ReadAsync(storage, AccessKey);
+        string? refresh = await ReadAsync(storage, RefreshKey);
+        if (string.IsNullOrEmpty(access) && string.IsNullOrEmpty(refresh))
+        {
+            return null;
+        }
+        return new Session(access ?? "", refresh ?? "", "");
+    }
 
     /// <param name="sharedComputer">
     /// true — только на эту вкладку; false — запомнить; null (обновление токена) — там же, где лежит текущий вход.
@@ -67,13 +126,18 @@ public class TokenStore(IJSRuntime js)
         }
     }
 
-    private async Task WriteAsync(string accessToken, string refreshToken, bool session)
+    private async Task<string> WriteAsync(string accessToken, string refreshToken, bool session, bool prepareRetry = false)
     {
         var (target, other) = session ? ("sessionStorage", "localStorage") : ("localStorage", "sessionStorage");
-        await js.InvokeVoidAsync($"{target}.setItem", AccessKey, accessToken);
-        await js.InvokeVoidAsync($"{target}.setItem", RefreshKey, refreshToken);
+        Session pair = new(accessToken, refreshToken, prepareRetry
+            ? Convert.ToHexString(RandomNumberGenerator.GetBytes(SECRET_BYTES)) : string.Empty);
+        await js.InvokeVoidAsync($"{target}.setItem", PAIR_KEY, JsonSerializer.Serialize(pair));
+        await js.InvokeVoidAsync($"{target}.removeItem", AccessKey);
+        await js.InvokeVoidAsync($"{target}.removeItem", RefreshKey);
+        await js.InvokeVoidAsync($"{other}.removeItem", PAIR_KEY);
         await js.InvokeVoidAsync($"{other}.removeItem", AccessKey);
         await js.InvokeVoidAsync($"{other}.removeItem", RefreshKey);
+        return pair.Secret;
     }
 
     /// <summary>Удаляет черновики форума и опросов этого браузера (при явном выходе из аккаунта).</summary>
@@ -106,24 +170,14 @@ public class TokenStore(IJSRuntime js)
 
     private async Task ClearCoreAsync()
     {
+        await js.InvokeVoidAsync("localStorage.removeItem", PAIR_KEY);
+        await js.InvokeVoidAsync("sessionStorage.removeItem", PAIR_KEY);
         await js.InvokeVoidAsync("localStorage.removeItem", AccessKey);
         await js.InvokeVoidAsync("localStorage.removeItem", RefreshKey);
         await js.InvokeVoidAsync("sessionStorage.removeItem", AccessKey);
         await js.InvokeVoidAsync("sessionStorage.removeItem", RefreshKey);
     }
 
-    private async Task<string?> GetAsync(string key) =>
-        await ReadAsync("sessionStorage", key) is { Length: > 0 } value ? value : await ReadAsync("localStorage", key);
-
-    private async Task<string?> ReadAsync(string storage, string key)
-    {
-        try
-        {
-            return await js.InvokeAsync<string?>($"{storage}.getItem", key);
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    private async Task<string?> ReadAsync(string storage, string key) =>
+        await js.InvokeAsync<string?>($"{storage}.getItem", key);
 }

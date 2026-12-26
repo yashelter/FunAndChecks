@@ -8,7 +8,14 @@
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@DefaultLayout">
                 <NotAuthorized>
-                    <RedirectToLogin />
+                    @if (JwtAuthenticationStateProvider.IsRefreshPending(context.User))
+                    {
+                        <SessionRecovery />
+                    }
+                    else
+                    {
+                        <RedirectToLogin />
+                    }
                 </NotAuthorized>
                 <Authorizing>
                     <MudProgressLinear Color="Color.Primary" Indeterminate="true" />

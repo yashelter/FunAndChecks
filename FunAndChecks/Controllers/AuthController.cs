@@ -98,6 +98,7 @@ public class AuthController(IAuthService authService) : ControllerBase
 
     /// <summary>Обновить access-токен по refresh-токену (с ротацией refresh).</summary>
     [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimitPolicies.Refresh)]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<AuthResponse>> Refresh(RefreshRequest request, CancellationToken cancellationToken) =>

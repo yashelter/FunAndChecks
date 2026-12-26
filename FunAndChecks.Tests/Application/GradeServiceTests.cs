@@ -85,6 +85,9 @@ public class GradeServiceTests : IDisposable
         var grades = await sut.GetStudentGradesAsync(adminId, studentId, subject.Id);
         grades.Should().ContainSingle();
         grades[0].Points.Should().Be(80);
+        Func<Task> shrink = () => sut.UpdateComponentAsync(adminId, componentId, new UpdateGradeComponentRequest("Test", 0, 50));
+        (await shrink.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("grade.range_conflict");
+        component.MaxPoints.Should().Be(100);
         await _notifier.Received(2).GradeUpdatedAsync(subject.Id, Arg.Any<GradeUpdateDto>(), Arg.Any<CancellationToken>());
     }
 

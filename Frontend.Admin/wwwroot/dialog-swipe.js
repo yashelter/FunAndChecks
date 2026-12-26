@@ -113,7 +113,7 @@ export function attach(viewport, track, tabsBar, dotNetRef, tabCount, initialInd
     }
 
     function onMove(x, y, cancelableEvent) {
-        if (!state.dragging) return;
+        if (!state.dragging || state.axisLocked === 'y') return;
         const dx = x - state.startX;
         const dy = y - state.startY;
 

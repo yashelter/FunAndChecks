@@ -42,14 +42,16 @@
             _hub.On<object>("QueueSettingsChanged", _ => Schedule(jitter: false));
             _hub.On("QueueListChanged", () => Schedule(jitter: true));
             // Подписки на группы теряются при переподключении: подписываемся заново и перечитываем пропущенное.
-            _hub.Reconnected += async _ =>
+            HubConnection hub = _hub;
+            await HubRecovery.StartAsync(hub, () => !_disposed && _hub == hub, async recovering =>
             {
                 _subscribed.Clear();
-                await SubscribeAsync();
-                await Schedule(jitter: true);
-            };
-            await _hub.StartAsync();
-            await SubscribeAsync();
+                await SubscribeAsync(retryOnFailure: true);
+                if (recovering)
+                {
+                    await Schedule(jitter: true);
+                }
+            });
         }
         catch (Exception ex)
         {
@@ -58,7 +60,7 @@
         }
     }
 
-    private async Task SubscribeAsync()
+    private async Task SubscribeAsync(bool retryOnFailure = false)
     {
         if (_disposed || _hub?.State != HubConnectionState.Connected) return;
         await _lock.WaitAsync();
@@ -88,7 +90,7 @@
                     await _hub.InvokeAsync("SubscribeToQueue", eventId);
                     _subscribed.Add(eventId);
                 }
-                catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Failed to subscribe to queue {eventId}: {ex.Message}"); }
+                catch (Exception ex) when (!retryOnFailure) { System.Diagnostics.Debug.WriteLine($"Failed to subscribe to queue {eventId}: {ex.Message}"); }
             }
         }
         finally { _lock.Release(); }

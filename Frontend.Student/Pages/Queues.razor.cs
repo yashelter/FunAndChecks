@@ -382,7 +382,7 @@ public partial class Queues : IAsyncDisposable
     }
 
     /// <summary>Подписка на группу очереди; сбой не страшен — переподключение подпишет заново.</summary>
-    private async Task SubscribeAsync(int eventId)
+    private async Task SubscribeAsync(int eventId, bool retryOnFailure = false)
     {
         if (_listHub?.State != HubConnectionState.Connected)
             return;
@@ -390,7 +390,7 @@ public partial class Queues : IAsyncDisposable
         {
             await _listHub.InvokeAsync("SubscribeToQueue", eventId);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!retryOnFailure)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to subscribe to queue {eventId}: {ex.Message}");
         }
@@ -431,35 +431,19 @@ public partial class Queues : IAsyncDisposable
 
             // После переподключения подписки на группы теряются: подписываемся заново (и на открытую очередь,
             // даже если её нет в списке) и перечитываем то, что на экране, иначе очередь «зависает».
-            _listHub.Reconnected += async _ =>
+            HubConnection hub = _listHub;
+            await HubRecovery.StartAsync(hub, () => !_disposed && _listHub == hub, async recovering =>
             {
-                try
+                await SubscribeToAllQueueGroupsAsync(retryOnFailure: true);
+                if (_viewedEventId is int viewed)
                 {
-                    if (_disposed)
-                        return;
-                    await SubscribeToAllQueueGroupsAsync();
-                    if (_viewedEventId is int viewed)
-                        await SubscribeAsync(viewed);
-                    // Разброс, чтобы после сбоя сети все студенты не перечитывали очередь одновременно.
-                    await Task.Delay(Random.Shared.Next(500, 3000));
-                    if (_disposed)
-                        return;
-                    await InvokeAsync(() => _viewedEventId is int id ? LoadDetailsAsync(id) : LoadAllAsync());
+                    await SubscribeAsync(viewed, retryOnFailure: true);
                 }
-                catch (Exception ex)
+                if (recovering || _loadFailed)
                 {
-                    if (!_disposed)
-                        Snackbar.Add(string.Format(Loc["Common_SignalRReconnectError"], ex.Message), Severity.Error);
+                    await InvokeAsync(() => _viewedEventId is int id ? LoadDetailsAsync(id) : LoadAllAsync(quiet: true));
                 }
-            };
-
-            await _listHub.StartAsync();
-            if (_loadFailed && _viewedEventId is null)
-            {
-                await LoadAllAsync(quiet: true);
-                StateHasChanged();
-            }
-            await SubscribeToAllQueueGroupsAsync();
+            });
         }
         catch (Exception ex)
         {
@@ -471,7 +455,7 @@ public partial class Queues : IAsyncDisposable
         }
     }
 
-    private async Task SubscribeToAllQueueGroupsAsync()
+    private async Task SubscribeToAllQueueGroupsAsync(bool retryOnFailure = false)
     {
         if (_listHub?.State != HubConnectionState.Connected) return;
 
@@ -480,8 +464,10 @@ public partial class Queues : IAsyncDisposable
             .Distinct()
             .ToList();
 
-        foreach (var eventId in allQueueIds)
-            await SubscribeAsync(eventId);
+        foreach (int eventId in allQueueIds)
+        {
+            await SubscribeAsync(eventId, retryOnFailure);
+        }
     }
 
     /// <summary>Запись в очередь открыли или закрыли: обновляем кнопки и сообщаем, только если флаг правда сменился.</summary>

@@ -48,32 +48,15 @@ public sealed class SlotSessionSubscription(NavigationManager navigation, AuthSe
                     reload();
                 }
             });
-            hub.Reconnected += async _ =>
+            _connected = id;
+            await HubRecovery.StartAsync(hub, () => !_disposed && _hub == hub && _selected == id, async recovering =>
             {
-                if (!_disposed && _hub == hub && _selected == id)
-                {
-                    try
-                    {
-                        await hub.InvokeAsync(SUBSCRIBE, id, _life.Token);
-                    }
-                    finally
-                    {
-                        reload();
-                    }
-                }
-            };
-            try
-            {
-                _connected = id;
-                await hub.StartAsync(_life.Token);
                 await hub.InvokeAsync(SUBSCRIBE, id, _life.Token);
-            }
-            catch (Exception ex)
-            {
-                // Initial connection is optional. Data is still available via HTTP.
-                System.Diagnostics.Debug.WriteLine(ex.Message);
-                await CloseAsync();
-            }
+                if (recovering)
+                {
+                    reload();
+                }
+            }, _life.Token);
         }
         finally
         {

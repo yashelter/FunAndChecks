@@ -33,13 +33,12 @@ public class FrontendAuthServiceTests
         var result = await sut.LoginAsync(new LoginRequest("a@b.c", "pwd"));
 
         result.Success.Should().BeTrue();
-        js.Calls.Should().BeEquivalentTo(
-        [
-            ("localStorage.setItem", new object[] { "access_token", "at-123" }),
-            ("localStorage.setItem", new object[] { "refresh_token", "rt-456" }),
-            ("sessionStorage.removeItem", new object[] { "access_token" }),
-            ("sessionStorage.removeItem", new object[] { "refresh_token" }),
-        ]);
+        object?[] args = js.Calls.Single(c => c.Identifier == "localStorage.setItem").Args;
+        args[0].Should().Be("fc_session");
+        using JsonDocument pair = JsonDocument.Parse((string)args[1]!);
+        pair.RootElement.GetProperty("Access").GetString().Should().Be("at-123");
+        pair.RootElement.GetProperty("Refresh").GetString().Should().Be("rt-456");
+        pair.RootElement.GetProperty("Secret").GetString().Should().BeEmpty();
     }
 
     [Fact]
@@ -54,13 +53,12 @@ public class FrontendAuthServiceTests
         var result = await sut.LoginAsync(new LoginRequest("a@b.c", "pwd"), sharedComputer: true);
 
         result.Success.Should().BeTrue();
-        js.Calls.Should().BeEquivalentTo(
-        [
-            ("sessionStorage.setItem", new object[] { "access_token", "at-1" }),
-            ("sessionStorage.setItem", new object[] { "refresh_token", "rt-1" }),
-            ("localStorage.removeItem", new object[] { "access_token" }),
-            ("localStorage.removeItem", new object[] { "refresh_token" }),
-        ]);
+        object?[] args = js.Calls.Single(c => c.Identifier == "sessionStorage.setItem").Args;
+        args[0].Should().Be("fc_session");
+        using JsonDocument pair = JsonDocument.Parse((string)args[1]!);
+        pair.RootElement.GetProperty("Access").GetString().Should().Be("at-1");
+        pair.RootElement.GetProperty("Refresh").GetString().Should().Be("rt-1");
+        pair.RootElement.GetProperty("Secret").GetString().Should().BeEmpty();
     }
 
     [Fact]
@@ -118,7 +116,7 @@ public class FrontendAuthServiceTests
         handler.Calls.Should().Be(1);
         handler.Path.Should().Be("/api/auth/logout");
         js.Calls.Where(call => call.Identifier == "localStorage.removeItem").Select(call => call.Args.Single())
-            .Should().BeEquivalentTo(new object[] { "access_token", "refresh_token" });
+            .Should().BeEquivalentTo(new object[] { "access_token", "refresh_token", "fc_session" });
     }
 
     [Theory]

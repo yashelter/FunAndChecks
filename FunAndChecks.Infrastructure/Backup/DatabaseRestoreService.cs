@@ -97,6 +97,19 @@ public sealed class DatabaseRestoreService(
                 throw new RestoreStepException("restore.newer_schema",
                     $"The dump was made by a newer version of the application (unknown migrations: {string.Join(", ", unknown)}).");
 
+            string archive = dumpPath[..^".dump".Length] + PgDumpBackupService.AttachmentsSuffix;
+            string root = Path.GetFullPath(attachmentOptions.Value.RootDirectory);
+            if (File.Exists(archive) && PgDumpBackupService.IsRegularFile(new FileInfo(archive)))
+            {
+                try
+                {
+                    EnsureArchiveFits(archive, root);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    throw new RestoreStepException("restore.attachments_failed", "Attachment archive preflight failed.", ex);
+                }
+            }
             maintenance.Enter();
             // После успешной замены БД кэш таблиц описывает уже не ту базу, пока его не сбросят.
             // Неудачная замена кэш не портит: pg_restore идёт одной транзакцией и откатывается целиком.
@@ -150,6 +163,18 @@ public sealed class DatabaseRestoreService(
 
                 Update(RestoreSteps.RestoringAttachments);
                 var warning = RestoreAttachments(fileName, dumpPath);
+                if (warning == "restore.attachments_failed")
+                {
+                    leaveMaintenance = await RollBackAsync(safetyPath, CancellationToken.None);
+                    resultsCache.Clear();
+                    throw new RestoreStepException(leaveMaintenance ? warning : "restore.rollback_failed",
+                        "Attachment installation failed during restore.");
+                }
+                if (warning is not null)
+                {
+                    Directory.CreateDirectory(root);
+                    File.WriteAllText(Path.Combine(root, AttachmentCleanupService.PAUSE_FILE), fileName);
+                }
                 leaveMaintenance = true;
                 Finish(RestoreState.Succeeded, null, null, warning);
                 logger.LogWarning("Restore from backup {FileName} completed (safety backup {Safety}, warning {Warning}).",

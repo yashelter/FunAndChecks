@@ -7,6 +7,7 @@ namespace FunAndChecks.Infrastructure.Identity;
 public class RefreshToken
 {
     public Guid Id { get; set; }
+    public Guid? SessionId { get; set; }
 
     /// <summary>SHA-256 хэш «сырого» токена в hex.</summary>
     public required string TokenHash { get; set; }

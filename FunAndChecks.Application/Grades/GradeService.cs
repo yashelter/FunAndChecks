@@ -53,15 +53,22 @@ public class GradeService(
     {
         await updateComponentValidator.ValidateAndThrowAsync(request, cancellationToken);
 
-        var component = await db.GradeComponents.FindAsync([componentId], cancellationToken)
-                        ?? throw new NotFoundException($"Grade component with ID {componentId} not found.");
-
-        await accessService.EnsureSubjectAllowedAsync(adminId, component.SubjectId, cancellationToken);
-
-        component.Name = request.Name;
-        component.MinPoints = request.MinPoints;
-        component.MaxPoints = request.MaxPoints;
-        await db.SaveChangesAsync(cancellationToken);
+        GradeComponent component = null!;
+        await db.ExecuteSerializableAsync(async ct =>
+        {
+            component = await db.GradeComponents.FindAsync([componentId], ct)
+                ?? throw new NotFoundException($"Grade component with ID {componentId} not found.");
+            await accessService.EnsureSubjectAllowedAsync(adminId, component.SubjectId, ct);
+            if (await db.StudentGrades.AnyAsync(g => g.GradeComponentId == componentId &&
+                (g.Points < request.MinPoints || g.Points > request.MaxPoints), ct))
+            {
+                throw new ConflictException("Existing grades exceed the proposed range.", "grade.range_conflict");
+            }
+            component.Name = request.Name;
+            component.MinPoints = request.MinPoints;
+            component.MaxPoints = request.MaxPoints;
+            await db.SaveChangesAsync(ct);
+        }, cancellationToken);
 
         cache.Invalidate(component.SubjectId);
         return new GradeComponentDto(component.Id, component.SubjectId, component.Name, component.MinPoints, component.MaxPoints);
@@ -89,11 +96,13 @@ public class GradeService(
 
         await accessService.EnsureSubjectAllowedAsync(adminId, component.SubjectId, cancellationToken);
 
-        if (request.Points < component.MinPoints || request.Points > component.MaxPoints)
-            throw new ConflictException($"Points must be between {component.MinPoints} and {component.MaxPoints}.");
-
         await db.ExecuteSerializableAsync(async ct =>
         {
+            GradeComponent current = await db.GradeComponents.AsNoTracking().SingleAsync(c => c.Id == componentId, ct);
+            if (request.Points < current.MinPoints || request.Points > current.MaxPoints)
+            {
+                throw new ConflictException($"Points must be between {current.MinPoints} and {current.MaxPoints}.");
+            }
             var student = await db.Students
                 .Where(s => s.Id == studentId)
                 .Select(s => new { s.Id, s.GroupId })

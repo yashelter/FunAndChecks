@@ -194,6 +194,21 @@ public class QueueRoundsTests : IDisposable
     }
 
     [Fact]
+    public async Task SelfJoinOnly_PreservesRescheduledEvent()
+    {
+        await using var ctx = _db.NewContext();
+        var c = await SeedAsync(ctx, allowSelfJoin: false);
+        var sut = Queues(ctx);
+        DateTime scheduled = DateTime.UtcNow.AddDays(2);
+        await sut.UpdateEventAsync(c.Admin.Id, c.QueueId, new UpdateQueueEventRequest("Moved", scheduled));
+        QueueEventDto result = await sut.UpdateEventAsync(c.Admin.Id, c.QueueId,
+            new UpdateQueueEventRequest("Old", DateTime.UtcNow.AddDays(1), true, SelfJoinOnly: true));
+        result.Name.Should().Be("Moved");
+        result.EventDateTime.Should().Be(scheduled);
+        result.AllowSelfJoin.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task UpdateEvent_AlwaysAsksClientsToReload_ButAnnouncesSelfJoinOnlyWhenItChanges()
     {
         await using var ctx = _db.NewContext();

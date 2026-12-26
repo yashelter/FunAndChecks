@@ -243,6 +243,18 @@
 .fc-m-qstats strong { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fc-m-qfilters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .fc-m-qfilters .mud-input-control { margin: 0; }
+.fc-m-selfjoin {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 8px;
+    border-radius: 8px;
+    background: var(--fc-surface-2);
+    border: 1px solid var(--fc-line-soft);
+}
+.fc-m-selfjoin .mud-switch { margin: 0; min-height: 36px; flex: 1; min-width: 0; }
+.fc-m-selfjoin .fc-m-chip { flex-shrink: 0; white-space: nowrap; }
 
 .fc-m-qlist { overflow: hidden; }
 .fc-m-qperson { display: flex; align-items: center; gap: 8px; padding: 10px 11px; border-bottom: 1px solid var(--fc-line-soft); border-left: 3px solid transparent; }
@@ -285,6 +297,13 @@
 .fc-m-subtabs button.active { background: color-mix(in srgb, var(--fc-accent) 15%, var(--fc-surface)); color: var(--fc-accent); font-weight: 650; }
 
 .fc-m-st-body { padding: 8px 10px; }
+.fc-m-st-body-flex {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
 
 /* Компактные строки задач (~42px) + Плиточная матрица + Кисть */
 .fc-m-dense-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 11px; color: var(--fc-muted); }
@@ -367,6 +386,14 @@
 .fc-m-grade-info small { font-size: 11px; color: var(--fc-muted); }
 .fc-m-grade-ctrl { display: flex; align-items: center; gap: 6px; width: 140px; }
 .fc-m-subpanel { padding: 12px; }
+.fc-m-subpanel-flex {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 10px;
+}
 .fc-m-subpanel h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
 .fc-m-color-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 

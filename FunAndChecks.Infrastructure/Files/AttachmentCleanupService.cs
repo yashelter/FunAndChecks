@@ -17,6 +17,10 @@ namespace FunAndChecks.Infrastructure.Files;
 public sealed class AttachmentCleanupService(IServiceScopeFactory scopes, IOptions<AttachmentStorageOptions> options,
     ILogger<AttachmentCleanupService> logger, MaintenanceModeState? maintenance = null) : BackgroundService
 {
+    internal const string PAUSE_FILE = ".attachments-reconciliation-required";
+    private bool Paused => maintenance is { IsActive: true } or { BackupInProgress: true } ||
+        File.Exists(Path.Combine(options.Value.RootDirectory, PAUSE_FILE));
+
     private const int BatchSize = 200;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -28,7 +32,7 @@ public sealed class AttachmentCleanupService(IServiceScopeFactory scopes, IOptio
             try
             {
                 // Пока создаётся бэкап, файлы не удаляем: архив должен совпасть со снятым дампом.
-                if (maintenance is not { IsActive: true } and not { BackupInProgress: true })
+                if (!Paused)
                 {
                     await CleanupAsync(stoppingToken);
                     await SweepOrphanFilesAsync(stoppingToken);
@@ -50,6 +54,10 @@ public sealed class AttachmentCleanupService(IServiceScopeFactory scopes, IOptio
         var skipped = new HashSet<Guid>();
         while (true)
         {
+            if (Paused)
+            {
+                return removed;
+            }
             var batch = await db.Attachments.AsNoTracking()
                 .Where(a => a.ForumPostId == null && a.CreatedAtUtc < cutoff && !skipped.Contains(a.Id))
                 .OrderBy(a => a.CreatedAtUtc).Take(BatchSize)
@@ -90,6 +98,10 @@ public sealed class AttachmentCleanupService(IServiceScopeFactory scopes, IOptio
         var removed = 0;
         foreach (var chunk in storage.EnumerateFiles().Where(f => f.LastWriteUtc < cutoff).Select(f => f.Key).Chunk(BatchSize))
         {
+            if (Paused)
+            {
+                return removed;
+            }
             var keys = chunk.ToList();
             var known = (await db.Attachments.Where(a => keys.Contains(a.StorageKey)).Select(a => a.StorageKey).ToListAsync(ct))
                 .ToHashSet(StringComparer.Ordinal);

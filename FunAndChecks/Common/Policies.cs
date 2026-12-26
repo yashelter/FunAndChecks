@@ -9,6 +9,7 @@ public static class RateLimitPolicies
 {
     /// <summary>Лимит на эндпоинты аутентификации (защита от перебора).</summary>
     public const string Auth = "auth";
+    public const string Refresh = "refresh";
 
     /// <summary>Лимит на записи форума и загрузку файлов — по пользователю.</summary>
     public const string ForumWrite = "forum-write";

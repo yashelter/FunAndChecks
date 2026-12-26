@@ -61,7 +61,12 @@ public static class DependencyInjection
         services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<JwtAuthenticationStateProvider>());
 
         // «Сырой» клиент без AuthHeaderHandler — для обновления токена (иначе рекурсия).
-        services.AddHttpClient("ApiRaw", client => client.BaseAddress = new Uri(apiBaseAddress));
+        const int REFRESH_TIMEOUT_SECONDS = 15;
+        services.AddHttpClient("ApiRaw", client =>
+        {
+            client.BaseAddress = new Uri(apiBaseAddress);
+            client.Timeout = TimeSpan.FromSeconds(REFRESH_TIMEOUT_SECONDS);
+        });
 
         // HTTP-клиент к API (тот же origin, что и SPA) с подстановкой Bearer-токена и авто-refresh.
         services.AddHttpClient("Api", client => client.BaseAddress = new Uri(apiBaseAddress))

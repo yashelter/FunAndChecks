@@ -84,7 +84,34 @@ public class DatabaseRestoreServiceTests : IDisposable
 
         sut.GetStatus().State.Should().Be(RestoreState.Succeeded);
         sut.GetStatus().WarningCode.Should().Be("restore.attachments_missing");
+        File.Exists(Path.Combine(AttachmentsDirectory, AttachmentCleanupService.PAUSE_FILE)).Should().BeTrue();
         File.Exists(Path.Combine(AttachmentsDirectory, "keep")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Restore_CorruptArchiveFailsBeforeDatabaseReplacement()
+    {
+        await File.WriteAllTextAsync(Path.Combine(BackupDirectory, "old.dump"), "PGDMP");
+        await File.WriteAllTextAsync(Path.Combine(BackupDirectory, "old.attachments.zip"), "broken");
+        DatabaseRestoreService sut = Service();
+        sut.Start("old.dump");
+        await sut.Completion;
+        sut.GetStatus().ErrorCode.Should().Be("restore.attachments_failed");
+        await _target.DidNotReceive().ReplaceDatabaseAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        _maintenance.IsActive.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Restore_ExtractionFailureRollsDatabaseBack()
+    {
+        await File.WriteAllTextAsync(Path.Combine(BackupDirectory, "old.dump"), "PGDMP");
+        CreateArchive("old.attachments.zip", ("../outside", "invalid entry"));
+        DatabaseRestoreService sut = Service();
+        sut.Start("old.dump");
+        await sut.Completion;
+        sut.GetStatus().State.Should().Be(RestoreState.Failed);
+        await _target.Received(1).ReplaceDatabaseAsync(Path.Combine(BackupDirectory, "safety.dump"), Arg.Any<CancellationToken>());
+        _maintenance.IsActive.Should().BeFalse();
     }
 
     [Fact]

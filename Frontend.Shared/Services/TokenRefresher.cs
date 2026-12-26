@@ -11,14 +11,34 @@ public class TokenRefresher(IHttpClientFactory httpClientFactory, TokenStore tok
 {
     private readonly object _lock = new();
     private Task<string?>? _inFlight;
+    private DateTimeOffset _retryAfter;
 
     /// <summary>Возвращает новый access-токен или null (если refresh недействителен — токены очищаются).</summary>
     public Task<string?> RefreshAsync()
     {
         lock (_lock)
         {
+            if (DateTimeOffset.UtcNow < _retryAfter)
+            {
+                return Task.FromResult<string?>(null);
+            }
             _inFlight ??= DoRefreshAsync();
             return _inFlight;
+        }
+    }
+
+    private static async Task<HttpResponseMessage> SendRefreshAsync(HttpClient client, RefreshRequest request,
+        CancellationToken cancellationToken)
+    {
+        const string ENDPOINT = "api/auth/refresh";
+        try
+        {
+            return await client.PostAsJsonAsync(ENDPOINT, request, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested &&
+            ex is HttpRequestException or TaskCanceledException)
+        {
+            return await client.PostAsJsonAsync(ENDPOINT, request, cancellationToken);
         }
     }
 
@@ -48,11 +68,28 @@ public class TokenRefresher(IHttpClientFactory httpClientFactory, TokenStore tok
             {
                 return await ReadSiblingAccessAsync(originalAccess);
             }
+            string? secret = await tokenStore.RetrySecretAsync(refreshToken);
+            if (secret is null)
+            {
+                return null;
+            }
+            if (version != tokenStore.Version || refreshToken != await tokenStore.GetRefreshTokenAsync())
+            {
+                return null;
+            }
             using HttpClient http = httpClientFactory.CreateClient("ApiRaw");
-            using HttpResponseMessage response = await http.PostAsJsonAsync("api/auth/refresh", new RefreshRequest(refreshToken));
+            using HttpResponseMessage response = await SendRefreshAsync(http, new RefreshRequest(refreshToken, secret), CancellationToken.None);
 
             if (!response.IsSuccessStatusCode)
             {
+                if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests &&
+                    response.Headers.RetryAfter?.Delta is TimeSpan delay)
+                {
+                    lock (_lock)
+                    {
+                        _retryAfter = DateTimeOffset.UtcNow + delay;
+                    }
+                }
                 // Временный отказ (лимит запросов, сбой или перезапуск сервера) не значит, что refresh недействителен:
                 // токены сохраняем, следующая попытка обновит их. Выходим из сессии только на явный отказ.
                 if (!IsRejection(response.StatusCode))
@@ -63,7 +100,6 @@ public class TokenRefresher(IHttpClientFactory httpClientFactory, TokenStore tok
             AuthResponse? auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
             if (auth is null || string.IsNullOrEmpty(auth.AccessToken) || string.IsNullOrEmpty(auth.RefreshToken))
             {
-                await tokenStore.TryRotateAsync(version, refreshToken, shared, null, null);
                 return null;
             }
 

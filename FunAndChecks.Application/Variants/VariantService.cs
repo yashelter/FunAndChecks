@@ -112,7 +112,14 @@ public class VariantService(IApplicationDbContext db, IAdminAccessService access
         if (await db.VariantAssignments.AnyAsync(a => a.VariantId == variantId, ct))
             throw new ConflictException("The variant is assigned to students.", "variant.in_use");
         db.Variants.Remove(variant);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (FunAndChecks.Application.Common.DatabaseErrors.IsForeignKeyViolation(ex))
+        {
+            throw new ConflictException("The variant is assigned to students.", "variant.in_use");
+        }
     }
 
     public async Task<VariantBoardDto> GetBoardAsync(Guid adminId, int subjectId, CancellationToken ct = default)

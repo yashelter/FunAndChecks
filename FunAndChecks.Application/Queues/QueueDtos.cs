@@ -25,7 +25,7 @@ public record CreateQueueEventRequest(
     int? LateAfterMinutes = null);
 
 /// <summary>Правка события; <c>AllowSelfJoin</c> = null — флаг самозаписи не меняется.</summary>
-public record UpdateQueueEventRequest(string Name, DateTime EventDateTime, bool? AllowSelfJoin = null);
+public record UpdateQueueEventRequest(string Name, DateTime EventDateTime, bool? AllowSelfJoin = null, bool SelfJoinOnly = false);
 
 public record UpdateQueueStatusRequest(QueueEntryStatus Status);
 

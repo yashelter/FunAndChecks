@@ -4,6 +4,9 @@ self.importScripts('./service-worker-assets.js');
 const CACHE_PREFIX = 'funandchecks-cache-';
 const CACHE_NAME = CACHE_PREFIX + ((self.assetsManifest && self.assetsManifest.version) || 'v1');
 const CACHE_BATCH_SIZE = 8;
+const CACHE_READ_TIMEOUT_MS = 5000;
+const recoveryClients = new Set();
+const RECOVERY_WINDOW_MS = 120000;
 
 const ASSET_INCLUDE_PATTERNS = [
     /\.wasm$/,
@@ -122,21 +125,27 @@ async function onActivate() {
     await self.clients.claim();
 }
 
-async function onFetch(request) {
+async function readCachedResponse(request) {
     const cache = await caches.open(CACHE_NAME);
-
     if (request.mode === 'navigate') {
-        const cachedIndex =
-            (await cache.match('index.html')) ||
-            (await cache.match('/index.html')) ||
-            (await caches.match('index.html'));
-        if (cachedIndex) return cachedIndex;
-        return fetch(request);
+        return cache.match('index.html');
     }
+    return cache.match(request, { ignoreSearch: true });
+}
 
-    const cachedAsset = await cache.match(request, { ignoreSearch: true });
-    if (cachedAsset) return cachedAsset;
-
+async function onFetch(request) {
+    let timer;
+    try {
+        const deadline = new Promise(resolve => {
+            timer = setTimeout(resolve, CACHE_READ_TIMEOUT_MS);
+        });
+        const cached = await Promise.race([readCachedResponse(request), deadline]);
+        if (cached) return cached;
+    } catch (error) {
+        console.warn('Static cache read failed', error);
+    } finally {
+        clearTimeout(timer);
+    }
     return fetch(request);
 }
 
@@ -160,6 +169,19 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    if (event.request.mode === 'navigate' && url.searchParams.has('fc-startup-retry')) {
+        const id = event.resultingClientId;
+        if (id) {
+            recoveryClients.add(id);
+            setTimeout(() => recoveryClients.delete(id), RECOVERY_WINDOW_MS);
+        }
+        event.respondWith(fetch(event.request, { cache: 'reload' }).catch(() => onFetch(event.request)));
+        return;
+    }
+    if (recoveryClients.has(event.clientId)) {
+        event.respondWith(fetch(event.request, { cache: 'reload' }).catch(() => onFetch(event.request)));
+        return;
+    }
     event.respondWith(onFetch(event.request));
 });
 

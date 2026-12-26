@@ -43,35 +43,17 @@ public sealed class CommunityRealtime : IAsyncDisposable
         hub.On<NotificationDto>("NotificationCreated", n => NotificationReceived?.Invoke(n));
         hub.On("SurveysChanged", () => SurveysChanged?.Invoke());
         hub.On("SlotsVisibilityChanged", () => SlotsVisibilityChanged?.Invoke());
-        hub.Reconnected += _ =>
-        {
-            Reconnected?.Invoke();
-            SurveysChanged?.Invoke();
-            SlotsVisibilityChanged?.Invoke();
-            return Task.CompletedTask;
-        };
-        hub.Closed += async _ =>
-        {
-            if (ReferenceEquals(_hub, hub))
-            {
-                _hub = null;
-                _starting = null;
-                await hub.DisposeAsync();
-            }
-        };
         _hub = hub;
-        try { await hub.StartAsync(); }
-        catch (Exception)
+        await HubRecovery.StartAsync(hub, () => _hub == hub, recovering =>
         {
-            // Без живого канала всё работает по запросу; попробуем при следующем открытии страницы.
-            // Пока шёл старт, могли сменить аккаунт и запустить новый канал — его ссылки не трогаем.
-            if (ReferenceEquals(_hub, hub))
+            if (recovering)
             {
-                _hub = null;
-                _starting = null;
+                Reconnected?.Invoke();
+                SurveysChanged?.Invoke();
+                SlotsVisibilityChanged?.Invoke();
             }
-            await hub.DisposeAsync();
-        }
+            return Task.CompletedTask;
+        });
     }
 
     private async void AccountChanged(Task<AuthenticationState> state)

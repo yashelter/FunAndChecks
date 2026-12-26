@@ -124,7 +124,7 @@ function createPublishedSwHarness({
         return { fromNetwork: true, url };
     };
 
-    const context = { self, caches, Request: MockRequest, URL, fetch };
+    const context = { self, caches, Request: MockRequest, URL, fetch, setTimeout, clearTimeout };
     vm.runInNewContext(publishedSwSource, context);
 
     return {
@@ -280,6 +280,34 @@ test('published SW activate removes old funandchecks-cache-* entries and claims 
     assert.equal(sw.cacheStore.has('funandchecks-cache-v3'), true);
     assert.equal(sw.cacheStore.has('other-cache'), true);
     assert.equal(sw.claimCalled, 1);
+});
+
+test('published SW falls back to the network when device storage fails or stalls', async () => {
+    const sw = createPublishedSwHarness({});
+    sw.context.caches.open = async () => { throw Error('Storage unavailable'); };
+    const nav = sw.dispatchFetch({ url: 'https://example.test/admin', method: 'GET', mode: 'navigate' });
+    assert.equal((await nav.responsePromise).fromNetwork, true);
+
+    sw.context.caches.open = () => new Promise(() => {});
+    sw.context.setTimeout = callback => setTimeout(callback, 0);
+    const wasm = sw.dispatchFetch({ url: 'https://example.test/_framework/Frontend.wasm', method: 'GET' });
+    assert.equal((await wasm.responsePromise).fromNetwork, true);
+    assert.equal(sw.fetchCalls.length, 2);
+});
+
+test('manual recovery bypasses stale assets only for the recovering page', async () => {
+    const sw = createPublishedSwHarness({ initialCacheEntries: {
+        'https://example.test/index.html': { cached: 'old' },
+        'https://example.test/app.js': { cached: 'script' }
+    } });
+    sw.context.setTimeout = () => 0;
+    const run = (request, ids) => new Promise(resolve => sw.listeners.get('fetch')({ request, ...ids, respondWith: resolve }));
+    const nav = await run({ url: 'https://example.test/?fc-startup-retry=1', mode: 'navigate', method: 'GET' },
+        { resultingClientId: 'retry' });
+    assert.equal(nav.fromNetwork, true);
+    const script = { url: 'https://example.test/app.js', method: 'GET' };
+    assert.equal((await run(script, { clientId: 'retry' })).fromNetwork, true);
+    assert.equal((await run(script, { clientId: 'normal' })).cached, 'script');
 });
 
 test('published SW fetch serves cached index.html on navigation and cached versioned assets', async () => {
@@ -578,10 +606,22 @@ test('pwa.js checks for SW updates periodically and on tab visibility with throt
     assert.equal(updateCalls, 3);
 });
 
+test('a stalled sibling tab cancels the waiter without sending an unlocked refresh', async () => {
+    const window = {};
+    const locks = {
+        request(key, { signal }) {
+            return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+        }
+    };
+    vm.runInNewContext(pwaJsSource, { window, navigator: { locks }, AbortController, clearTimeout,
+        setTimeout: fn => setTimeout(fn, 0) });
+    await assert.rejects(window.fcPwa.acquireRefresh(), { name: 'AbortError' });
+});
+
 test('two tabs serialize refresh and release the lock after completion', async () => {
     let tail = Promise.resolve();
     const locks = {
-        request(key, task) {
+        request(key, options, task) {
             assert.equal(key, 'fc-token-refresh');
             tail = tail.then(task);
             return tail;
@@ -589,7 +629,7 @@ test('two tabs serialize refresh and release the lock after completion', async (
     };
     function tab() {
         const window = {};
-        vm.runInNewContext(pwaJsSource, { window, navigator: { locks } });
+        vm.runInNewContext(pwaJsSource, { window, navigator: { locks }, AbortController, setTimeout, clearTimeout });
         return window.fcPwa;
     }
     const a = tab(), b = tab();

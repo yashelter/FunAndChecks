@@ -726,6 +726,10 @@
     background: var(--fc-surface-2, var(--mud-palette-background));
     border: 1px solid var(--fc-line-soft, var(--mud-palette-lines-default));
     flex-shrink: 0;
+    max-height: 76px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
 }
 .fc-ach-owned-label { font-size: 11px; font-weight: 600; color: var(--mud-palette-text-secondary); white-space: nowrap; }
 .fc-ach-owned-empty { font-size: 11.5px; color: var(--mud-palette-text-secondary); }
@@ -792,13 +796,15 @@
 }
 .fc-ach-list {
     flex: 1 1 auto;
-    min-height: 0;
+    min-height: 120px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 5px;
     padding-right: 2px;
     overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
 }
 .fc-ach-item {
     display: flex;
@@ -883,6 +889,7 @@
     .fc-gr-num-input { font-size: 16px !important; width: 54px; }
     .fc-ach-search-input { font-size: 16px !important; height: 36px; }
     .fc-ach-filter-btn { height: 36px; }
+    .fc-ach-item { min-height: 44px; }
     .fc-ach-sticky-cta .mud-button-root { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {

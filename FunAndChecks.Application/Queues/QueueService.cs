@@ -345,8 +345,11 @@ public class QueueService(
             var admin = await db.Admins.FindAsync([adminId], ct);
             adminName = admin?.FullName;
 
-            queueEvent.Name = request.Name;
-            queueEvent.EventDateTime = request.EventDateTime;
+            if (!request.SelfJoinOnly)
+            {
+                queueEvent.Name = request.Name;
+                queueEvent.EventDateTime = request.EventDateTime;
+            }
             selfJoinChanged = request.AllowSelfJoin is { } allowSelfJoin && allowSelfJoin != queueEvent.AllowSelfJoin;
             if (selfJoinChanged)
                 queueEvent.AllowSelfJoin = request.AllowSelfJoin!.Value;

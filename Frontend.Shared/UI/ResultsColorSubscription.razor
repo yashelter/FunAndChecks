@@ -106,38 +106,15 @@
                 });
                 return Task.CompletedTask;
             });
-            hub.Reconnected += async _ =>
+            await HubRecovery.StartAsync(hub, () => IsCurrent(hub, subjectId), async recovering =>
             {
-                if (!IsCurrent(hub, subjectId))
-                    return;
-                try
-                {
-                    await hub.InvokeAsync("SubscribeToSubjectResults", subjectId, _lifetime.Token);
-                    await RefreshColorsAsync(hub, subjectId);
-                }
-                catch (OperationCanceledException) when (_disposed) { }
-                catch (Exception ex)
-                {
-                    if (IsCurrent(hub, subjectId))
-                        await InvokeAsync(() => Snackbar.Add(string.Format(Loc["Common_SignalRReconnectError"], ex.Message), Severity.Warning));
-                }
-            };
-
-            try
-            {
-                await hub.StartAsync(_lifetime.Token);
-                if (!IsCurrent(hub, subjectId))
-                    return;
                 await hub.InvokeAsync("SubscribeToSubjectResults", subjectId, _lifetime.Token);
-                // Also close the gap between the page's initial request and joining the hub group.
                 await RefreshColorsAsync(hub, subjectId);
-            }
-            catch (OperationCanceledException) when (_disposed) { }
-            catch (Exception ex)
-            {
-                if (IsCurrent(hub, subjectId))
-                    Snackbar.Add(string.Format(Loc["Common_SignalRConnectError"], ex.Message), Severity.Warning);
-            }
+                if (recovering && IsCurrent(hub, subjectId) && OnResultUpdated.HasDelegate)
+                {
+                    await InvokeAsync(() => OnResultUpdated.InvokeAsync(new ResultUpdateDto(Guid.Empty, 0, GradeChangedStatus)));
+                }
+            }, _lifetime.Token);
         }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception ex)

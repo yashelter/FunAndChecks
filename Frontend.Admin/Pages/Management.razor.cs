@@ -227,7 +227,7 @@ public partial class Management : IAsyncDisposable
 
     /// <summary>Самозапись переключается прямо в строке, без режима правки — для любой очереди, в том числе авто.</summary>
     private Task SetQueueSelfJoinAsync(QueueRow row, bool allow) => RunAsync(
-        () => QueuesApi.UpdateAsync(row.Id, new UpdateQueueEventRequest(row.Name, row.EventDateTime, allow)),
+        () => QueuesApi.UpdateAsync(row.Id, new UpdateQueueEventRequest(row.Name, row.EventDateTime, allow, SelfJoinOnly: true)),
         Loc["Management_QueueUpdated"], () => { row.AllowSelfJoin = allow; return Task.CompletedTask; }, ReloadQueuesAsync);
 
     private async Task DeleteQueueAsync(QueueRow row)

@@ -50,7 +50,7 @@
         </div>
     </header>
 
-    <div class="fc-m-scroll fc-m-st-body">
+    <div class="@(Session.ActiveSubTab == 2 ? "fc-m-st-body fc-m-st-body-flex" : "fc-m-scroll fc-m-st-body")">
         @if (Session.ActiveSubTab == 0)
         {
             <MobileTaskGrader Session="Session" MatrixMode="State.MatrixMode"
@@ -90,7 +90,7 @@
         }
         else if (Session.ActiveSubTab == 2)
         {
-            <div class="fc-panel fc-m-subpanel">
+            <div class="fc-panel fc-m-subpanel fc-m-subpanel-flex">
                 <Frontend.Shared.Profiles.StudentAchievementsPanel UserId="Session.StudentId" CanGrant="!Session.ReadOnly" />
             </div>
         }

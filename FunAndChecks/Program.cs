@@ -40,14 +40,19 @@ Console.OutputEncoding = Encoding.UTF8;
 
 var builder = WebApplication.CreateBuilder(args);
 
-Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console(LogEventLevel.Warning)
-    .CreateBootstrapLogger();
+// Concurrent integration hosts must not reconfigure the same bootstrap logger.
+bool isolatedLogging = builder.Environment.IsEnvironment("Testing");
+if (!isolatedLogging)
+{
+    Log.Logger = new LoggerConfiguration()
+        .WriteTo.Console(LogEventLevel.Warning)
+        .CreateBootstrapLogger();
+}
 
 builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
     .ReadFrom.Services(services)
-    .Enrich.FromLogContext());
+    .Enrich.FromLogContext(), preserveStaticLogger: isolatedLogging);
 
 // Секреты (ConnectionStrings, Jwt:Key, Smtp, InitialAdmins) — реальный файл не в репозитории,
 // шаблон рядом: secrets.template.json. Можно заменить user-secrets/переменными окружения.
@@ -242,6 +247,16 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
             }));
     // Форум и загрузки: по пользователю, чтобы общий NAT аудитории не делил один бакет.
+    const int REFRESH_PER_MINUTE = 120;
+    options.AddPolicy(RateLimitPolicies.Refresh, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ClientIpAddress.NormalizeForRateLimit(context.Connection.RemoteIpAddress),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = REFRESH_PER_MINUTE,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
     options.AddPolicy(RateLimitPolicies.ForumWrite, httpContext =>
         RateLimitPartition.GetSlidingWindowLimiter(
             partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -568,8 +583,11 @@ catch (Exception ex)
 }
 finally
 {
-    Log.Information("Shut down complete");
-    Log.CloseAndFlush();
+    if (!isolatedLogging)
+    {
+        Log.Information("Shut down complete");
+        Log.CloseAndFlush();
+    }
 }
 
 /// <summary>

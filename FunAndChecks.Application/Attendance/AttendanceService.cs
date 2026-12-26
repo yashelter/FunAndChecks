@@ -122,7 +122,14 @@ public class AttendanceService(IApplicationDbContext db, IAdminAccessService acc
         var record = NewRecord(student);
         record.SessionId = sessionId;
         db.AttendanceRecords.Add(record);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (FunAndChecks.Application.Common.DatabaseErrors.IsUniqueViolation(ex))
+        {
+            throw new ConflictException("Student already included.", "attendance.already_added");
+        }
     }
 
     public async Task<List<StudentDto>> GetAvailableStudentsAsync(Guid adminId, int sessionId, CancellationToken ct = default)

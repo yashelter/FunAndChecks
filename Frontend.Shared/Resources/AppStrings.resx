@@ -826,10 +826,10 @@
   <data name="Maintenance_RestoreErrorDatabase" xml:space="preserve"><value>The database could not be restored; the transaction was rolled back and the data is unchanged.</value></data>
   <data name="Maintenance_RestoreErrorMigration" xml:space="preserve"><value>The database was restored, but updating its schema failed. Check the server logs; the backup of the previous state is listed below.</value></data>
   <data name="Maintenance_RestoreErrorMigrationRolledBack" xml:space="preserve"><value>The backup was restored, but updating its schema failed, so the previous state was brought back automatically. Check the server logs.</value></data>
-  <data name="Maintenance_RestoreErrorRollbackFailed" xml:space="preserve"><value>Updating the schema of the restored database failed and the automatic rollback failed too. The service stays in maintenance mode: check the server logs and restart it after fixing the database.</value></data>
+  <data name="Maintenance_RestoreErrorRollbackFailed" xml:space="preserve"><value>Automatic rollback failed. The service remains in maintenance mode. Check the server logs and restore the data before restarting.</value></data>
   <data name="Maintenance_RestoreErrorGeneric" xml:space="preserve"><value>The restore failed. Check the server logs.</value></data>
-  <data name="Maintenance_RestoreWarningNoAttachments" xml:space="preserve"><value>The backup has no attachments archive: forum files were left as they are.</value></data>
-  <data name="Maintenance_RestoreWarningAttachments" xml:space="preserve"><value>The database was restored, but forum attachments could not be restored. Check the server logs.</value></data>
+  <data name="Maintenance_RestoreWarningNoAttachments" xml:space="preserve"><value>No attachment archive. Files are unchanged and cleanup is paused until reconciliation.</value></data>
+  <data name="Maintenance_RestoreWarningAttachments" xml:space="preserve"><value>The attachment archive could not be restored. The previous database and files were retained.</value></data>
   <data name="Management_TaskCreateTitle" xml:space="preserve"><value>Add tasks</value></data>
   <data name="Management_TaskModeLabel" xml:space="preserve"><value>How to add</value></data>
   <data name="Management_TaskModeSingle" xml:space="preserve"><value>One task</value></data>
@@ -1253,4 +1253,9 @@
   <data name="Dialog_GradeRevertDraft" xml:space="preserve"><value>Revert draft</value></data>
   <data name="Dialog_GradePresetMax" xml:space="preserve"><value>Maximum</value></data>
   <data name="Dialog_GradeConfirmHint" xml:space="preserve"><value>Confirm grade (Enter)</value></data>
+  <data name="Session_Unavailable" xml:space="preserve"><value>Unable to verify your session. We will try again shortly.</value></data>
+  <data name="Session_Retry" xml:space="preserve"><value>Retry now</value></data>
+  <data name="Error_GradeRangeConflict" xml:space="preserve"><value>Existing grades fall outside the new range.</value></data>
+  <data name="Error_AttendanceDuplicate" xml:space="preserve"><value>Student already included.</value></data>
+  <data name="Dialog_ColorUpdated" xml:space="preserve"><value>Color updated.</value></data>
 </root>

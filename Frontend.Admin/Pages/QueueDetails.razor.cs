@@ -155,7 +155,7 @@ public partial class QueueDetails : IAsyncDisposable
         if (_details is null) return;
         try
         {
-            await Queues.UpdateAsync(EventId, new UpdateQueueEventRequest(_details.EventName, _details.EventDateTime, allow));
+            await Queues.UpdateAsync(EventId, new UpdateQueueEventRequest(_details.EventName, _details.EventDateTime, allow, SelfJoinOnly: true));
             _details = _details with { AllowSelfJoin = allow };
         }
         catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
@@ -337,36 +337,14 @@ public partial class QueueDetails : IAsyncDisposable
         _hub.Closed += _ => InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
 
         // После переподключения переподписываемся, иначе обновления перестают приходить.
-        _hub.Reconnected += async _ =>
+        await HubRecovery.StartAsync(hub, () => !_disposed && _hub == hub && EventId == eventId, async recovering =>
         {
-            try
+            await hub.InvokeAsync("SubscribeToQueue", eventId);
+            if (!_disposed && _hub == hub && EventId == eventId)
             {
-                if (_disposed || !ReferenceEquals(_hub, hub) || EventId != eventId)
-                    return;
-                await hub.InvokeAsync("SubscribeToQueue", eventId);
                 await InvokeAsync(OnQueueChangedAsync);
             }
-            catch (Exception ex)
-            {
-                if (!_disposed)
-                    Snackbar.Add(string.Format(Loc["Common_SignalRReconnectError"], ex.Message), Severity.Error);
-            }
-        };
-
-        try
-        {
-            await hub.StartAsync();
-            if (_disposed)
-                return;
-            await hub.InvokeAsync("SubscribeToQueue", eventId);
-            // Изменения между первой загрузкой и подпиской не должны потеряться.
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            if (!_disposed)
-                Snackbar.Add(string.Format(Loc["Common_SignalRConnectError"], ex.Message), Severity.Warning);
-        }
+        });
     }
 
     private async Task OnQueueSettingsChangedAsync(QueueSettingsUpdateDto dto)

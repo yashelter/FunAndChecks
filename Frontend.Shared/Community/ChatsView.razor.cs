@@ -44,7 +44,7 @@ public partial class ChatsView : IAsyncDisposable
     private Guid _viewerId;
     [Inject] private Frontend.Shared.Services.AdminPermissionReader PermissionReader { get; set; } = null!;
 
-    private bool _canAnnounce, _canManageCatalog, _creating, _live = true;
+    private bool _canAnnounce, _canManageCatalog, _creating, _live;
     private bool _sendingAnnouncement;
     private string _folder = "all";
     private string? _search, _error;
@@ -207,19 +207,22 @@ public partial class ChatsView : IAsyncDisposable
             }));
             hub.Reconnecting += _ => InvokeAsync(() => { _live = false; StateHasChanged(); });
             hub.Closed += _ => InvokeAsync(() => { _live = false; StateHasChanged(); });
-            hub.Reconnected += _ => InvokeAsync(async () =>
-            {
-                _live = true;
-                _subscribedTopic = null;
-                await SubscribeTopicAsync();
-                await ScheduleReload();
-                if (_pane is not null) await _pane.RefreshAsync();
-                StateHasChanged();
-            });
             _hub = hub;
-            await hub.StartAsync(_life.Token);
-            _live = true;
-            await SubscribeTopicAsync();
+            await HubRecovery.StartAsync(hub, () => _hub == hub, recovering => InvokeAsync(async () =>
+            {
+                _live = false;
+                _subscribedTopic = null;
+                await SubscribeTopicAsync(recoveringConnection: true);
+                if (recovering)
+                {
+                    await ScheduleReload();
+                    if (_pane is not null)
+                    {
+                        await _pane.RefreshAsync();
+                    }
+                }
+                StateHasChanged();
+            }), _life.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -228,9 +231,18 @@ public partial class ChatsView : IAsyncDisposable
         }
     }
 
-    private async Task SubscribeTopicAsync()
+    private async Task SubscribeTopicAsync(bool recoveringConnection = false)
     {
-        if (_hub is not { State: HubConnectionState.Connected } hub || _subscribedTopic == TopicId) return;
+        if (_hub is not { State: HubConnectionState.Connected } hub)
+        {
+            _live = false;
+            return;
+        }
+        if (_subscribedTopic == TopicId)
+        {
+            _live = true;
+            return;
+        }
         try
         {
             if (_subscribedTopic is int previous) await hub.InvokeAsync("UnsubscribeFromTopic", previous, _life.Token);
@@ -240,8 +252,20 @@ public partial class ChatsView : IAsyncDisposable
                 await hub.InvokeAsync("SubscribeToTopic", topic, _life.Token);
                 _subscribedTopic = topic;
             }
+            _live = true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { /* Чужой или удалённый чат: панель покажет ошибку сама. */ }
+        catch (Microsoft.AspNetCore.SignalR.HubException)
+        {
+            _live = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _live = false;
+            if (recoveringConnection)
+            {
+                throw;
+            }
+        }
     }
 
     private string Preview(ForumTopicSummaryDto chat)
