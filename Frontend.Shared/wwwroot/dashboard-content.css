@@ -180,6 +180,8 @@
 .fc-results-tools .fc-results-search { flex:0 1 300px; }
 .fc-results-tools .fc-results-group-filter { flex:0 1 200px; }
 .fc-results-found { font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fc-results-unique-ranks-wrap { margin-left:auto; display:inline-flex; align-items:center; }
+.fc-results-unique-ranks { margin:0; }
 .fc-results-grid .mud-table-root .mud-table-row > .mud-table-cell.fc-results-empty { text-align:center; color:var(--mud-palette-text-secondary); }
 /* Короткое имя и Σ внутри ячейки имени — только на телефоне (см. блок max-width:600px ниже). */
 .fc-name-short, .fc-results-sum { display:none; }

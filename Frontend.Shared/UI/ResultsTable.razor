@@ -29,6 +29,13 @@
             {
                 <span class="fc-results-found fc-muted" role="status">@_visible.Count / @_rows.Count</span>
             }
+            @if (ShowRank)
+            {
+                <span title="@Loc["Results_UniqueRanksHint"]" class="fc-results-unique-ranks-wrap">
+                    <MudSwitch T="bool" Value="@_view.UniqueRanks" ValueChanged="OnUniqueRanksChanged" Color="Color.Primary"
+                               Label="@Loc["Results_UniqueRanks"]" Class="fc-results-unique-ranks" />
+                </span>
+            }
         </div>
     }
     <div class="fc-results-scroll-host" id="@ReviewerScope" @ref="_host">

@@ -14,10 +14,11 @@ public enum ResultsRowJump
 }
 
 /// <summary>
-/// Что пользователь настроил в таблице результатов: поиск по ФИО, группа и сортировка по одной колонке.
-/// Запоминается на время перехода в профиль (<see cref="Frontend.Shared.Services.ResultsNavigationState"/>).
+/// Что пользователь настроил в таблице результатов: поиск по ФИО, группа, сортировка по одной колонке
+/// и режим уникальных мест. Запоминается на время перехода в профиль (<see cref="Frontend.Shared.Services.ResultsNavigationState"/>).
 /// </summary>
-public sealed record ResultsViewState(string Search = "", string? Group = null, string? SortKey = null, bool Descending = false)
+public sealed record ResultsViewState(string Search = "", string? Group = null, string? SortKey = null, bool Descending = false,
+    bool UniqueRanks = false)
 {
     public const string SortRank = "rank", SortName = "name", SortTotal = "total", SortGroup = "group";
 
@@ -60,6 +61,23 @@ public static class ResultsRowLocator
         if (state.HasFilter)
         {
             visible = view.ToList();
+        }
+
+        if (state.UniqueRanks)
+        {
+            // Порядок строк с сервера уже учитывает (Σ desc, кто раньше достиг, ФИО),
+            // поэтому уникальные места идут подряд в этом порядке.
+            if (ReferenceEquals(visible, rows))
+                visible = visible.ToList();
+            // На случай, если переданные строки не были отсортированы по Σ, используем устойчивую сортировку.
+            visible = visible.OrderByDescending(row => row.TotalPoints).ToList();
+            for (int i = 0; i < visible.Count; i++)
+            {
+                visible[i] = visible[i] with { Rank = i + 1 };
+            }
+        }
+        else if (state.HasFilter)
+        {
             Dictionary<int, int> ranks = [];
             int nextRank = 1;
             foreach ((int points, int count) in visible.CountBy(row => row.TotalPoints).OrderByDescending(pair => pair.Key))

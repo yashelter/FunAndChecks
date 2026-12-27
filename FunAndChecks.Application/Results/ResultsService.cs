@@ -18,7 +18,7 @@ public class ResultsService(
     : IResultsService
 {
     private sealed record LatestSubmission(Guid StudentId, int TaskId, SubmissionStatus Status, Guid AdminId,
-        string? AdminLetter, string? AdminColor);
+        string? AdminLetter, string? AdminColor, DateTime SubmittedAt);
 
     public async Task<SubjectResultsDto> GetSubjectResultsAsync(int subjectId, CancellationToken cancellationToken = default)
     {
@@ -85,7 +85,8 @@ public class ResultsService(
             .GroupBy(s => new { s.StudentId, s.TaskId })
             .Select(g => g.OrderByDescending(s => s.SubmittedAt).ThenByDescending(s => s.Id)
                 .Select(s => new LatestSubmission(s.StudentId, s.TaskId, s.Status, s.AdminId,
-                    s.Admin != null ? s.Admin.Letter : "?", s.Admin != null ? s.Admin.Color : null)).First())
+                    s.Admin != null ? s.Admin.Letter : "?", s.Admin != null ? s.Admin.Color : null,
+                    s.SubmittedAt)).First())
             .ToListAsync(cancellationToken);
 
         Dictionary<Guid, Dictionary<int, LatestSubmission>> latestSubmissionsByStudent = allSubmissions
@@ -98,6 +99,7 @@ public class ResultsService(
         var rows = studentsData.Select(student =>
         {
             var totalPoints = 0;
+            DateTime? reachedAt = null;
             var cells = new Dictionary<int, ResultCellDto>();
 
             var hasSubmissions = latestSubmissionsByStudent.TryGetValue(student.Id, out var dict);
@@ -107,7 +109,11 @@ public class ResultsService(
                 var lastSubmission = hasSubmissions && dict!.TryGetValue(task.Id, out var sub) ? sub : null;
 
                 if (lastSubmission?.Status == SubmissionStatus.Accepted)
+                {
                     totalPoints += task.MaxPoints;
+                    if (reachedAt is null || lastSubmission.SubmittedAt > reachedAt.Value)
+                        reachedAt = lastSubmission.SubmittedAt;
+                }
 
                 // Пустые ячейки не передаём: на предметах со 100+ задачами это тысячи одинаковых объектов в каждом ответе.
                 // Все потребители читают ячейку через GetValueOrDefault — нет ячейки, значит «не сдано».
@@ -125,7 +131,7 @@ public class ResultsService(
             foreach (var grade in student.Grades)
                 grades[grade.GradeComponentId] = grade.Points;
 
-            return new StudentResultRowDto(
+            var row = new StudentResultRowDto(
                 student.Id,
                 student.FullName,
                 student.GroupName,
@@ -136,9 +142,14 @@ public class ResultsService(
                 student.LastName,
                 student.FirstName,
                 activeAchievements.GetValueOrDefault(student.Id));
+            return (Row: row, ReachedAt: reachedAt);
         })
-        .OrderByDescending(r => r.TotalPoints)
-        .ThenBy(r => r.FullName, StringComparer.CurrentCultureIgnoreCase)
+        // Внутри одинакового Σ выше тот, кто первым достиг этого числа баллов; при совпадении времени или отсутствии принятых сдач — по ФИО.
+        .OrderByDescending(x => x.Row.TotalPoints)
+        .ThenBy(x => x.ReachedAt ?? DateTime.MaxValue)
+        .ThenBy(x => x.Row.FullName, StringComparer.CurrentCultureIgnoreCase)
+        .ThenBy(x => x.Row.StudentId)
+        .Select(x => x.Row)
         .ToList();
 
         // Место по Σ на полном снимке: равные баллы — одно место, следующее учитывает размер группы равных.

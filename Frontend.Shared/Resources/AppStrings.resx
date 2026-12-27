@@ -1038,6 +1038,8 @@
   <data name="Results_SheetTitle" xml:space="preserve"><value>Gradebook</value></data>
   <data name="Results_MyRank" xml:space="preserve"><value>Place {0} of {1}</value></data>
   <data name="Results_RankShared" xml:space="preserve"><value>Shared place {0} of {1}</value></data>
+  <data name="Results_UniqueRanks" xml:space="preserve"><value>Unique places</value></data>
+  <data name="Results_UniqueRanksHint" xml:space="preserve"><value>Assign unique places in the order students reached the score</value></data>
   <data name="Results_JumpToMyRow" xml:space="preserve"><value>Go to my row</value></data>
   <data name="Results_RowHiddenByFilter" xml:space="preserve"><value>Your row is hidden by the table filter.</value></data>
   <data name="Results_ResetFilter" xml:space="preserve"><value>Reset filter</value></data>

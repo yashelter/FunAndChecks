@@ -71,6 +71,37 @@ public class FrontendResultsTableTests
     }
 
     [Fact]
+    public void Apply_UniqueRanks_AssignsSequentialPlacesInServerOrder_EvenWithFilterAndSort()
+    {
+        List<StudentResultRowDto> rows =
+        [
+            Row("Первый", "М-1", 30, 1),
+            Row("Второй (раньше)", "М-1", 20, 2),
+            Row("Третий (позже)", "М-2", 20, 2),
+            Row("Четвёртый", "М-1", 10, 4),
+        ];
+
+        var unique = ResultsRowLocator.Apply(rows, new ResultsViewState(UniqueRanks: true));
+        unique.Select(r => r.Rank).Should().Equal(1, 2, 3, 4);
+        unique.Select(r => r.FullName).Should().Equal("Первый", "Второй (раньше)", "Третий (позже)", "Четвёртый");
+
+        // Сортировка по ФИО не сбивает уникальные места, рассчитанные по порядку достижения баллов.
+        var byName = ResultsRowLocator.Apply(rows, new ResultsViewState(SortKey: ResultsViewState.SortName, UniqueRanks: true));
+        byName.Select(r => (r.FullName, r.Rank)).Should().Equal(
+            ("Второй (раньше)", 2),
+            ("Первый", 1),
+            ("Третий (позже)", 3),
+            ("Четвёртый", 4));
+
+        // Внутри фильтра уникальные места пересчитываются с 1 в том же порядке сервера.
+        var filtered = ResultsRowLocator.Apply(rows, new ResultsViewState(Group: "М-1", UniqueRanks: true));
+        filtered.Select(r => (r.FullName, r.Rank)).Should().Equal(
+            ("Первый", 1),
+            ("Второй (раньше)", 2),
+            ("Четвёртый", 3));
+    }
+
+    [Fact]
     public void Apply_SortByTotalDescending_KeepsServerOrderForEqualTotals()
     {
         var sorted = ResultsRowLocator.Apply(Rows, new ResultsViewState(SortKey: ResultsViewState.SortTotal, Descending: true));

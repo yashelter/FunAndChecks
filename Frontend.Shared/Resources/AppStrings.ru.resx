@@ -1040,6 +1040,8 @@
   <data name="Results_SheetTitle" xml:space="preserve"><value>Ведомость</value></data>
   <data name="Results_MyRank" xml:space="preserve"><value>{0}-е место из {1}</value></data>
   <data name="Results_RankShared" xml:space="preserve"><value>Делит {0}-е место из {1}</value></data>
+  <data name="Results_UniqueRanks" xml:space="preserve"><value>Уникальные места</value></data>
+  <data name="Results_UniqueRanksHint" xml:space="preserve"><value>Присваивать уникальные места в порядке достижения одинакового числа баллов</value></data>
   <data name="Results_JumpToMyRow" xml:space="preserve"><value>К моей строке</value></data>
   <data name="Results_RowHiddenByFilter" xml:space="preserve"><value>Вашу строку скрывает фильтр таблицы.</value></data>
   <data name="Results_ResetFilter" xml:space="preserve"><value>Сбросить фильтр</value></data>

@@ -203,6 +203,12 @@ public partial class ResultsTable : IAsyncDisposable
         Recompute();
     }
 
+    private void OnUniqueRanksChanged(bool value)
+    {
+        _view = _view with { UniqueRanks = value };
+        Recompute();
+    }
+
     private void ToggleSort(string key)
     {
         _view = _view.ToggleSort(key);

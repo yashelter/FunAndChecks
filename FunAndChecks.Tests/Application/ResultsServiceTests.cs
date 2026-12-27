@@ -223,12 +223,13 @@ public class ResultsServiceTests : IDisposable
         var students = new[] { ("Alpha", 9), ("Delta", 8), ("Bravo", 8), ("Echo", 6), ("Zulu", 0) }
             .Select(s => (Student: ctx.Student(group, s.Item1), Accepted: s.Item2)).ToList();
         await ctx.SaveChangesAsync();
+        var reachedAt = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
         foreach (var (student, accepted) in students)
             foreach (var task in tasks.Take(accepted))
                 ctx.Submissions.Add(new Submission
                 {
                     StudentId = student.Id, TaskId = task.Id, AdminId = admin.Id,
-                    Status = SubmissionStatus.Accepted, SubmittedAt = DateTime.UtcNow,
+                    Status = SubmissionStatus.Accepted, SubmittedAt = reachedAt,
                 });
         await ctx.SaveChangesAsync();
 
@@ -236,8 +237,47 @@ public class ResultsServiceTests : IDisposable
 
         rows.Select(r => r.TotalPoints).Should().Equal(90, 80, 80, 60, 0);
         rows.Select(r => r.Rank).Should().Equal(1, 2, 2, 4, 5);
-        // При равных баллах порядок отображения — по ФИО.
+        // При равных баллах и одном времени достижения порядок отображения — по ФИО.
         rows.Select(r => r.LastName).Should().Equal("Alpha", "Bravo", "Delta", "Echo", "Zulu");
+    }
+
+    [Fact]
+    public async Task Rank_EqualPoints_OrdersByFirstReachedTime_WhileKeepingSharedPlace()
+    {
+        await using var ctx = _db.NewContext();
+        var admin = ctx.Admin();
+        var group = ctx.Group();
+        var subject = ctx.Subject();
+        await ctx.SaveChangesAsync();
+        ctx.LinkGroupSubject(group, subject);
+        var t1 = ctx.Task(subject, maxPoints: 10, name: "T1");
+        var t2 = ctx.Task(subject, maxPoints: 10, name: "T2");
+        // Zulu достиг 20 баллов раньше всех, Alpha — последним (но по ФИО Alpha идёт первым).
+        var alpha = ctx.Student(group, "Alpha");
+        var middle = ctx.Student(group, "Middle");
+        var zulu = ctx.Student(group, "Zulu");
+        await ctx.SaveChangesAsync();
+        var baseTime = new DateTime(2026, 12, 10, 10, 0, 0, DateTimeKind.Utc);
+        ctx.Submissions.AddRange(
+            // Zulu: T1 и T2 зачтены к 10:05
+            new Submission { StudentId = zulu.Id, TaskId = t1.Id, AdminId = admin.Id, Status = SubmissionStatus.Accepted, SubmittedAt = baseTime.AddMinutes(1) },
+            new Submission { StudentId = zulu.Id, TaskId = t2.Id, AdminId = admin.Id, Status = SubmissionStatus.Accepted, SubmittedAt = baseTime.AddMinutes(5) },
+            // Middle: достиг 20 баллов в 10:10 (даже если первая задача была сдана раньше)
+            new Submission { StudentId = middle.Id, TaskId = t1.Id, AdminId = admin.Id, Status = SubmissionStatus.Accepted, SubmittedAt = baseTime },
+            new Submission { StudentId = middle.Id, TaskId = t2.Id, AdminId = admin.Id, Status = SubmissionStatus.Accepted, SubmittedAt = baseTime.AddMinutes(10) },
+            // Alpha: достиг 20 баллов в 10:20
+            new Submission { StudentId = alpha.Id, TaskId = t1.Id, AdminId = admin.Id, Status = SubmissionStatus.Accepted, SubmittedAt = baseTime.AddMinutes(2) },
+            new Submission { StudentId = alpha.Id, TaskId = t2.Id, AdminId = admin.Id, Status = SubmissionStatus.Accepted, SubmittedAt = baseTime.AddMinutes(20) },
+            // Поздний отказ по другой задаче не должен влиять — но здесь обе зачтены.
+            new Submission { StudentId = zulu.Id, TaskId = t1.Id, AdminId = admin.Id, Status = SubmissionStatus.Accepted, SubmittedAt = baseTime.AddMinutes(1) }
+        );
+        await ctx.SaveChangesAsync();
+
+        var rows = (await new ResultsService(ctx, _cache).GetSubjectResultsAsync(subject.Id)).UserResults;
+
+        rows.Select(r => r.TotalPoints).Should().Equal(20, 20, 20);
+        rows.Select(r => r.Rank).Should().Equal(1, 1, 1);
+        rows.Select(r => r.LastName).Should().Equal("Zulu", "Middle", "Alpha");
     }
 
     [Fact]
