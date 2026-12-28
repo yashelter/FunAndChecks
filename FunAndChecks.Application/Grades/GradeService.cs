@@ -60,7 +60,7 @@ public class GradeService(
                 ?? throw new NotFoundException($"Grade component with ID {componentId} not found.");
             await accessService.EnsureSubjectAllowedAsync(adminId, component.SubjectId, ct);
             if (await db.StudentGrades.AnyAsync(g => g.GradeComponentId == componentId &&
-                (g.Points < request.MinPoints || g.Points > request.MaxPoints), ct))
+                !g.IsAbsent && (g.Points < request.MinPoints || g.Points > request.MaxPoints), ct))
             {
                 throw new ConflictException("Existing grades exceed the proposed range.", "grade.range_conflict");
             }
@@ -99,7 +99,7 @@ public class GradeService(
         await db.ExecuteSerializableAsync(async ct =>
         {
             GradeComponent current = await db.GradeComponents.AsNoTracking().SingleAsync(c => c.Id == componentId, ct);
-            if (request.Points < current.MinPoints || request.Points > current.MaxPoints)
+            if (!request.IsAbsent && (request.Points < current.MinPoints || request.Points > current.MaxPoints))
             {
                 throw new ConflictException($"Points must be between {current.MinPoints} and {current.MaxPoints}.");
             }
@@ -127,7 +127,8 @@ public class GradeService(
                 db.StudentGrades.Add(grade);
             }
 
-            grade.Points = request.Points;
+            grade.IsAbsent = request.IsAbsent;
+            grade.Points = request.IsAbsent ? 0 : request.Points;
             grade.Comment = request.Comment;
             grade.AdminId = adminId;
             grade.UpdatedAt = DateTime.UtcNow;
@@ -139,7 +140,7 @@ public class GradeService(
         {
             await resultsNotifier.GradeUpdatedAsync(
                 component.SubjectId,
-                new GradeUpdateDto(studentId, componentId, request.Points),
+                new GradeUpdateDto(studentId, componentId, request.IsAbsent ? 0 : request.Points, IsAbsent: request.IsAbsent),
                 cancellationToken);
         }
         catch (Exception ex)
@@ -212,7 +213,8 @@ public class GradeService(
                 x.Component.MinPoints,
                 x.Component.MaxPoints,
                 x.Grade.Comment,
-                x.Grade.UpdatedAt))
+                x.Grade.UpdatedAt,
+                x.Grade.IsAbsent))
             .ToListAsync(cancellationToken);
     }
 }

@@ -110,7 +110,7 @@
                             <div class="fc-gr-summary-bar">
                                 <div class="fc-gr-summary-metrics">
                                     <span>@Loc["Dialog_GradeSummaryCount", _currentGrades.Count, _components.Count]</span>
-                                    <strong>@Loc["Dialog_GradeSummaryTotal", _currentGrades.Values.Sum()]</strong>
+                                    <strong>@Loc["Dialog_GradeSummaryTotal", _currentGrades.Values.Where(g => !g.IsAbsent).Sum(g => g.Points)]</strong>
                                 </div>
                                 @if (!ReadOnly)
                                 {
@@ -128,6 +128,9 @@
                                     var flashed = _flashedGrades.Contains(c.Id);
                                     var span = c.MaxPoints - c.MinPoints;
                                     var isSmallScale = span is > 0 and <= 5;
+                                    var absentPillClass = dirty && draftVal is { IsAbsent: true }
+                                        ? "is-draft"
+                                        : (!dirty && hasSaved && current.IsAbsent ? "is-current" : "");
 
                                     <article class="fc-gr-card @(dirty ? "is-dirty" : "") @(flashed ? "is-saved-flash" : "")" @key="c.Id">
                                         <div class="fc-gr-info">
@@ -138,15 +141,15 @@
                                             <div class="fc-gr-status-row">
                                                 @if (hasSaved)
                                                 {
-                                                    <span class="fc-gr-pill-saved">@Loc["Dialog_CurrentGrade", current]</span>
+                                                    <span class="fc-gr-pill-saved">@Loc["Dialog_CurrentGrade", FormatGrade(current)]</span>
                                                 }
                                                 else
                                                 {
                                                     <span class="fc-gr-pill-empty">@Loc["Common_NotSet"]</span>
                                                 }
-                                                @if (dirty && draftVal is int dv)
+                                                @if (dirty && draftVal is { } dv)
                                                 {
-                                                    <span class="fc-gr-pill-draft">→ @Loc["Dialog_GradeDraft", dv]</span>
+                                                    <span class="fc-gr-pill-draft">→ @Loc["Dialog_GradeDraft", FormatGrade(dv)]</span>
                                                 }
                                             </div>
                                         </div>
@@ -155,12 +158,16 @@
                                             @if (isSmallScale)
                                             {
                                                 <div class="fc-gr-quick-pills">
+                                                    <button type="button" class="fc-gr-qpill fc-gr-qpill-absent @absentPillClass"
+                                                            title="@Loc["Grade_AbsentTitle"]"
+                                                            disabled="@(ReadOnly || saving)"
+                                                            @onclick="@(() => SetGradeAbsentDraft(c))">@Loc["Grade_Absent"]</button>
                                                     @for (var v = c.MinPoints; v <= c.MaxPoints; v++)
                                                     {
                                                         var val = v;
-                                                        var pillClass = dirty && draftVal == val
+                                                        var pillClass = dirty && draftVal is { IsAbsent: false } numericDraft && numericDraft.Points == val
                                                             ? "is-draft"
-                                                            : (!dirty && hasSaved && current == val ? "is-current" : "");
+                                                            : (!dirty && hasSaved && !current.IsAbsent && current.Points == val ? "is-current" : "");
                                                         <button type="button" class="fc-gr-qpill @pillClass"
                                                                 disabled="@(ReadOnly || saving)"
                                                                 @onclick="@(() => SetGradeDraft(c, val))">@val</button>
@@ -170,7 +177,15 @@
                                             else
                                             {
                                                 var mid = (int)Math.Round((c.MinPoints + c.MaxPoints) / 2.0);
+                                                var numericDraftText = draftVal is { IsAbsent: false } numericDraft
+                                                    ? numericDraft.Points.ToString(CultureInfo.InvariantCulture)
+                                                    : "";
+                                                var numericPlaceholder = draftVal is { IsAbsent: true } ? Loc["Grade_Absent"].Value : "—";
                                                 <div class="fc-gr-stepper-group">
+                                                    <button type="button" class="fc-gr-qpill fc-gr-qpill-absent fc-gr-absent-standalone @absentPillClass"
+                                                            title="@Loc["Grade_AbsentTitle"]"
+                                                            disabled="@(ReadOnly || saving)"
+                                                            @onclick="@(() => SetGradeAbsentDraft(c))">@Loc["Grade_Absent"]</button>
                                                     @if (!ReadOnly && span >= 10)
                                                     {
                                                         <div class="fc-gr-presets">
@@ -186,9 +201,9 @@
                                                                 @onclick="@(() => StepGradeDraft(c, -1))">−</button>
                                                         <input type="number" class="fc-gr-num-input"
                                                                min="@c.MinPoints" max="@c.MaxPoints" inputmode="numeric"
-                                                               placeholder="—"
+                                                               placeholder="@numericPlaceholder"
                                                                disabled="@(ReadOnly || saving)"
-                                                               value="@(draftVal?.ToString(CultureInfo.InvariantCulture) ?? "")"
+                                                               value="@numericDraftText"
                                                                @oninput="@(e => OnGradeInputChanged(c, e))"
                                                                @onkeydown="@(e => OnGradeKeyDownAsync(c, e))" />
                                                         <button type="button" class="fc-gr-step-btn" disabled="@(ReadOnly || saving)"

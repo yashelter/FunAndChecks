@@ -37,7 +37,17 @@ else if (_results is not null)
                 @foreach (var grade in _results.Grades)
                 {
                     <div class="fc-grade-card">
-                        <div class="fc-toolbar"><strong>@grade.Name</strong><span class="fc-score">@grade.Points <span class="fc-muted">/ @grade.MaxPoints</span></span></div>
+                        <div class="fc-toolbar">
+                            <strong>@grade.Name</strong>
+                            @if (grade.IsAbsent)
+                            {
+                                <span class="fc-score fc-grade-absent">@Loc["Grade_Absent"]</span>
+                            }
+                            else
+                            {
+                                <span class="fc-score">@grade.Points <span class="fc-muted">/ @grade.MaxPoints</span></span>
+                            }
+                        </div>
                         @if (!string.IsNullOrWhiteSpace(grade.Comment))
                         {
                             <p>@grade.Comment</p>

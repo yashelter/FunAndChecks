@@ -180,6 +180,7 @@ public partial class ResultsTable : IAsyncDisposable
             ProfileBase = _profileBase,
             ReturnUrl = Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri)),
             YouLabel = Loc["Results_You"],
+            AbsentLabel = Loc["Grade_Absent"],
             TotalStudents = _visible.Count,
             RankCounts = ResultsColumns.RankCounts(_visible),
             RankTitleFormat = (rank, total, shared) => Loc[shared ? "Results_RankShared" : "Results_MyRank", rank, total],

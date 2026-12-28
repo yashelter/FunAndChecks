@@ -594,6 +594,14 @@
     color: var(--mud-palette-warning);
     border-color: var(--mud-palette-warning);
 }
+.fc-gr-qpill-absent {
+    text-transform: lowercase;
+}
+.fc-gr-absent-standalone {
+    height: 32px;
+    background: var(--fc-surface-2, var(--mud-palette-background));
+    border-color: var(--mud-palette-lines-default);
+}
 .fc-gr-stepper-group { display: flex; align-items: center; gap: 5px; }
 .fc-gr-presets { display: inline-flex; gap: 3px; }
 .fc-gr-preset-chip {

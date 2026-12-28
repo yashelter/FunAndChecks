@@ -70,7 +70,7 @@ public class ResultsService(
                 s.Color,
                 Grades = s.Grades
                     .Where(g => g.GradeComponent.SubjectId == subjectId)
-                    .Select(g => new { g.GradeComponentId, g.Points })
+                    .Select(g => new { g.GradeComponentId, g.Points, g.IsAbsent })
                     .ToList()
             })
             .ToListAsync(cancellationToken);
@@ -128,8 +128,19 @@ public class ResultsService(
             }
 
             var grades = new Dictionary<int, int>();
+            HashSet<int>? absentGrades = null;
             foreach (var grade in student.Grades)
-                grades[grade.GradeComponentId] = grade.Points;
+            {
+                if (grade.IsAbsent)
+                {
+                    absentGrades ??= [];
+                    absentGrades.Add(grade.GradeComponentId);
+                }
+                else
+                {
+                    grades[grade.GradeComponentId] = grade.Points;
+                }
+            }
 
             var row = new StudentResultRowDto(
                 student.Id,
@@ -141,7 +152,8 @@ public class ResultsService(
                 student.Color,
                 student.LastName,
                 student.FirstName,
-                activeAchievements.GetValueOrDefault(student.Id));
+                activeAchievements.GetValueOrDefault(student.Id),
+                AbsentGrades: absentGrades);
             return (Row: row, ReachedAt: reachedAt);
         })
         // Внутри одинакового Σ выше тот, кто первым достиг этого числа баллов; при совпадении времени или отсутствии принятых сдач — по ФИО.
@@ -213,7 +225,8 @@ public class ResultsService(
                 g.GradeComponent.Name,
                 g.Points,
                 g.GradeComponent.MaxPoints,
-                g.Comment))
+                g.Comment,
+                g.IsAbsent))
             .ToListAsync(cancellationToken);
 
         var totalPointsEarned =

@@ -1453,6 +1453,9 @@ namespace FunAndChecks.Infrastructure.Persistence.Migrations
                     b.Property<int>("GradeComponentId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsAbsent")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Points")
                         .HasColumnType("integer");
 

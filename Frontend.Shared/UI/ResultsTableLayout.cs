@@ -38,6 +38,7 @@ public sealed class ResultsTableLayout
     /// <summary>Уже закодированный адрес страницы таблицы для «← Назад» из профиля.</summary>
     public string ReturnUrl { get; init; } = "";
     public string YouLabel { get; init; } = "";
+    public string AbsentLabel { get; init; } = "";
     public int TotalStudents { get; init; }
     public IReadOnlyDictionary<int, int> RankCounts { get; init; } = new Dictionary<int, int>();
     /// <summary>Подсказка места: (место, всего, делят ли его).</summary>

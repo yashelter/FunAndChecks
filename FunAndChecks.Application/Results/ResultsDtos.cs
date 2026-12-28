@@ -34,7 +34,8 @@ public record StudentResultRowDto(
     string LastName = "",
     string FirstName = "",
     IReadOnlyList<ActiveAchievementDto>? Badges = null,
-    int Rank = 0)
+    int Rank = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlySet<int>? AbsentGrades = null)
 {
     public ActiveAchievementDto? ActiveAchievement => Badges?.FirstOrDefault();
 }
@@ -56,7 +57,7 @@ public record StudentTaskResultDto(
     IReadOnlyList<SubmissionLogDto>? SubmissionHistory);
 
 /// <summary>Балл студента за глобальную оценочную колонку.</summary>
-public record StudentGradeResultDto(int ComponentId, string Name, int Points, int MaxPoints, string? Comment);
+public record StudentGradeResultDto(int ComponentId, string Name, int Points, int MaxPoints, string? Comment, bool IsAbsent = false);
 
 /// <summary>Итоги студента по предмету.</summary>
 public record StudentSubjectResultsDto(

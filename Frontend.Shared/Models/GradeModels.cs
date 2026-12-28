@@ -6,7 +6,7 @@ public record CreateGradeComponentRequest(string Name, int MinPoints, int MaxPoi
 
 public record UpdateGradeComponentRequest(string Name, int MinPoints, int MaxPoints);
 
-public record SetGradeRequest(int Points, string? Comment);
+public record SetGradeRequest(int Points, string? Comment, bool IsAbsent = false);
 
 public record StudentGradeDto(
     int ComponentId,
@@ -16,8 +16,9 @@ public record StudentGradeDto(
     int MinPoints,
     int MaxPoints,
     string? Comment,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    bool IsAbsent = false);
 
 /// <summary>Событие SignalR об изменении балла за колонку.</summary>
 /// <summary>Изменение оценки; <c>Removed</c> = true — оценку удалили (Points тогда 0).</summary>
-public record GradeUpdateDto(Guid StudentId, int ComponentId, int Points, bool Removed = false);
+public record GradeUpdateDto(Guid StudentId, int ComponentId, int Points, bool Removed = false, bool IsAbsent = false);

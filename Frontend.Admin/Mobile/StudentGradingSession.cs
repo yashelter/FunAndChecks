@@ -40,10 +40,12 @@ public sealed class StudentGradingSession : IDisposable
     public long MutationVersion => _mutationVersion;
     public int ActiveSubTab { get; set; }
 
+    public readonly record struct GradeSelection(int Points, bool IsAbsent);
+
     public List<TaskWithStatusDto> Tasks { get; private set; } = [];
     public List<GradeComponentDto> Components { get; private set; } = [];
-    public Dictionary<int, int> CurrentGrades { get; } = [];
-    public Dictionary<int, int?> GradeInputs { get; } = [];
+    public Dictionary<int, GradeSelection> CurrentGrades { get; } = [];
+    public Dictionary<int, GradeSelection?> GradeInputs { get; } = [];
     public HashSet<int> OpenGroups { get; } = [];
     public HashSet<int> OpenHistory { get; } = [];
     public Dictionary<int, List<SubmissionLogDto>> History { get; } = [];
@@ -122,8 +124,9 @@ public sealed class StudentGradingSession : IDisposable
             GradeInputs.Clear();
             foreach (var g in gradesTask.Result)
             {
-                CurrentGrades[g.ComponentId] = g.Points;
-                GradeInputs[g.ComponentId] = g.Points;
+                var entry = new GradeSelection(g.IsAbsent ? 0 : g.Points, g.IsAbsent);
+                CurrentGrades[g.ComponentId] = entry;
+                GradeInputs[g.ComponentId] = entry;
             }
             foreach (var c in Components)
                 GradeInputs.TryAdd(c.Id, null);
@@ -311,7 +314,14 @@ public sealed class StudentGradingSession : IDisposable
 
     public void UpdateGradeInput(int componentId, int? value)
     {
-        GradeInputs[componentId] = value;
+        GradeInputs[componentId] = value is int points ? new GradeSelection(points, IsAbsent: false) : null;
+        SyncDirtyFlag();
+        Notify();
+    }
+
+    public void UpdateGradeAbsent(int componentId)
+    {
+        GradeInputs[componentId] = new GradeSelection(0, IsAbsent: true);
         SyncDirtyFlag();
         Notify();
     }
@@ -326,7 +336,7 @@ public sealed class StudentGradingSession : IDisposable
         {
             try
             {
-                await _grades.SetGradeAsync(componentId, StudentId, new SetGradeRequest(value, null));
+                await _grades.SetGradeAsync(componentId, StudentId, new SetGradeRequest(value.IsAbsent ? 0 : value.Points, null, value.IsAbsent));
                 CurrentGrades[componentId] = value;
                 HasChanges = true;
                 SyncDirtyFlag();

@@ -26,7 +26,7 @@ public class SetGradeRequestValidator : AbstractValidator<SetGradeRequest>
 {
     public SetGradeRequestValidator()
     {
-        RuleFor(x => x.Points).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Points).GreaterThanOrEqualTo(0).When(x => !x.IsAbsent);
         RuleFor(x => x.Comment).MaximumLength(2000);
     }
 }

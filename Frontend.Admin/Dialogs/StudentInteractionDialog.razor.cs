@@ -51,11 +51,13 @@ public partial class StudentInteractionDialog : IAsyncDisposable
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private Frontend.Shared.Seasons.SeasonalThemes Seasons { get; set; } = null!;
 
+    private readonly record struct GradeEntry(int Points, bool IsAbsent);
+
     private List<TaskWithStatusDto> _tasks = [];
     private List<GradeComponentDto> _components = [];
     // null — оценка не выставлена: поле пустое, а не показывает минимум как будто это оценка.
-    private readonly Dictionary<int, int?> _gradeInputs = [];
-    private readonly Dictionary<int, int> _currentGrades = [];
+    private readonly Dictionary<int, GradeEntry?> _gradeInputs = [];
+    private readonly Dictionary<int, GradeEntry> _currentGrades = [];
     private readonly HashSet<int> _savingGrades = [];
     private readonly HashSet<int> _flashedGrades = [];
     private readonly HashSet<int> _openHistory = [];
@@ -278,9 +280,10 @@ public partial class StudentInteractionDialog : IAsyncDisposable
             foreach (var c in _components)
             {
                 var existing = grades.FirstOrDefault(g => g.ComponentId == c.Id);
-                _gradeInputs[c.Id] = existing?.Points;
-                if (existing is not null)
-                    _currentGrades[c.Id] = existing.Points;
+                var entry = existing is null ? (GradeEntry?)null : new GradeEntry(existing.IsAbsent ? 0 : existing.Points, existing.IsAbsent);
+                _gradeInputs[c.Id] = entry;
+                if (entry is { } saved)
+                    _currentGrades[c.Id] = saved;
             }
         }
         catch (ApiException ex)
@@ -378,7 +381,15 @@ public partial class StudentInteractionDialog : IAsyncDisposable
     private void SetGradeDraft(GradeComponentDto component, int value)
     {
         if (ReadOnly) return;
-        _gradeInputs[component.Id] = Math.Clamp(value, component.MinPoints, component.MaxPoints);
+        _gradeInputs[component.Id] = new GradeEntry(Math.Clamp(value, component.MinPoints, component.MaxPoints), IsAbsent: false);
+        if (DirtyGradesCount > 0) _edits.MarkDirty();
+        else _edits.MarkClean();
+    }
+
+    private void SetGradeAbsentDraft(GradeComponentDto component)
+    {
+        if (ReadOnly) return;
+        _gradeInputs[component.Id] = new GradeEntry(0, IsAbsent: true);
         if (DirtyGradesCount > 0) _edits.MarkDirty();
         else _edits.MarkClean();
     }
@@ -386,8 +397,9 @@ public partial class StudentInteractionDialog : IAsyncDisposable
     private void StepGradeDraft(GradeComponentDto component, int delta)
     {
         if (ReadOnly) return;
-        var current = _gradeInputs.GetValueOrDefault(component.Id)
-            ?? (_currentGrades.TryGetValue(component.Id, out var saved) ? saved : component.MinPoints);
+        var current = _gradeInputs.GetValueOrDefault(component.Id) is { IsAbsent: false } draft
+            ? draft.Points
+            : (_currentGrades.TryGetValue(component.Id, out var saved) && !saved.IsAbsent ? saved.Points : component.MinPoints);
         SetGradeDraft(component, current + delta);
     }
 
@@ -401,7 +413,7 @@ public partial class StudentInteractionDialog : IAsyncDisposable
         }
         else if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
         {
-            _gradeInputs[component.Id] = Math.Clamp(parsed, component.MinPoints, component.MaxPoints);
+            _gradeInputs[component.Id] = new GradeEntry(Math.Clamp(parsed, component.MinPoints, component.MaxPoints), IsAbsent: false);
         }
         if (DirtyGradesCount > 0) _edits.MarkDirty();
         else _edits.MarkClean();
@@ -437,13 +449,14 @@ public partial class StudentInteractionDialog : IAsyncDisposable
 
     private async Task ConfirmGradeAsync(int componentId, bool showToast = true)
     {
-        if (ReadOnly || !IsGradeDirty(componentId) || _gradeInputs.GetValueOrDefault(componentId) is not int points) return;
+        if (ReadOnly || !IsGradeDirty(componentId) || _gradeInputs.GetValueOrDefault(componentId) is not { } draft) return;
         if (!_savingGrades.Add(componentId)) return;
         try
         {
-            await Grades.SetGradeAsync(componentId, StudentId, new SetGradeRequest(points, null));
-            _currentGrades[componentId] = points;
-            _gradeInputs[componentId] = points;
+            await Grades.SetGradeAsync(componentId, StudentId, new SetGradeRequest(draft.IsAbsent ? 0 : draft.Points, null, draft.IsAbsent));
+            var saved = new GradeEntry(draft.IsAbsent ? 0 : draft.Points, draft.IsAbsent);
+            _currentGrades[componentId] = saved;
+            _gradeInputs[componentId] = saved;
             _hasChanges = true;
             if (DirtyGradesCount == 0) _edits.MarkClean();
             if (showToast) Snackbar.Add(Loc["Dialog_GradeSaved"], Severity.Success);
@@ -518,8 +531,11 @@ public partial class StudentInteractionDialog : IAsyncDisposable
     }
 
     private bool IsGradeDirty(int componentId) =>
-        _gradeInputs.GetValueOrDefault(componentId) is int value &&
+        _gradeInputs.GetValueOrDefault(componentId) is { } value &&
         (!_currentGrades.TryGetValue(componentId, out var current) || current != value);
+
+    private string FormatGrade(GradeEntry entry) =>
+        entry.IsAbsent ? Loc["Grade_Absent"].Value : entry.Points.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Не даёт закрыть окно или сменить статус очереди, пока есть неподтверждённые черновики оценок.</summary>
     private async Task<bool> EnsureNoDirtyGradesAsync()

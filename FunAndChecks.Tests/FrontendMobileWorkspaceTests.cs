@@ -155,6 +155,46 @@ public class FrontendMobileWorkspaceTests
     }
 
     [Fact]
+    public async Task StudentGradingSession_AbsentGrade_SavesWithIsAbsent_RegardlessOfRange()
+    {
+        var sId = Guid.NewGuid();
+        SetGradeRequest? savedRequest = null;
+
+        var handler = new StubHttpHandler(async req =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/tasks", StringComparison.Ordinal))
+                return JsonResponse(new List<TaskWithStatusDto>());
+            if (path.EndsWith("/grade-components", StringComparison.Ordinal))
+                return JsonResponse(new List<GradeComponentDto> { new(7, 1, "Экзамен", 2, 5) });
+            if (path.Contains("/grades", StringComparison.Ordinal))
+                return JsonResponse(new List<StudentGradeDto>());
+            if (path.EndsWith($"/api/grade-components/7/students/{sId}", StringComparison.Ordinal))
+            {
+                savedRequest = await req.Content!.ReadFromJsonAsync<SetGradeRequest>();
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var (studentsApi, subjectsApi, submissionsApi, gradesApi, dirty) = CreateApis(handler);
+        using var session = new StudentGradingSession(sId, "Иванов Иван", "М3201", 1, 10, null, false, null,
+            studentsApi, subjectsApi, submissionsApi, gradesApi, dirty);
+        await session.EnsureLoadedAsync();
+
+        session.UpdateGradeAbsent(7);
+        session.IsGradeDirty(7).Should().BeTrue();
+
+        var err = await session.SaveGradeAsync(7);
+        err.Should().BeNull();
+        savedRequest.Should().NotBeNull();
+        savedRequest!.IsAbsent.Should().BeTrue();
+        savedRequest.Points.Should().Be(0);
+        session.IsGradeDirty(7).Should().BeFalse();
+        session.CurrentGrades[7].Should().Be(new StudentGradingSession.GradeSelection(0, IsAbsent: true));
+    }
+
+    [Fact]
     public void PdfStaysOpenAcrossTabSwitches_AndBackStackUnwindsCleanly()
     {
         using var state = new MobileWorkspaceState();

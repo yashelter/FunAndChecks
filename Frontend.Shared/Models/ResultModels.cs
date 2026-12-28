@@ -21,7 +21,8 @@ public record StudentResultRowDto(
     string LastName = "",
     string FirstName = "",
     List<ActiveAchievementDto>? Badges = null,
-    int Rank = 0);
+    int Rank = 0,
+    HashSet<int>? AbsentGrades = null);
 
 public record SubjectResultsDto(
     int SubjectId,
@@ -37,7 +38,7 @@ public record StudentTaskResultDto(
     int MaxPoints,
     List<SubmissionLogDto>? SubmissionHistory);
 
-public record StudentGradeResultDto(int ComponentId, string Name, int Points, int MaxPoints, string? Comment);
+public record StudentGradeResultDto(int ComponentId, string Name, int Points, int MaxPoints, string? Comment, bool IsAbsent = false);
 
 public record StudentSubjectResultsDto(
     int SubjectId,

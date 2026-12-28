@@ -1262,4 +1262,6 @@
   <data name="Error_GradeRangeConflict" xml:space="preserve"><value>Уже выставленные оценки выходят за новые границы.</value></data>
   <data name="Error_AttendanceDuplicate" xml:space="preserve"><value>Студент уже включён в занятие.</value></data>
   <data name="Dialog_ColorUpdated" xml:space="preserve"><value>Цвет обновлён.</value></data>
+  <data name="Grade_Absent" xml:space="preserve"><value>ня</value></data>
+  <data name="Grade_AbsentTitle" xml:space="preserve"><value>Неявка</value></data>
 </root>

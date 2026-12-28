@@ -22,7 +22,7 @@ internal static class AdminAuditCapture
             [typeof(CourseTask)] = ("task", ["Id", "SubjectId", "Name", "Description", "MaxPoints", "TaskGroupId"]),
             [typeof(TaskGroup)] = ("task_group", ["Id", "SubjectId", "Name"]),
             [typeof(GradeComponent)] = ("grade_component", ["Id", "SubjectId", "Name", "MinPoints", "MaxPoints"]),
-            [typeof(StudentGrade)] = ("grade", ["Id", "GradeComponentId", "StudentId", "Points", "Comment", "AdminId", "UpdatedAt"]),
+            [typeof(StudentGrade)] = ("grade", ["Id", "GradeComponentId", "StudentId", "Points", "IsAbsent", "Comment", "AdminId", "UpdatedAt"]),
             [typeof(Submission)] = ("submission", ["Id", "TaskId", "StudentId", "Status", "Comment", "AdminId", "SubmittedAt", "QueueEventId"]),
             [typeof(QueueEvent)] = ("queue", ["Id", "SubjectId", "Name", "EventDateTime", "AllowSelfJoin", "LateAfterMinutes", "ArchivedAt"]),
             [typeof(QueueEntry)] = ("queue_entry", ["Id", "QueueEventId", "StudentId", "Status", "CurrentAdminId", "FinishedByAdminId", "JoinedAt", "Round", "LateExcused"]),

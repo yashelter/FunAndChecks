@@ -68,9 +68,12 @@ public static class ResultsXlsxExporter
             foreach (var grade in results.GradeColumns)
             {
                 var cell = ws.Cell(row, col++);
-                cell.Value = student.Grades.TryGetValue(grade.ComponentId, out var points)
-                    ? $"{points}/{grade.MaxPoints}"
-                    : string.Empty;
+                if (student.AbsentGrades?.Contains(grade.ComponentId) == true)
+                    cell.Value = "ня";
+                else if (student.Grades.TryGetValue(grade.ComponentId, out var points))
+                    cell.Value = $"{points}/{grade.MaxPoints}";
+                else
+                    cell.Value = string.Empty;
                 cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             }
             row++;

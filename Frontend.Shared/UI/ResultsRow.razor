@@ -85,7 +85,11 @@
     @foreach (var column in Layout.Grades)
     {
         <td class="mud-table-cell fc-results-number">
-            @if (Row.Grades.TryGetValue(column.ComponentId, out var points))
+            @if (Row.AbsentGrades?.Contains(column.ComponentId) == true)
+            {
+                <span class="@ScoreClass fc-grade-absent">@Layout.AbsentLabel</span>
+            }
+            else if (Row.Grades.TryGetValue(column.ComponentId, out var points))
             {
                 <span class="@ScoreClass">@points <span class="fc-muted">/ @column.MaxPoints</span></span>
             }

@@ -69,16 +69,24 @@
                     @foreach (var c in Session.Components)
                     {
                         var val = Session.GradeInputs.GetValueOrDefault(c.Id);
+                        var dirty = Session.IsGradeDirty(c.Id);
+                        var absentClass = val is { IsAbsent: true } ? (dirty ? "is-draft" : "is-current") : "";
                         <article class="fc-panel fc-m-grade-row" @key="c.Id">
                             <div class="fc-m-grade-info">
                                 <strong>@c.Name</strong>
                                 <small>@c.MinPoints–@c.MaxPoints</small>
                             </div>
                             <div class="fc-m-grade-ctrl">
-                                <MudNumericField T="int?" Value="val" ValueChanged="v => Session.UpdateGradeInput(c.Id, v)"
+                                <button type="button" class="fc-gr-qpill fc-gr-qpill-absent fc-m-grade-absent @absentClass"
+                                        title="@Loc["Grade_AbsentTitle"]"
+                                        disabled="@Session.ReadOnly"
+                                        @onclick="() => SetMobileAbsentAsync(c.Id)">@Loc["Grade_Absent"]</button>
+                                <MudNumericField T="int?" Value="@(val is { IsAbsent: false } numeric ? numeric.Points : null)"
+                                                 ValueChanged="v => OnMobileNumericChanged(c.Id, v)"
                                                  Min="@c.MinPoints" Max="@c.MaxPoints" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                 Placeholder="@(val is { IsAbsent: true } ? Loc["Grade_Absent"].Value : null)"
                                                  Disabled="@Session.ReadOnly" OnBlur="() => SaveGradeAsync(c.Id)" />
-                                @if (!Session.ReadOnly && Session.IsGradeDirty(c.Id))
+                                @if (!Session.ReadOnly && dirty)
                                 {
                                     <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="() => SaveGradeAsync(c.Id)">@Loc["Common_Save"]</MudButton>
                                 }
@@ -188,6 +196,19 @@
         _pickerMudColor = color;
         _pickerColor = color.ToString(MudColorOutputFormats.Hex);
         _pickerTouched = true;
+    }
+
+    private void OnMobileNumericChanged(int componentId, int? value)
+    {
+        if (value is null && Session.GradeInputs.GetValueOrDefault(componentId) is { IsAbsent: true })
+            return;
+        Session.UpdateGradeInput(componentId, value);
+    }
+
+    private async Task SetMobileAbsentAsync(int componentId)
+    {
+        Session.UpdateGradeAbsent(componentId);
+        await SaveGradeAsync(componentId);
     }
 
     private async Task SaveGradeAsync(int componentId)

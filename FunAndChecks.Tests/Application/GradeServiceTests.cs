@@ -239,5 +239,43 @@ public class GradeServiceTests : IDisposable
         _cache.Received().Invalidate(subject.Id);
     }
 
+    [Fact]
+    public async Task SetGrade_Absent_SucceedsRegardlessOfRange_AndDoesNotBlockRangeUpdate()
+    {
+        await using var ctx = _db.NewContext();
+        var admin = ctx.Admin();
+        var group = ctx.Group();
+        var subject = ctx.Subject();
+        ctx.GrantSubject(admin, subject);
+        await ctx.SaveChangesAsync();
+        ctx.LinkGroupSubject(group, subject);
+        var student = ctx.Student(group);
+        var component = ctx.Component(subject, maxPoints: 5, minPoints: 2);
+        await ctx.SaveChangesAsync();
+
+        var sut = CreateSut(ctx);
+        await sut.SetGradeAsync(admin.Id, component.Id, student.Id, new SetGradeRequest(0, null, IsAbsent: true));
+
+        var grades = await sut.GetStudentGradesAsync(admin.Id, student.Id, subject.Id);
+        grades.Should().ContainSingle();
+        grades[0].IsAbsent.Should().BeTrue();
+        grades[0].Points.Should().Be(0);
+        await _notifier.Received(1).GradeUpdatedAsync(
+            subject.Id,
+            Arg.Is<GradeUpdateDto>(u => u.StudentId == student.Id && u.ComponentId == component.Id && u.IsAbsent && !u.Removed),
+            Arg.Any<CancellationToken>());
+
+        // Сужение диапазона не конфликтует с выставленным «ня».
+        var updated = await sut.UpdateComponentAsync(admin.Id, component.Id, new UpdateGradeComponentRequest("Exam", 3, 5));
+        updated.MinPoints.Should().Be(3);
+
+        // Перевыставление числовой оценки сбрасывает флаг «ня».
+        await sut.SetGradeAsync(admin.Id, component.Id, student.Id, new SetGradeRequest(4, null));
+        grades = await sut.GetStudentGradesAsync(admin.Id, student.Id, subject.Id);
+        grades.Should().ContainSingle();
+        grades[0].IsAbsent.Should().BeFalse();
+        grades[0].Points.Should().Be(4);
+    }
+
     public void Dispose() => _db.Dispose();
 }

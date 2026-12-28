@@ -384,7 +384,9 @@
 .fc-m-grade-row { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .fc-m-grade-info strong { display: block; font-size: 12.5px; }
 .fc-m-grade-info small { font-size: 11px; color: var(--fc-muted); }
-.fc-m-grade-ctrl { display: flex; align-items: center; gap: 6px; width: 140px; }
+.fc-m-grade-ctrl { display: flex; align-items: center; gap: 6px; min-width: 156px; flex-shrink: 0; }
+.fc-m-grade-ctrl .mud-input-control { width: 88px; }
+.fc-m-grade-absent { height: 34px; flex-shrink: 0; background: var(--fc-surface-2); border-color: var(--fc-line); }
 .fc-m-subpanel { padding: 12px; }
 .fc-m-subpanel-flex {
     flex: 1 1 auto;

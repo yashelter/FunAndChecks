@@ -324,5 +324,44 @@ public class ResultsServiceTests : IDisposable
         after.Select(r => r.Rank).Should().Equal(1, 1);
     }
 
+    [Fact]
+    public async Task AbsentGrade_AppearsInAbsentGrades_StudentResults_AndXlsxExport()
+    {
+        await using var ctx = _db.NewContext();
+        var admin = ctx.Admin();
+        var group = ctx.Group();
+        var subject = ctx.Subject();
+        await ctx.SaveChangesAsync();
+        ctx.LinkGroupSubject(group, subject);
+        var student = ctx.Student(group);
+        var component = ctx.Component(subject, maxPoints: 5, minPoints: 2, name: "Экзамен");
+        await ctx.SaveChangesAsync();
+
+        ctx.StudentGrades.Add(new StudentGrade
+        {
+            GradeComponentId = component.Id,
+            StudentId = student.Id,
+            AdminId = admin.Id,
+            Points = 0,
+            IsAbsent = true,
+            UpdatedAt = DateTime.UtcNow,
+        });
+        await ctx.SaveChangesAsync();
+
+        var sut = new ResultsService(ctx, _cache);
+        var table = await sut.GetSubjectResultsAsync(subject.Id);
+        var row = table.UserResults.Should().ContainSingle().Subject;
+        row.Grades.Should().NotContainKey(component.Id);
+        row.AbsentGrades.Should().Contain(component.Id);
+
+        var studentResults = await sut.GetStudentResultsAsync(student.Id, subject.Id);
+        studentResults.Grades.Should().ContainSingle(g => g.ComponentId == component.Id && g.IsAbsent);
+
+        var xlsxBytes = FunAndChecks.Export.ResultsXlsxExporter.Build(table);
+        using var stream = new MemoryStream(xlsxBytes);
+        using var wb = new ClosedXML.Excel.XLWorkbook(stream);
+        wb.Worksheet(1).Cell(2, 5).GetString().Should().Be("ня");
+    }
+
     public void Dispose() => _db.Dispose();
 }

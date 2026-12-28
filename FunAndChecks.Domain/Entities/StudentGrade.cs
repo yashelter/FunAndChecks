@@ -8,6 +8,8 @@ public class StudentGrade
 {
     public int Id { get; set; }
     public int Points { get; set; }
+    /// <summary>Неявка («ня») — выставляется независимо от диапазона баллов колонки.</summary>
+    public bool IsAbsent { get; set; }
     public string? Comment { get; set; }
     public DateTime UpdatedAt { get; set; }
 
